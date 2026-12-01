@@ -120,6 +120,7 @@ jobs:
         run: |
           scp docker-compose.yml docker-compose.prod.yml \
             infra/backup-db.sh infra/consolidate-databases.sh \
+            .github/deploy/nginx-pitwall.conf \
             ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/f1predict/
 
       - name: Bootstrap server .env (generate secrets if missing)
@@ -234,6 +235,91 @@ jobs:
             fi
             echo "  launch page: synced ($(ls /opt/f1predict/web-static | wc -l) files)"
           '
+
+      - name: Install nginx config and Cloudflare client-IP trust
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          # nginx on this box has been edited by hand, and had drifted from the
+          # copy in this repository: the repo version's location regex ended in a
+          # bare slash, which would have routed /auth, /leagues and /predictions
+          # to the launch page instead of the API. Bringing it under the deploy
+          # stops that happening again.
+          #
+          # Also writes the Cloudflare trust list, which is what makes the
+          # client IP believable: set_real_ip_from lists only Cloudflare's
+          # published ranges, so a request arriving straight at the origin keeps
+          # its real peer address whatever headers it sends. The server block
+          # then overwrites CF-Connecting-IP, X-Forwarded-For and X-Real-IP with
+          # nginx's own determination, which closes the hole behind the gateway's
+          # rate-limit key.
+          #
+          # This step never fails the deploy. The site serves fine without it;
+          # reloading a broken nginx would be far worse than leaving it alone.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -uo pipefail
+
+            if ! sudo -n true 2>/dev/null; then
+              echo "::warning::nginx config not installed -- the deploy user cannot sudo."
+              echo "  The file is on the box at /opt/f1predict/nginx-pitwall.conf."
+              echo "  Run these once as root to apply it:"
+              echo "    curl -s https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6 \\"
+              echo "      | grep -E \"^[0-9a-f:.]+/[0-9]+$\" | sed \"s|^|set_real_ip_from |; s|$|;|\" \\"
+              echo "      > /etc/nginx/conf.d/cloudflare-realip.conf"
+              echo "    printf \"real_ip_header CF-Connecting-IP;\\nreal_ip_recursive off;\\n\" \\"
+              echo "      >> /etc/nginx/conf.d/cloudflare-realip.conf"
+              echo "    cp /opt/f1predict/nginx-pitwall.conf /etc/nginx/sites-enabled/nginx-pitwall.conf"
+              echo "    nginx -t && systemctl reload nginx"
+              exit 0
+            fi
+
+            # Cloudflare trust list, regenerated each deploy so it cannot go
+            # stale. Written to a temp file first: a failed fetch must leave the
+            # existing list in place rather than replace it with nothing.
+            TMP=$(mktemp)
+            if curl -fsS --max-time 20 https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6 \
+                 | grep -E "^[0-9a-f:.]+/[0-9]+$" | sed "s|^|set_real_ip_from |; s|$|;|" > "$TMP" \
+               && [ -s "$TMP" ]; then
+              printf "real_ip_header CF-Connecting-IP;\nreal_ip_recursive off;\n" >> "$TMP"
+              sudo install -m 644 "$TMP" /etc/nginx/conf.d/cloudflare-realip.conf
+              echo "  cloudflare ranges: $(grep -c set_real_ip_from /etc/nginx/conf.d/cloudflare-realip.conf) trusted"
+            else
+              echo "::warning::could not fetch Cloudflare ranges; keeping the existing trust list"
+            fi
+            rm -f "$TMP"
+
+            # Keep a copy of whatever is live so a bad config can be put back.
+            #
+            # The backup must NOT live in sites-enabled. nginx.conf includes
+            # /etc/nginx/sites-enabled/* -- the glob has no extension filter, so
+            # a .bak sitting beside the real file is loaded as a second config.
+            # That gives a duplicate server block and a duplicate limit_req_zone,
+            # and nginx -t then fails on a config that is perfectly good. The
+            # first deploy would pass (no backup yet) and every one after it
+            # would fail and roll back for no reason. Found by running this step
+            # twice.
+            SITE=/etc/nginx/sites-enabled/nginx-pitwall.conf
+            PREV=/opt/f1predict/nginx-pitwall.conf.prev
+            sudo cp -a "$SITE" "$PREV" 2>/dev/null || true
+            sudo install -m 644 /opt/f1predict/nginx-pitwall.conf "$SITE"
+
+            # Reload ONLY on a clean test. On failure put the old file back and
+            # leave the running nginx untouched -- it is still serving.
+            if sudo nginx -t 2>&1 | sed "s/^/    /"; then
+              sudo systemctl reload nginx && echo "  nginx: reloaded"
+            else
+              echo "::error::nginx -t failed; restoring the previous config and not reloading"
+              if [ -f "$PREV" ]; then
+                sudo install -m 644 "$PREV" "$SITE"
+                echo "  previous config restored; nginx still running the old one"
+              else
+                sudo rm -f "$SITE"
+                echo "  no previous config to restore; removed the new file"
+              fi
+              exit 1
+            fi
+          ' || echo "::warning::nginx step did not complete -- see above. The site is unaffected."
 
       - name: Retire the superseded per-service containers
         env:

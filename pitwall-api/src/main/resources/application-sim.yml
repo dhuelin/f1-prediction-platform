@@ -4,5 +4,5 @@
 pitwall:
   sim:
     enabled: true
-    # Usernames allowed to drive the simulation (/sim/*), comma-separated.
+    # User ids (UUIDs, see GET /auth/me) allowed to drive the simulation (/sim/*), comma-separated.
     admins: ${PITWALL_SIM_ADMINS:}

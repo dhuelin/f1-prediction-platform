@@ -1,5 +1,5 @@
 # Season simulation, locally: the whole 2026 season replayed on a movable clock.
-#   PITWALL_SIM_ADMINS=<your username> docker compose -f docker-compose.yml \
+#   PITWALL_SIM_ADMINS=<your user id> docker compose -f docker-compose.yml \
 #     -f docker-compose.dev.yml -f docker-compose.sim.yml up
 # then drive it with tools/sim/simctl.sh (state, advance, clock, auto).
 # Use a fresh database (docker compose down -v first): the replay writes the

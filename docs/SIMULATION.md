@@ -12,29 +12,35 @@ be tested without waiting for race weekends. Issues #189 to #194.
   results only appear once the simulated clock has passed it.
 - The profile refuses to start with `APNS_PRODUCTION=true`, has no live
   Jolpica client, and production nginx does not route `/sim`.
-- The clock position is saved in `sim_state`, so a restart resumes the replay.
+- The clock position is saved in `sim_state` (V18), so a restart resumes the replay.
 
 ## Run it locally
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v   # fresh database
-PITWALL_SIM_ADMINS=<your username> docker compose -f docker-compose.yml \
+PITWALL_SIM_ADMINS=<your user id> docker compose -f docker-compose.yml \
   -f docker-compose.dev.yml -f docker-compose.sim.yml up
 ```
 
-Sign up in the web app (http://localhost:3000), create a league, predict, then
-drive the season:
+Sign up in the web app (http://localhost:3000) and get your user id with
+`tools/sim/simctl.sh whoami`; put it in `PITWALL_SIM_ADMINS` and restart the
+API. Create a league, predict, then drive the season:
 
 ```bash
 export PITWALL_EMAIL=you@example.com PITWALL_PASSWORD=...
 tools/sim/simctl.sh state            # clock and next milestone
 tools/sim/simctl.sh advance          # next session start or results
-tools/sim/simctl.sh clock 2026-07-01T00:00:00Z
+tools/sim/simctl.sh clock 2026-07-01T00:00:00Z   # forward only; every session on the way is closed
 tools/sim/simctl.sh auto 600         # one step every 10 minutes; auto 0 stops
 ```
 
-Milestones are each session's start (predictions close) and its results
-(scoring runs). Moving the clock back does not undo results already scored.
+Milestones are each session's start (predictions close), its results (scoring
+runs) and, for sprint qualifying, its close (sprint predictions lock). The clock
+only moves forward; to replay from the start, use a fresh database.
+
+The simulation runs locally. Running it on test.pitwall.guru would need the
+test stack kept running (it only runs for the deploy smoke test today), so
+`/sim` is not routed there.
 
 ## Record another season
 

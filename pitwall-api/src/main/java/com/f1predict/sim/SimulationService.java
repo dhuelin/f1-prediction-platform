@@ -9,7 +9,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
-import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
@@ -49,6 +48,8 @@ public class SimulationService {
 
     private ScheduledFuture<?> autoTask;
     private int autoAdvanceSeconds;
+    /** Bumped on every start/stop, so a run that fired just before a stop does nothing. */
+    private long autoGeneration;
 
     public SimulationService(SimulationClock clock, ReplaySeason season, ResultIngestionService ingestion,
                              SimStateRepository stateRepository,
@@ -70,7 +71,11 @@ public class SimulationService {
                 if (start == null) continue;
                 // Just after the start: predictions for this session's race are now closed.
                 out.add(new Milestone(start.plusSeconds(1), raceId, race.raceName(), type, "started"));
-                if (type != Session.SessionType.SPRINT_SHOOTOUT) {
+                if (type == Session.SessionType.SPRINT_SHOOTOUT) {
+                    // No published results: it closes (and locks sprint predictions) on time.
+                    out.add(new Milestone(start.plus(ResultIngestionService.SHOOTOUT_CLOSE_AFTER).plusSeconds(60),
+                        raceId, race.raceName(), type, "closed"));
+                } else {
                     out.add(new Milestone(start.plus(ReplayF1Feed.publicationDelay(type)).plusSeconds(60),
                         raceId, race.raceName(), type, "results"));
                 }
@@ -80,13 +85,11 @@ public class SimulationService {
         return List.copyOf(out);
     }
 
-    /** Runs before the startup calendar sync (F1DataPoller), so a resumed replay keeps its season. */
+    /** The saved clock is restored with the clock bean (SimulationConfig); this restarts auto-advance. */
     @EventListener(ApplicationReadyEvent.class)
-    @Order(0)
     public synchronized void resume() {
         stateRepository.findById(SimState.ID).ifPresent(saved -> {
-            clock.setTo(saved.getSimulatedNow());
-            log.info("Season simulation resumed at {}", saved.getSimulatedNow());
+            log.info("Season simulation resumed at {}", clock.instant());
             if (saved.getAutoAdvanceSeconds() > 0) startAuto(saved.getAutoAdvanceSeconds());
         });
     }
@@ -109,10 +112,30 @@ public class SimulationService {
         return moveTo(next.at());
     }
 
-    /** Sets the clock to any moment (also backwards, to replay a stretch) and closes what has finished. */
+    /**
+     * Moves the clock forward to {@code at}, stopping at every milestone on the way
+     * so each session is closed and scored in race order (the ingestion job only
+     * looks a few days back). Never backwards: that would reopen deadlines of
+     * races that are already scored. To replay from the start, use a fresh database.
+     */
     public synchronized State moveTo(Instant at) {
-        clock.setTo(at);
-        int closed = ingestion.closeFinishedSessions();
+        Instant now = clock.instant();
+        if (at.isBefore(now)) {
+            throw new IllegalArgumentException("The simulated clock only moves forward; it is at " + now);
+        }
+        int closed = 0;
+        Instant lastStop = null;
+        for (Milestone m : milestones) {
+            if (m.at().isAfter(now) && !m.at().isAfter(at) && !m.at().equals(lastStop)) {
+                clock.setTo(m.at());
+                closed += ingestion.closeFinishedSessions();
+                lastStop = m.at();
+            }
+        }
+        if (!at.equals(lastStop)) {
+            clock.setTo(at);
+            closed += ingestion.closeFinishedSessions();
+        }
         save();
         log.info("Simulated clock at {}; {} session(s) closed", at, closed);
         return state();
@@ -129,16 +152,22 @@ public class SimulationService {
 
     private void startAuto(int seconds) {
         autoAdvanceSeconds = seconds;
-        autoTask = scheduler.scheduleWithFixedDelay(() -> {
-            try {
-                advance();
-            } catch (RuntimeException e) {
-                log.warn("Auto-advance step failed: {}", e.getMessage(), e);
-            }
-        }, Instant.now().plusSeconds(seconds), Duration.ofSeconds(seconds));
+        long generation = ++autoGeneration;
+        autoTask = scheduler.scheduleWithFixedDelay(() -> autoStep(generation),
+            Instant.now().plusSeconds(seconds), Duration.ofSeconds(seconds));
+    }
+
+    synchronized void autoStep(long generation) {
+        if (generation != autoGeneration) return;   // stopped or restarted meanwhile
+        try {
+            advance();
+        } catch (RuntimeException e) {
+            log.warn("Auto-advance step failed: {}", e.getMessage(), e);
+        }
     }
 
     private void stopAuto() {
+        autoGeneration++;
         if (autoTask != null) autoTask.cancel(false);
         autoTask = null;
         autoAdvanceSeconds = 0;

@@ -27,7 +27,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -37,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
     "pitwall.sim.start=2026-03-02T09:00:00Z",
-    "pitwall.sim.admins=simadmin",
+    "pitwall.sim.admins=00000000-0000-0000-0000-00000000ad01",
     "pitwall.results.initial-delay-ms=86400000"
 })
 @ActiveProfiles("sim")
@@ -65,10 +67,18 @@ class SimulationControlIntegrationTest {
     @Autowired PredictionService predictionService;
     @Autowired RaceScoreRepository raceScoreRepository;
 
+    static final String ADMIN = "00000000-0000-0000-0000-00000000ad01";
+
     @Test
     void controls_areForAdminsOnly() throws Exception {
-        mockMvc.perform(post("/sim/advance").header("X-User-Id", UUID.randomUUID().toString()))
+        mockMvc.perform(get("/sim/state").header("X-User-Id", UUID.randomUUID().toString()))
             .andExpect(status().isForbidden());
+        mockMvc.perform(get("/sim/state").header("X-User-Id", ADMIN))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.season").value(2026));
+        // The clock only moves forward.
+        mockMvc.perform(post("/sim/clock").param("at", "2020-01-01T00:00:00Z").header("X-User-Id", ADMIN))
+            .andExpect(status().isBadRequest());
     }
 
     @Test

@@ -47,6 +47,14 @@ class EdgeFilterTest {
     }
 
     @Test
+    void simulationControlsNeedAToken() throws Exception {
+        // A forged X-User-Id must not reach the /sim admin check.
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/sim/advance");
+        req.addHeader("X-User-Id", USER);
+        assertThat(run(req).status()).isEqualTo(401);
+    }
+
+    @Test
     void collectionRootIsProtectedToo() throws Exception {
         assertThat(run(new MockHttpServletRequest("POST", "/leagues")).status()).isEqualTo(401);
     }

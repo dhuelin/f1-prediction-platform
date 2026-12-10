@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.Year;
@@ -35,6 +36,7 @@ public class LiveSessionService {
     private final SimpMessagingTemplate messagingTemplate;
     private final SessionRepository sessionRepository;
     private final DriverRepository driverRepository;
+    private final Clock clock;
 
     // The last positions a poll broadcast, so requests (GET /f1/live/positions,
     // projected scores) read memory instead of calling OpenF1 on a request thread.
@@ -48,7 +50,9 @@ public class LiveSessionService {
     public LiveSessionService(OpenF1Client openF1Client,
                               SimpMessagingTemplate messagingTemplate,
                               SessionRepository sessionRepository,
-                              DriverRepository driverRepository) {
+                              DriverRepository driverRepository,
+                              Clock clock) {
+        this.clock = clock;
         this.openF1Client = openF1Client;
         this.messagingTemplate = messagingTemplate;
         this.sessionRepository = sessionRepository;
@@ -57,7 +61,7 @@ public class LiveSessionService {
 
     /** Returns the currently cached OpenF1 session key, or 0 if no session is active. */
     public synchronized int getActiveSessionKey() {
-        return (cachedSessionKey != 0 && Instant.now().isBefore(cacheExpiresAt)) ? cachedSessionKey : 0;
+        return (cachedSessionKey != 0 && clock.instant().isBefore(cacheExpiresAt)) ? cachedSessionKey : 0;
     }
 
     public void pollQualifyingState() {
@@ -103,9 +107,11 @@ public class LiveSessionService {
         }
 
         Map<Integer, String> driverCodeByNumber = driverRepository
-                .findBySeason(Year.now().getValue())
+                .findBySeason(Year.now(clock).getValue())
                 .stream()
-                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode));
+                // Reserve drivers can have no number; two numbers must not clash either.
+                .filter(d -> d.getDriverNumber() != null)
+                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode, (first, second) -> first));
 
         List<DriverPositionDto> positions = latestByDriver.entrySet().stream()
                 .map(e -> new DriverPositionDto(
@@ -116,7 +122,7 @@ public class LiveSessionService {
                 .toList();
 
         String raceId = resolveActiveRaceId(dbTypes);
-        LivePositionEventDto event = new LivePositionEventDto(sessionKey, raceId, Instant.now(), positions);
+        LivePositionEventDto event = new LivePositionEventDto(sessionKey, raceId, clock.instant(), positions);
         lastPositions = positions;
         lastPositionsAt = event.timestamp();
         String topicSuffix = raceId != null ? "race/" + raceId : String.valueOf(sessionKey);
@@ -159,16 +165,18 @@ public class LiveSessionService {
      * Serves GET /f1/live/positions and the scoring domain's projected scores.
      */
     public List<DriverPositionDto> currentDriverPositions() {
-        if (Instant.now().isBefore(lastPositionsAt.plus(POSITIONS_FRESH_FOR))) {
+        if (clock.instant().isBefore(lastPositionsAt.plus(POSITIONS_FRESH_FOR))) {
             return lastPositions;
         }
         List<OpenF1PositionDto> raw = fetchCurrentPositions();
         if (raw.isEmpty()) return List.of();
 
         Map<Integer, String> driverCodeByNumber = driverRepository
-                .findBySeason(Year.now().getValue())
+                .findBySeason(Year.now(clock).getValue())
                 .stream()
-                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode));
+                // Reserve drivers can have no number; two numbers must not clash either.
+                .filter(d -> d.getDriverNumber() != null)
+                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode, (first, second) -> first));
 
         return raw.stream()
                 .map(p -> new DriverPositionDto(
@@ -181,7 +189,7 @@ public class LiveSessionService {
 
     // Queries the DB for an active session of the given types to resolve the race ID.
     private String resolveActiveRaceId(Session.SessionType[] types) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Instant windowStart = now.minus(3, ChronoUnit.HOURS);
         Instant windowEnd = now.plus(30, ChronoUnit.MINUTES);
         for (Session.SessionType type : types) {
@@ -194,12 +202,12 @@ public class LiveSessionService {
     // Resolves the OpenF1 session key for an active session of the given types.
     // Caches the result for SESSION_KEY_CACHE_TTL to avoid hammering the sessions API.
     private synchronized int resolveSessionKey(String... sessionTypes) {
-        if (cachedSessionKey != 0 && Instant.now().isBefore(cacheExpiresAt)) {
+        if (cachedSessionKey != 0 && clock.instant().isBefore(cacheExpiresAt)) {
             return cachedSessionKey;
         }
 
-        int year = Year.now().getValue();
-        Instant now = Instant.now();
+        int year = Year.now(clock).getValue();
+        Instant now = clock.instant();
         Instant windowStart = now.minus(3, ChronoUnit.HOURS);
         Instant windowEnd = now.plus(30, ChronoUnit.MINUTES);
 
@@ -227,7 +235,7 @@ public class LiveSessionService {
                 .orElse(0);
 
         cachedSessionKey = found;
-        cacheExpiresAt = Instant.now().plus(SESSION_KEY_CACHE_TTL);
+        cacheExpiresAt = clock.instant().plus(SESSION_KEY_CACHE_TTL);
         return found;
     }
 

@@ -62,6 +62,23 @@ apns:
 fcm:
   credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
 
+pitwall:
+  f1:
+    # Load the calendar and drivers at startup when the season has none yet
+    # (always on in a simulation; off by default so tests never call Jolpica).
+    sync-on-startup: ${F1_SYNC_ON_STARTUP:false}
+  results:
+    # How often finished sessions are checked for published results.
+    poll-ms: 300000
+    initial-delay-ms: 60000
+  sim:
+    # Season simulation (test environment only): a movable clock and a recorded
+    # season instead of the live feeds. NEVER enable in production.
+    enabled: ${PITWALL_SIM_ENABLED:false}
+    season: ${PITWALL_SIM_SEASON:2026}
+    # ISO instant to start the simulated clock at; empty = the week before round 1.
+    start: ${PITWALL_SIM_START:}
+
 f1:
   jolpica:
     base-url: https://api.jolpi.ca

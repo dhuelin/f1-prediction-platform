@@ -218,7 +218,7 @@ class PredictionControllerIntegrationTest {
 
     @Test
     void submit_beforeDeadline_isAllowed() throws Exception {
-        Mockito.when(f1DataClient.getQualifyingDeadline(raceId))
+        Mockito.when(f1DataClient.getPredictionDeadline(raceId, "RACE"))
             .thenReturn(Instant.now().plusSeconds(3600));
 
         mockMvc.perform(post("/predictions/" + raceId)
@@ -232,7 +232,7 @@ class PredictionControllerIntegrationTest {
 
     @Test
     void submit_afterDeadline_returns409() throws Exception {
-        Mockito.when(f1DataClient.getQualifyingDeadline(raceId))
+        Mockito.when(f1DataClient.getPredictionDeadline(raceId, "RACE"))
             .thenReturn(Instant.now().minusSeconds(1));
 
         mockMvc.perform(post("/predictions/" + raceId)
@@ -247,7 +247,7 @@ class PredictionControllerIntegrationTest {
     @Test
     void update_afterDeadline_returns409() throws Exception {
         // First submit before deadline
-        Mockito.when(f1DataClient.getQualifyingDeadline(raceId)).thenReturn(null); // no deadline
+        Mockito.when(f1DataClient.getPredictionDeadline(raceId, "RACE")).thenReturn(null); // no deadline
         mockMvc.perform(post("/predictions/" + raceId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-User-Id", userId.toString())
@@ -257,7 +257,7 @@ class PredictionControllerIntegrationTest {
             .andExpect(status().isCreated());
 
         // Now deadline has passed
-        Mockito.when(f1DataClient.getQualifyingDeadline(raceId))
+        Mockito.when(f1DataClient.getPredictionDeadline(raceId, "RACE"))
             .thenReturn(Instant.now().minusSeconds(1));
 
         mockMvc.perform(put("/predictions/" + raceId)
@@ -271,7 +271,7 @@ class PredictionControllerIntegrationTest {
 
     @Test
     void submit_deadlineNull_failsOpen() throws Exception {
-        Mockito.when(f1DataClient.getQualifyingDeadline(raceId)).thenReturn(null);
+        Mockito.when(f1DataClient.getPredictionDeadline(raceId, "RACE")).thenReturn(null);
 
         mockMvc.perform(post("/predictions/" + raceId)
                 .contentType(MediaType.APPLICATION_JSON)

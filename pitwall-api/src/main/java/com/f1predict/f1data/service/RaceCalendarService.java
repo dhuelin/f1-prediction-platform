@@ -1,7 +1,7 @@
 package com.f1predict.f1data.service;
 
 import com.f1predict.f1data.client.F1ApiException;
-import com.f1predict.f1data.client.JolpicaClient;
+import com.f1predict.f1data.client.F1Feed;
 import com.f1predict.f1data.dto.jolpica.JolpicaRaceDto;
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.Session;
@@ -17,20 +17,20 @@ import java.util.List;
 @Transactional
 public class RaceCalendarService {
 
-    private final JolpicaClient jolpicaClient;
+    private final F1Feed feed;
     private final RaceRepository raceRepository;
     private final SessionRepository sessionRepository;
 
-    public RaceCalendarService(JolpicaClient jolpicaClient,
+    public RaceCalendarService(F1Feed feed,
                                 RaceRepository raceRepository,
                                 SessionRepository sessionRepository) {
-        this.jolpicaClient = jolpicaClient;
+        this.feed = feed;
         this.raceRepository = raceRepository;
         this.sessionRepository = sessionRepository;
     }
 
     public void syncCalendar(int season) {
-        List<JolpicaRaceDto> raceDtos = jolpicaClient.fetchCalendar(season);
+        List<JolpicaRaceDto> raceDtos = feed.fetchCalendar(season);
         for (JolpicaRaceDto dto : raceDtos) {
             Race race = upsertRace(season, dto);
             upsertSessions(race, dto);
@@ -52,8 +52,13 @@ public class RaceCalendarService {
         race.setRaceName(dto.raceName());
         race.setCircuitName(dto.circuit().circuitName());
         race.setCountry(dto.circuit().location().country());
+        race.setCity(dto.circuit().location().locality());
         race.setRaceDate(parseInstant(dto.date(), dto.time()));
         race.setSprintWeekend(dto.isSprintWeekend());
+        // Race predictions close when qualifying starts (PredictionService.checkDeadline).
+        if (dto.qualifying() != null) {
+            race.setQualifyingDeadline(parseInstant(dto.qualifying().date(), dto.qualifying().time()));
+        }
 
         return raceRepository.save(race);
     }
@@ -69,10 +74,21 @@ public class RaceCalendarService {
     private void upsertSessions(Race race, JolpicaRaceDto dto) {
         upsertSession(race, Session.SessionType.RACE, race.getRaceDate());
 
+        if (dto.qualifying() != null) {
+            upsertSession(race, Session.SessionType.QUALIFYING,
+                parseInstant(dto.qualifying().date(), dto.qualifying().time()));
+        }
+
         if (dto.isSprintWeekend()) {
             JolpicaRaceDto.SprintInfo sprint = dto.sprint();
             Instant sprintAt = parseInstant(sprint.date(), sprint.time());
             upsertSession(race, Session.SessionType.SPRINT, sprintAt);
+
+            JolpicaRaceDto.SprintInfo shootout = dto.sprintShootoutSession();
+            if (shootout != null) {
+                upsertSession(race, Session.SessionType.SPRINT_SHOOTOUT,
+                    parseInstant(shootout.date(), shootout.time()));
+            }
         }
     }
 

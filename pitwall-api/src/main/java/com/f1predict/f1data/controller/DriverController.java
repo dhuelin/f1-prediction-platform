@@ -6,8 +6,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 
@@ -16,9 +16,11 @@ import java.util.List;
 public class DriverController {
 
     private final DriverRepository driverRepository;
+    private final Clock clock;
 
-    public DriverController(DriverRepository driverRepository) {
+    public DriverController(DriverRepository driverRepository, Clock clock) {
         this.driverRepository = driverRepository;
+        this.clock = clock;
     }
 
     record DriverResponse(
@@ -35,7 +37,7 @@ public class DriverController {
     @GetMapping
     public List<DriverResponse> getDrivers(
             @RequestParam(required = false) Integer season) {
-        int s = season != null ? season : LocalDate.now(ZoneOffset.UTC).getYear();
+        int s = season != null ? season : LocalDate.now(clock).getYear();
         return driverRepository.findBySeason(s).stream()
             .sorted(Comparator.comparingInt(d -> d.getDriverNumber() != null ? d.getDriverNumber() : 99))
             .map(d -> new DriverResponse(

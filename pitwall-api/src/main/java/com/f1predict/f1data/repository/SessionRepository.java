@@ -8,6 +8,7 @@ import java.util.UUID;
 
 public interface SessionRepository extends JpaRepository<Session, UUID> {
     List<Session> findByRaceId(String raceId);
+    List<Session> findByCompletedFalseAndScheduledAtBetweenOrderByScheduledAtAsc(Instant from, Instant to);
     List<Session> findByRaceIdAndSessionType(String raceId, Session.SessionType sessionType);
     boolean existsByScheduledAtBetweenAndCompletedFalse(Instant from, Instant to);
     boolean existsBySessionTypeAndScheduledAtBetweenAndCompletedFalse(

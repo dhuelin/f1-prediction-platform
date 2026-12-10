@@ -8,6 +8,7 @@ import com.f1predict.scoring.repository.RaceScoreRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -18,10 +19,13 @@ public class StandingsService {
     private final RaceScoreRepository raceScoreRepository;
     private final LeagueStandingRepository standingRepository;
     private final ScoringEventPublisher eventPublisher;
+    private final Clock clock;
 
     public StandingsService(RaceScoreRepository raceScoreRepository,
                             LeagueStandingRepository standingRepository,
-                            ScoringEventPublisher eventPublisher) {
+                            ScoringEventPublisher eventPublisher,
+                            Clock clock) {
+        this.clock = clock;
         this.raceScoreRepository = raceScoreRepository;
         this.standingRepository = standingRepository;
         this.eventPublisher = eventPublisher;
@@ -45,7 +49,7 @@ public class StandingsService {
             standing.setUserId(userId);
             standing.setLeagueId(leagueId);
             standing.setTotalPoints(total);
-            standing.setUpdatedAt(Instant.now());
+            standing.setUpdatedAt(clock.instant());
             standings.add(standing);
         }
 

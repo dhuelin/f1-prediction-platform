@@ -23,6 +23,11 @@ public class PredictionLookup {
         this.predictions = predictions;
     }
 
+    /** Locks the predictions still open for a race session; only scoring calls this. */
+    public int lockRemaining(String raceId, String sessionType) {
+        return predictions.lockRemaining(raceId, sessionType);
+    }
+
     public List<PredictionData> getPredictions(String raceId, String sessionType) {
         return predictions.getLockedPredictions(raceId, sessionType).stream()
             .map(p -> new PredictionData(

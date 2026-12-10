@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Clock;
 import java.time.Year;
 import java.util.List;
 import java.util.Map;
@@ -23,10 +24,13 @@ public class LiveController {
     private final LiveSessionService liveSessionService;
     private final DriverRepository driverRepository;
     private final OpenF1Client openF1Client;
+    private final Clock clock;
 
     public LiveController(LiveSessionService liveSessionService,
                           DriverRepository driverRepository,
-                          OpenF1Client openF1Client) {
+                          OpenF1Client openF1Client,
+                          Clock clock) {
+        this.clock = clock;
         this.liveSessionService = liveSessionService;
         this.driverRepository = driverRepository;
         this.openF1Client = openF1Client;
@@ -58,9 +62,11 @@ public class LiveController {
         }
 
         Map<Integer, String> driverCodeByNumber = driverRepository
-                .findBySeason(Year.now().getValue())
+                .findBySeason(Year.now(clock).getValue())
                 .stream()
-                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode));
+                // Reserve drivers can have no number; two numbers must not clash either.
+                .filter(d -> d.getDriverNumber() != null)
+                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode, (first, second) -> first));
 
         // SC / VSC count from race control messages
         List<OpenF1RaceControlDto> rcMessages;

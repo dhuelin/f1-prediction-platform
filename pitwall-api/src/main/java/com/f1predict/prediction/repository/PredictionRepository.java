@@ -12,4 +12,5 @@ public interface PredictionRepository extends JpaRepository<Prediction, UUID> {
     List<Prediction> findByRaceId(String raceId);
     List<Prediction> findByUserId(UUID userId);
     List<Prediction> findByRaceIdAndSessionTypeAndLockedTrue(String raceId, String sessionType);
+    boolean existsByRaceIdAndSessionTypeAndLockedTrue(String raceId, String sessionType);
 }

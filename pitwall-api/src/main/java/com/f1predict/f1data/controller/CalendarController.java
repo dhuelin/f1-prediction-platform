@@ -7,9 +7,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 
@@ -18,9 +18,11 @@ import java.util.List;
 public class CalendarController {
 
     private final RaceRepository raceRepository;
+    private final Clock clock;
 
-    public CalendarController(RaceRepository raceRepository) {
+    public CalendarController(RaceRepository raceRepository, Clock clock) {
         this.raceRepository = raceRepository;
+        this.clock = clock;
     }
 
     record RaceResponse(
@@ -39,9 +41,8 @@ public class CalendarController {
 
     record CalendarResponse(int season, List<RaceResponse> races) {}
 
-    private static String computeStatus(Race race) {
+    private static String computeStatus(Race race, Instant now) {
         if (race.getRaceDate() == null) return "upcoming";
-        Instant now = Instant.now();
         if (race.getQualifyingDeadline() != null && race.getQualifyingDeadline().isAfter(now)) {
             return "upcoming";
         }
@@ -54,7 +55,7 @@ public class CalendarController {
         return "live";
     }
 
-    private static RaceResponse toResponse(Race race) {
+    private static RaceResponse toResponse(Race race, Instant now) {
         return new RaceResponse(
             race.getId(),
             race.getRaceName(),
@@ -65,7 +66,7 @@ public class CalendarController {
             race.getQualifyingDeadline() != null ? race.getQualifyingDeadline().toString() : null,
             race.getRound(),
             race.getSeason(),
-            computeStatus(race),
+            computeStatus(race, now),
             race.isSprintWeekend()
         );
     }
@@ -73,10 +74,11 @@ public class CalendarController {
     /** GET /f1/calendar/current */
     @GetMapping("/current")
     public CalendarResponse getCurrentCalendar() {
-        int season = LocalDate.now(ZoneOffset.UTC).getYear();
+        Instant now = clock.instant();
+        int season = LocalDate.now(clock).getYear();
         List<RaceResponse> races = raceRepository.findBySeason(season).stream()
             .sorted(Comparator.comparingInt(Race::getRound))
-            .map(CalendarController::toResponse)
+            .map(race -> toResponse(race, now))
             .toList();
         return new CalendarResponse(season, races);
     }
@@ -84,9 +86,10 @@ public class CalendarController {
     /** GET /f1/calendar/{season} — fetch a specific season */
     @GetMapping("/{season}")
     public CalendarResponse getCalendarBySeason(@PathVariable int season) {
+        Instant now = clock.instant();
         List<RaceResponse> races = raceRepository.findBySeason(season).stream()
             .sorted(Comparator.comparingInt(Race::getRound))
-            .map(CalendarController::toResponse)
+            .map(race -> toResponse(race, now))
             .toList();
         return new CalendarResponse(season, races);
     }

@@ -22,8 +22,7 @@
         "aps-environment": "production"
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "Used for profile photo upload.",
-        "NSPhotoLibraryUsageDescription": "Used for profile photo upload.",
+        "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": ["remote-notification"]
       }
     },

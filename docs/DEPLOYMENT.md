@@ -24,9 +24,15 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
 
 ## Backend
 
-- Host: one VPS (sized for 4 vCPU / 8 GB today, Hetzner per the README),
-  Docker Compose, host nginx (`.github/deploy/nginx-pitwall.conf`).
-  Production in `/opt/f1predict`, test in `~/f1predict-test`.
+- Host: one VPS, Docker Compose, host nginx
+  (`.github/deploy/nginx-pitwall.conf`). Production in `/opt/f1predict`
+  (Postgres + `pitwall-api` on `127.0.0.1:8080`); test in
+  `~/f1predict-test` (`127.0.0.1:8090`), started by each deploy for its
+  smoke tests and stopped again.
+- The one-app stack fits 2 vCPU / 4 GB plus ~2 GB swap (Hetzner CX23).
+  The server is still the 8 GB plan; resize it after the first release of
+  the one-app stack has run cleanly, then drop the legacy databases
+  (README, "Migrating an existing deployment").
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.

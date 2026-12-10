@@ -2,6 +2,7 @@
   "expo": {
     "name": "Pitwall Guru",
     "slug": "pitwall-guru",
+    "scheme": "pitwallguru",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -15,6 +16,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "dev.huelin.pitwallguru",
+      "usesAppleSignIn": true,
       "buildNumber": "1",
       "entitlements": {
         "aps-environment": "production"

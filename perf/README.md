@@ -1,6 +1,6 @@
 # Performance Tests
 
-Load tests for the Pitwall Guru using [k6](https://k6.io/).
+Load tests for Pitwall Guru using [k6](https://k6.io/).
 
 ## Prerequisites
 

@@ -10,7 +10,7 @@ Race predictions with friends
 Sports
 
 ## Age Rating
-12+ (answer "Simulated Gambling: Infrequent/Mild": bonus bets stake points, never money)
+Answer "Simulated Gambling: Infrequent/Mild" (bonus bets stake points, never money) and use the rating the questionnaire returns.
 
 ## Description
 Pitwall Guru lets you compete with friends by predicting race outcomes.
@@ -33,7 +33,7 @@ Pitwall Guru lets you compete with friends by predicting race outcomes.
 Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies.
 
 ## Keywords
-race, predictions, motorsport, racing, league, friends, grid, qualifying, sprint, podium
+motorsport, racing, league, fantasy, pickem, tipping, grid, qualifying, sprint, podium, pitwall
 
 Do not use F1, Formula 1, Formula One or Grand Prix: they are Formula 1 trademarks (App Store guidelines 2.3.7 and 5.2.1).
 
@@ -62,4 +62,4 @@ https://pitwall.guru/privacy
 Test account for review:
 - Email: reviewer@pitwall.guru
 - Password: [set before submission]
-- The app requires an active F1 race season to show race data. During off-season, the next race card shows "No Upcoming Race".
+- The app requires an active race season to show race data. During off-season, the next race card shows "No Upcoming Race".

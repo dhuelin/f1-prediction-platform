@@ -17,7 +17,7 @@ Notifications.setNotificationHandler({
 
 // ---- Deep link config (maps notification payloads to routes) ----
 export const linking = {
-  prefixes: [Linking.createURL('/'), 'f1predict://'],
+  prefixes: [Linking.createURL('/'), 'pitwallguru://'],
   config: {
     screens: {
       LeaguesTab: {

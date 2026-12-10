@@ -256,7 +256,7 @@ export function HomePage() {
         <h1 className="text-2xl font-bold text-text-primary">
           Welcome back, {user?.displayName ?? 'Driver'}
         </h1>
-        <p className="mt-1 text-text-secondary">{new Date().getFullYear()} season</p>
+        <p className="mt-1 text-text-secondary">Race predictions with friends</p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-3">

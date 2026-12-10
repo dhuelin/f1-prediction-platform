@@ -1,4 +1,4 @@
-/** Required by Formula 1's brand guidelines for unofficial fan products. */
+/** Trademark disclaimer for an unofficial fan app (wording from formula1.com/en/toolbar/guidelines.html). */
 export const DISCLAIMER_TEXT =
   'Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies.'
 

@@ -174,10 +174,14 @@ export function LeagueDetailPage() {
     setLeaving(true)
     try {
       setActionError(null)
-      await leaguesApi.removeMember(leagueId, user.id)
+      await leaguesApi.leaveLeague(leagueId)
       navigate('/leagues', { replace: true })
     } catch (err: unknown) {
-      setActionError(`Couldn’t leave the league. ${errorMessage(err)}`)
+      setActionError(
+        `Couldn’t leave the league. ${errorMessage(err, {
+          409: 'You’re the admin: make another member admin first.',
+        })}`,
+      )
     } finally {
       setLeaving(false)
       setConfirmLeaveOpen(false)

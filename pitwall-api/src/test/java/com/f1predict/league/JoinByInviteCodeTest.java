@@ -52,7 +52,8 @@ class JoinByInviteCodeTest {
 
     @BeforeEach
     void setUp() {
-        service = new LeagueService(leagueRepository, memberRepository, configRepository, scoring, auth);
+        service = new LeagueService(leagueRepository, memberRepository, configRepository, scoring, auth,
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     private League privateLeague() {

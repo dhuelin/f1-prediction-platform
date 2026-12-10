@@ -80,6 +80,11 @@ export async function updateConfig(
   return data
 }
 
+/** The caller leaves the league (POST /leagues/{id}/leave). */
+export async function leaveLeague(leagueId: string): Promise<void> {
+  await apiClient.post(`/leagues/${leagueId}/leave`)
+}
+
 export async function removeMember(leagueId: string, userId: string): Promise<void> {
   await apiClient.delete(`/leagues/${leagueId}/members/${userId}`)
 }

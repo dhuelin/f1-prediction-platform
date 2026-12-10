@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { FlatList, StyleSheet, Text, View } from 'react-native'
-import { RouteProp, useRoute } from '@react-navigation/native'
+import { Alert, FlatList, StyleSheet, Text, View } from 'react-native'
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Avatar, Loader } from '@/components/ui'
+import { Avatar, Button, Loader } from '@/components/ui'
+import { useAuthStore } from '@/store/authStore'
 import { useTheme } from '@/hooks/useTheme'
-import { getLeague, getMembers, getStandings } from '@/api/leagues'
+import { getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
 import type { League, LeagueMember, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
@@ -19,6 +20,9 @@ export default function LeagueDetailScreen() {
   // Standings carry user ids only; usernames come from the members endpoint.
   const [members, setMembers] = useState<LeagueMember[]>([])
   const [loading, setLoading] = useState(true)
+  const [leaving, setLeaving] = useState(false)
+  const navigation = useNavigation()
+  const userId = useAuthStore(s => s.user?.id)
 
   useEffect(() => {
     const load = async () => {
@@ -36,6 +40,42 @@ export default function LeagueDetailScreen() {
     }
     load()
   }, [params.leagueId])
+
+  const isAdmin = !!league && league.adminUserId === userId
+  const isLastMember = (league?.memberCount ?? 0) <= 1
+
+  const doLeave = async () => {
+    setLeaving(true)
+    try {
+      await leaveLeague(params.leagueId)
+      navigation.goBack()
+    } catch (e: any) {
+      setLeaving(false)
+      Alert.alert(
+        'Leave league',
+        e?.response?.status === 409
+          ? 'You’re the admin. Make another member admin on the web app first.'
+          : 'Couldn’t leave the league. Please try again.',
+      )
+    }
+  }
+
+  const confirmLeave = () => {
+    if (isAdmin && !isLastMember) {
+      Alert.alert('Leave league', 'You’re the admin. Make another member admin on the web app first.')
+      return
+    }
+    Alert.alert(
+      'Leave league?',
+      isAdmin
+        ? 'You’re the last member, so the league will be deleted.'
+        : 'Your points in this league are removed. Your predictions still count in your other leagues.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: isAdmin ? 'Delete league' : 'Leave', style: 'destructive', onPress: doLeave },
+      ],
+    )
+  }
 
   if (loading) return <Loader />
 
@@ -81,12 +121,20 @@ export default function LeagueDetailScreen() {
         ListEmptyComponent={
           <Text style={[styles.empty, { color: c.textMuted }]}>No standings yet.</Text>
         }
+        ListFooterComponent={
+          league ? (
+            <View style={styles.footer}>
+              <Button label="Leave league" variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
+            </View>
+          ) : null
+        }
       />
     </ScreenWrapper>
   )
 }
 
 const styles = StyleSheet.create({
+  footer: { marginTop: spacing.xl },
   header: { padding: spacing.md, borderBottomWidth: 1, marginBottom: spacing.sm },
   leagueName: { fontSize: typography.sizes.xl, fontWeight: '700' },
   leagueMeta: { fontSize: typography.sizes.sm, marginTop: 4 },

@@ -42,7 +42,7 @@ public class ResultIngestionService {
     /** Do not ask for results before a session can have finished. */
     static final Duration MIN_SESSION_LENGTH = Duration.ofMinutes(45);
     /** Sprint qualifying has no published results; it is closed this long after its start. */
-    static final Duration SHOOTOUT_CLOSE_AFTER = Duration.ofMinutes(90);
+    public static final Duration SHOOTOUT_CLOSE_AFTER = Duration.ofMinutes(90);
     /** Stop polling a session that never got results (cancelled, or a feed gap) after this long. */
     static final Duration GIVE_UP_AFTER = Duration.ofDays(4);
 

@@ -73,9 +73,23 @@ public class NotificationService {
         log.info("Sending score amended for race {} reason={} to {} token(s)", raceId, reason, tokens.size());
         pushDispatcher.dispatch(tokens, new PushPayload(
             "Scores updated",
-            "Race " + raceId + " results were amended (" + reason + "). Your score may have changed.",
+            amendedText(raceId, reason),
             Map.of("type", "SCORE_AMENDED", "raceId", raceId)
         ));
+    }
+
+    /** Push text for a re-score; reasons are codes from ResultAmendedEvent and the owner's rulings (#192). */
+    static String amendedText(String raceId, String reason) {
+        String what = switch (reason == null ? "" : reason) {
+            case "POST_RACE_TIME_PENALTY" -> "Stewards' penalties changed the results of race " + raceId + ".";
+            case "POST_RACE_DSQ" -> "A driver was disqualified from race " + raceId + ".";
+            case "FASTEST_LAP_AMENDED" -> "The fastest lap of race " + raceId + " was corrected.";
+            case "RULING_HALF_POINTS" -> "Race " + raceId + " ended early, so half points are awarded.";
+            case "RULING_CANCELLED" -> "Race " + raceId + " was cancelled, so it scores no points.";
+            case "RULING_NORMAL" -> "Race " + raceId + " is scored in full again.";
+            default -> "The results of race " + raceId + " were amended.";
+        };
+        return what + " Your score may have changed.";
     }
 
     private List<DeviceToken> getTokensForPref(Predicate<NotificationPreferences> prefCheck) {

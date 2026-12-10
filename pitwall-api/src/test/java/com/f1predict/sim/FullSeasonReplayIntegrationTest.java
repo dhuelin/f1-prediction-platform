@@ -162,7 +162,7 @@ class FullSeasonReplayIntegrationTest {
         assertThat(table).isEqualTo(expectedTable);
         assertThat(standingRepository.findByLeagueIdOrderByRankAsc(leagueId))
             .extracting(st -> nameOf.get(st.getUserId()))
-            .containsExactly("perfect", "grid", "latecomer", "static");
+            .containsExactly("perfect", "latecomer", "grid", "static");
     }
 
     static final int LATECOMER_FROM = 11;

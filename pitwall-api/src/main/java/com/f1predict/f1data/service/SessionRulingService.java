@@ -61,7 +61,6 @@ public class SessionRulingService {
             Session session = sessionRepository.findByRaceIdAndSessionType(raceId, type).stream().findFirst()
                 .orElseThrow(() -> new NoSuchElementException("No " + type + " session for race " + raceId));
             Session.Ruling before = session.getRuling();
-            session.setRuling(ruling);
             List<RaceResult> stored = raceResultRepository.findByRaceIdAndSessionType(raceId, type);
             if (ruling == Session.Ruling.CANCELLED && !session.isCompleted()) {
                 session.setCompleted(true);
@@ -71,6 +70,8 @@ public class SessionRulingService {
                 session.setCompletedAt(null);
             }
             sessionRepository.save(session);
+            sessionRepository.updateRuling(session.getId(), ruling);
+            session.setRuling(ruling);
             log.info("Ruling on {} {}: {} -> {}", raceId, type, before, ruling);
             if (before == ruling || (stored.isEmpty() && ruling != Session.Ruling.CANCELLED)) {
                 // Nothing to re-score yet: scoring applies the ruling when results arrive

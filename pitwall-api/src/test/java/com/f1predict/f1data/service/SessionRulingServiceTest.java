@@ -65,6 +65,7 @@ class SessionRulingServiceTest {
 
         assertThat(outcome.rescored()).isTrue();
         assertThat(race.getRuling()).isEqualTo(Session.Ruling.HALF_POINTS);
+        verify(sessionRepository).updateRuling(race.getId(), Session.Ruling.HALF_POINTS);
         ArgumentCaptor<ResultAmendedEvent> event = ArgumentCaptor.forClass(ResultAmendedEvent.class);
         verify(eventPublisher).publishResultAmended(event.capture());
         assertThat(event.getValue().amendedResults()).hasSize(2);

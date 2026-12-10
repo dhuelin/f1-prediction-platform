@@ -69,6 +69,8 @@ class ScoringOrchestratorTest {
         when(raceScoreRepository.findByUserIdAndLeagueIdAndRaceIdAndSessionType(
                 any(), any(), any(), any())).thenReturn(Optional.empty());
         when(raceScoreRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        // Enough points in the league to cover every stake in these tests.
+        lenient().when(raceScoreRepository.sumPointsByUserIdAndLeagueId(any(), any())).thenReturn(1000);
     }
 
     @Test
@@ -130,6 +132,52 @@ class ScoringOrchestratorTest {
         assertThat(saved.getBonusPoints()).isEqualTo(0);
         assertThat(saved.getTotalPoints()).isEqualTo(0);
         assertThat(saved.isCancelled()).isTrue();
+    }
+
+    @Test
+    void firstScoring_fixesStakeBudgetFromPointsBeforeThisRace() {
+        when(raceScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId)).thenReturn(30);
+        when(predictionClient.getPredictions("2026-07", "RACE")).thenReturn(List.of(
+            new PredictionData(userId, "RACE", List.of(),
+                List.of(new BetData("FASTEST_LAP", 50, "VER")), null)
+        ));
+
+        orchestrator.scoreRace("2026-07", SessionCompleteEvent.SessionType.RACE,
+            List.of(new RaceResultFinalEvent.DriverResult("VER", 1, RaceResultFinalEvent.DriverStatus.CLASSIFIED)),
+            "VER", 0, false, false, 1);
+
+        ArgumentCaptor<List<RaceScore>> captor = ArgumentCaptor.forClass(List.class);
+        verify(raceScoreRepository).saveAll(captor.capture());
+        RaceScore saved = captor.getValue().get(0);
+        assertThat(saved.getStakeBudget()).isEqualTo(30);
+        assertThat(saved.getBonusPoints()).isEqualTo(60); // stake capped at 30, * 2.0
+    }
+
+    @Test
+    void rescoring_reusesStakeBudget_evenIfLaterRacesAddedPoints() {
+        RaceScore existing = new RaceScore();
+        existing.setUserId(userId);
+        existing.setLeagueId(leagueId);
+        existing.setTotalPoints(5);
+        existing.setStakeBudget(20);
+        when(raceScoreRepository.findByUserIdAndLeagueIdAndRaceIdAndSessionType(
+                userId, leagueId, "2026-08", "RACE")).thenReturn(Optional.of(existing));
+        // Later races have since been scored, so the league sum is much higher.
+        when(raceScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId)).thenReturn(500);
+        when(predictionClient.getPredictions("2026-08", "RACE")).thenReturn(List.of(
+            new PredictionData(userId, "RACE", List.of(),
+                List.of(new BetData("FASTEST_LAP", 50, "VER")), null)
+        ));
+
+        orchestrator.scoreRace("2026-08", SessionCompleteEvent.SessionType.RACE,
+            List.of(new RaceResultFinalEvent.DriverResult("VER", 1, RaceResultFinalEvent.DriverStatus.CLASSIFIED)),
+            "VER", 0, false, false, 1);
+
+        ArgumentCaptor<List<RaceScore>> captor = ArgumentCaptor.forClass(List.class);
+        verify(raceScoreRepository).saveAll(captor.capture());
+        RaceScore saved = captor.getValue().get(0);
+        assertThat(saved.getStakeBudget()).isEqualTo(20);
+        assertThat(saved.getBonusPoints()).isEqualTo(40); // stake capped at the stored 20
     }
 
     @Test

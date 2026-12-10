@@ -125,4 +125,30 @@ class BonusBetScoreEngineTest {
         int points = engine.scoreBets(List.of(bet), result("VER", List.of(), 0), oddMultiplier);
         assertThat(points).isEqualTo(4);
     }
+
+    @Test
+    void stakeCappedAtLeagueMaxStakePerBet() {
+        ScoringConfigData capped = new ScoringConfigData(
+            10, 10, List.of(), 1, new BigDecimal("2.0"),
+            true, true, true, true, true, 20);
+        BetData bet = new BetData("FASTEST_LAP", 50, "VER");
+        assertThat(engine.scoreBets(List.of(bet), result("VER", List.of(), 0), capped)).isEqualTo(40);
+        assertThat(engine.scoreBets(List.of(bet), result("HAM", List.of(), 0), capped)).isEqualTo(-20);
+    }
+
+    @Test
+    void stakesCappedAtPointsAvailableInLeague() {
+        List<BetData> bets = List.of(
+            new BetData("FASTEST_LAP", 50, "VER"),   // stake 30 of 30 available, win → +60
+            new BetData("SC_DEPLOYED", 20, "true")    // nothing left to stake → skipped
+        );
+        int points = engine.scoreBets(bets, result("VER", List.of(), 1), CONFIG, 30);
+        assertThat(points).isEqualTo(60);
+    }
+
+    @Test
+    void noPointsInLeague_betsScoreNothing() {
+        BetData bet = new BetData("FASTEST_LAP", 50, "HAM");
+        assertThat(engine.scoreBets(List.of(bet), result("VER", List.of(), 0), CONFIG, -5)).isEqualTo(0);
+    }
 }

@@ -31,8 +31,6 @@ interface RaceDetail {
   race: Race
   prediction: Prediction | null
   results: RaceResult[]
-  /** Points balance in the user's league — the API returns a bare number. */
-  balance: number | null
   predictionFailed: boolean
   resultsFailed: boolean
 }
@@ -64,7 +62,7 @@ interface RaceAccordionProps {
 }
 
 function RaceAccordion({ detail, open, onToggle }: RaceAccordionProps) {
-  const { race, prediction, results, balance } = detail
+  const { race, prediction, results } = detail
 
   return (
     <div className="rounded-lg border border-border bg-surface overflow-hidden">
@@ -85,11 +83,6 @@ function RaceAccordion({ detail, open, onToggle }: RaceAccordionProps) {
           </div>
         </div>
         <div className="flex items-center gap-3 shrink-0 ml-4">
-          {balance !== null && (
-            <span className="text-sm font-semibold text-text-primary tabular-nums">
-              +{balance} pts
-            </span>
-          )}
           <Badge variant="finished" size="sm" dot>Finished</Badge>
           <svg
             className={cn('h-4 w-4 text-text-muted transition-transform duration-200', open && 'rotate-180')}
@@ -174,7 +167,8 @@ export function HistoryPage() {
   const { user } = useAuthStore()
 
   const [details, setDetails] = useState<RaceDetail[]>([])
-  const [totalPoints, setTotalPoints] = useState<number | null>(null)
+  // One prediction scores in every league, so the season total is per league.
+  const [leagueTotals, setLeagueTotals] = useState<Array<{ id: string; name: string; points: number | null }>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
@@ -200,26 +194,25 @@ export function HistoryPage() {
           return
         }
 
-        // 2. Fetch the user's first league and its points balance.
-        // The balance is per user+league, so it is the same for every race —
-        // fetch it once rather than per race.
-        let leagueId: string | null = null
-        let leagueBalance: number | null = null
-        try {
-          const leagues = await leaguesApi.getMyLeagues()
-          if (leagues.length > 0) leagueId = leagues[0].id
-        } catch {
-          // no leagues — balance will be null
-        }
-        if (leagueId && user) {
+        // 2. Season total in each of the user's leagues (a per user+league
+        // balance, the same for every race, so fetch it once).
+        let totals: Array<{ id: string; name: string; points: number | null }> = []
+        if (user) {
           try {
-            leagueBalance = await scoringApi.getBalance(user.id, leagueId)
+            const leagues = await leaguesApi.getMyLeagues()
+            const balances = await Promise.allSettled(
+              leagues.map((l) => scoringApi.getBalance(user.id, l.id)),
+            )
+            totals = leagues.map((l, i) => {
+              const b = balances[i]
+              return { id: l.id, name: l.name, points: b.status === 'fulfilled' ? b.value : null }
+            })
           } catch {
-            // scoring unavailable — balance stays null
+            // Leagues unavailable: the header simply shows no totals.
           }
         }
 
-        // 3. For each finished race: fetch prediction + results + balance in parallel
+        // 3. For each finished race: fetch prediction + results in parallel
         const raceDetails: RaceDetail[] = await Promise.all(
           finishedRaces.map(async (race) => {
             const [predResult, resultsResult] = await Promise.allSettled([
@@ -234,7 +227,6 @@ export function HistoryPage() {
               race,
               prediction,
               results,
-              balance: leagueBalance,
               predictionFailed: predResult.status === 'rejected',
               resultsFailed: resultsResult.status === 'rejected',
             }
@@ -243,11 +235,8 @@ export function HistoryPage() {
 
         if (cancelled) return
 
-        // 4. The league balance is already a single total — the previous
-        // de-duplication keyed on balance.leagueId, a field the endpoint never
-        // returned, so it summed nothing.
         setDetails(raceDetails)
-        setTotalPoints(leagueBalance && leagueBalance > 0 ? leagueBalance : null)
+        setLeagueTotals(totals)
       } catch (err: unknown) {
         if (!cancelled) setError(errorMessage(err))
       } finally {
@@ -268,13 +257,19 @@ export function HistoryPage() {
       {/* Page header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-text-primary">Prediction History</h1>
-        {totalPoints !== null && (
-          <div className="rounded-lg border border-f1-red/20 bg-f1-red/5 px-4 py-2">
-            <span className="text-sm text-text-muted">Season total</span>
-            <span className="ml-2 text-lg font-bold text-f1-red tabular-nums">
-              {totalPoints} pts
-            </span>
-          </div>
+        {leagueTotals.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label="Season total per league">
+            {leagueTotals.map((t) => (
+              <li key={t.id} className="rounded-lg border border-f1-red/20 bg-f1-red/5 px-4 py-2">
+                <span className="text-sm text-text-muted">
+                  {leagueTotals.length === 1 ? 'Season total' : t.name}
+                </span>
+                <span className="ml-2 text-lg font-bold text-f1-red tabular-nums">
+                  {t.points === null ? '—' : `${t.points} pts`}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 

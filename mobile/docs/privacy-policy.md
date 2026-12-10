@@ -1,5 +1,7 @@
 # Pitwall Guru: Privacy Policy
 
+<!-- Published at https://pitwall.guru/privacy from dhuelin/pitwall-launch (src/pages/privacy.astro). Change both together. -->
+
 *Last updated: 2026-12-10*
 
 Pitwall Guru is run by Denis Huelin. This policy covers the iOS and Android
@@ -13,10 +15,15 @@ apps and the website at pitwall.guru.
 - **Device:** a push notification token, only if you allow notifications.
 - **Game statistics:** race-level totals, such as how many predictions were
   made for a race. These are not linked to you.
+- **Waitlist:** if you join the waitlist on the website, your email address. It
+  is stored by Formspree (a US service) and used only to tell you when the app
+  is available; we delete the list after launch, or sooner if you email us.
 
 ## Data we do not collect
 Location, contacts, photos, payment information or advertising identifiers.
-There are no ads and no third-party analytics or tracking in the app.
+There are no ads and no third-party analytics or tracking in the app or on the
+website. Our hosting providers keep standard access logs (such as IP addresses)
+for security.
 
 ## Who can see what
 Members of your leagues see your display name, your rank and your points.
@@ -30,9 +37,11 @@ the message. Our server is hosted by Hetzner.
 
 <a id="delete"></a>
 ## Deleting your data
-Delete your account in the app (Profile → Delete account) or on the website.
-This removes your account, predictions, bets, scores and device tokens. You can
-also email privacy@pitwall.guru.
+Delete your account in the app on iPhone, Android or the web (Profile → Delete
+account). This removes your account, predictions, bets, scores and device
+tokens right away; copies in our server backups are removed within 30 days. If
+you no longer have the app, email privacy@pitwall.guru from your account's
+address and we delete it within 30 days.
 
 ## Contact
 privacy@pitwall.guru

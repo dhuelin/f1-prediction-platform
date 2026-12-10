@@ -6,7 +6,7 @@ import {
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Button, Card, Loader, TextInput } from '@/components/ui'
+import { Badge, Button, Card, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { createLeague, getMyLeagues, joinLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
@@ -96,6 +96,7 @@ export default function LeaguesScreen() {
           <TouchableOpacity onPress={() => navigation.navigate('LeagueDetail', { leagueId: item.id, leagueName: item.name })}>
             <Card style={styles.leagueCard}>
               <Text style={[styles.leagueName, { color: c.textPrimary }]}>{item.name}</Text>
+              {item.founding && <View style={{ marginBottom: 4 }}><Badge label="Founding league" variant="primary" /></View>}
               <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{item.memberCount} members · Code: {item.inviteCode}</Text>
             </Card>
           </TouchableOpacity>

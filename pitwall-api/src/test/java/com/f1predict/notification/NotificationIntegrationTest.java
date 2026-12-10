@@ -90,6 +90,23 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void registerToken_movesDeviceToTheLatestUser() throws Exception {
+        UUID previousUser = UUID.randomUUID();
+        String body = "{\"token\":\"shared-device\",\"platform\":\"APNS\"}";
+        mockMvc.perform(post("/notifications/devices")
+                .header("X-User-Id", previousUser.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+        mockMvc.perform(post("/notifications/devices")
+                .header("X-User-Id", userId.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+
+        assertThat(tokenRepository.findByUserId(previousUser)).isEmpty();
+        assertThat(tokenRepository.findByUserId(userId)).hasSize(1);
+    }
+
+    @Test
     void deleteToken_removes_fromDb() throws Exception {
         mockMvc.perform(post("/notifications/devices")
                 .header("X-User-Id", userId.toString())

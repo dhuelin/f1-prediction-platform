@@ -91,15 +91,20 @@ class FullSeasonReplayIntegrationTest {
             predictionService.submitPrediction(userId, key[0], new SubmitPredictionRequest(picks, key[1]));
         }));
 
-        // Weekend by weekend: move past the race's results and wait for scoring,
-        // as a real season would pace it.
+        // Session by session: move past each sprint's and race's results and wait
+        // for scoring before the next, as a real weekend (a day apart) would.
         int expectedScores = 0;
         for (int round = 1; round <= replay.races().size(); round++) {
-            Instant raceResults = ReplayF1Feed.sessionStart(replay.race(round), Session.SessionType.RACE)
-                .plus(ReplayF1Feed.publicationDelay(Session.SessionType.RACE)).plus(Duration.ofMinutes(2));
-            simulation.moveTo(raceResults);
-            expectedScores += players.size() * (replay.race(round).isSprintWeekend() ? 2 : 1);
-            awaitScores(leagueId, expectedScores, round);
+            List<Session.SessionType> scored = replay.race(round).isSprintWeekend()
+                ? List.of(Session.SessionType.SPRINT, Session.SessionType.RACE)
+                : List.of(Session.SessionType.RACE);
+            for (Session.SessionType type : scored) {
+                Instant results = ReplayF1Feed.sessionStart(replay.race(round), type)
+                    .plus(ReplayF1Feed.publicationDelay(type)).plus(Duration.ofMinutes(2));
+                simulation.moveTo(results);
+                expectedScores += players.size();
+                awaitScores(leagueId, expectedScores, round);
+            }
         }
 
         // Every session, every player, to the point.
@@ -124,12 +129,15 @@ class FullSeasonReplayIntegrationTest {
             table = table(leagueId, nameOf);
         }
         assertThat(table).isEqualTo(expectedTable);
+        assertThat(standingRepository.findByLeagueIdOrderByRankAsc(leagueId))
+            .extracting(st -> nameOf.get(st.getUserId()))
+            .containsExactly("perfect", "grid", "static");
     }
 
     private Map<String, Integer> table(UUID leagueId, Map<UUID, String> nameOf) {
         Map<String, Integer> table = new HashMap<>();
-        for (LeagueStanding st : standingRepository.findAll()) {
-            if (st.getLeagueId().equals(leagueId)) table.put(nameOf.get(st.getUserId()), st.getTotalPoints());
+        for (LeagueStanding st : standingRepository.findByLeagueIdOrderByRankAsc(leagueId)) {
+            table.put(nameOf.get(st.getUserId()), st.getTotalPoints());
         }
         return table;
     }

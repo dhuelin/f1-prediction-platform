@@ -8,10 +8,12 @@ Players (fixed predictions, no bonus bets):
   perfect  predicts each session's real top 10
   grid     predicts the qualifying top 10 for both sprint and race
   static   predicts round 1's race top 10 for every session
-Default rules: depth 10; exact 10 points; 1 off 7; 2 off 2; elsewhere in the
-top 10 1; outside the top 10, retired or disqualified 0.
+Default rules (as ProximityScoreEngine): depth 10; exact 10 points; 1 off 7;
+2 off 2 (even if the driver finished 11th or 12th); otherwise 1 if the driver
+finished in the top 10; not classified (retired, disqualified, withdrawn) 0.
 """
 import json
+import os
 import sys
 
 DEPTH, EXACT, TIERS, IN_RANGE = 10, 10, [(1, 7), (2, 2)], 1
@@ -46,7 +48,8 @@ def score(predicted, actual):
 
 
 def main(season):
-    with open(f"pitwall-api/src/main/resources/sim/{season}.json") as f:
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, f"pitwall-api/src/main/resources/sim/{season}.json")) as f:
         data = json.load(f)
     results = data["results"]
     static = top10(results["1"]["race"])

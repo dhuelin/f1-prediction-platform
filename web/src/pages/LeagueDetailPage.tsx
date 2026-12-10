@@ -153,19 +153,12 @@ export function LeagueDetailPage() {
     async function load() {
       if (!leagueId) return
       try {
-        const [leagueData, standingsData, membersData] = await Promise.allSettled([
+        const [leagueData, standingsData] = await Promise.allSettled([
           leaguesApi.getLeague(leagueId),
           leaguesApi.getStandings(leagueId),
-          leaguesApi.getMembers(leagueId),
         ])
 
         if (cancelled) return
-
-        if (membersData.status === 'fulfilled') {
-          setMembers(membersData.value)
-        } else {
-          setMembersError(true)
-        }
 
         if (leagueData.status === 'fulfilled') {
           setLeague(leagueData.value)
@@ -191,6 +184,20 @@ export function LeagueDetailPage() {
     void load()
     return () => { cancelled = true }
   }, [leagueId])
+
+  // Members are only shown to the admin, so fetch them lazily and off the page loader.
+  const [membersReload, setMembersReload] = useState(0)
+  useEffect(() => {
+    if (!leagueId || !isAdmin) return
+    let cancelled = false
+    setMembers(null)
+    setMembersError(false)
+    leaguesApi
+      .getMembers(leagueId)
+      .then((data) => { if (!cancelled) setMembers(data) })
+      .catch(() => { if (!cancelled) setMembersError(true) })
+    return () => { cancelled = true }
+  }, [leagueId, isAdmin, membersReload])
 
   async function handleLeave() {
     if (!leagueId || !user) return
@@ -351,9 +358,12 @@ export function LeagueDetailPage() {
         <Card header={<span className="font-semibold text-text-primary">Members</span>} noPadding>
           <div className="p-3 space-y-1">
             {membersError ? (
-              <p className="py-6 text-center text-sm text-text-secondary">
-                Couldn&apos;t load members. Try again later.
-              </p>
+              <div className="py-6 flex flex-col items-center gap-3">
+                <p className="text-sm text-text-secondary">Couldn&apos;t load members.</p>
+                <Button variant="secondary" size="sm" onClick={() => setMembersReload((n) => n + 1)}>
+                  Retry
+                </Button>
+              </div>
             ) : members === null ? (
               <div className="py-6 flex justify-center"><Loader /></div>
             ) : members.length === 0 ? (

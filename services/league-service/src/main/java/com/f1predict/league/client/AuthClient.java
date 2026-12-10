@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,21 +41,29 @@ public class AuthClient {
      * Usernames by user id. Returns an empty map if the auth service is unavailable,
      * so a member list still loads (without names) during an auth outage.
      */
+    /** Ids per request, keeping the query string well under Tomcat's 8 KB header limit. */
+    static final int BATCH_SIZE = 100;
+
     public Map<UUID, String> getUsernames(Collection<UUID> userIds) {
         if (userIds.isEmpty()) return Map.of();
-        String ids = userIds.stream().map(UUID::toString).collect(Collectors.joining(","));
+        List<UUID> all = List.copyOf(userIds);
+        Map<UUID, String> result = new HashMap<>();
         try {
-            List<UserSummary> users = restClient.get()
-                .uri("/auth/internal/users?ids={ids}", ids)
-                .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-            if (users == null) return Map.of();
-            return users.stream()
-                .filter(u -> u.id() != null && u.username() != null)
-                .collect(Collectors.toMap(UserSummary::id, UserSummary::username, (a, b) -> a));
+            for (int i = 0; i < all.size(); i += BATCH_SIZE) {
+                String ids = all.subList(i, Math.min(i + BATCH_SIZE, all.size())).stream()
+                    .map(UUID::toString).collect(Collectors.joining(","));
+                List<UserSummary> users = restClient.get()
+                    .uri("/auth/internal/users?ids={ids}", ids)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+                if (users == null) continue;
+                for (UserSummary u : users) {
+                    if (u.id() != null && u.username() != null) result.putIfAbsent(u.id(), u.username());
+                }
+            }
         } catch (RestClientException e) {
-            log.warn("Auth service unavailable for username lookup — returning members without names");
-            return Map.of();
+            log.warn("Auth service unavailable for username lookup — returning members without names: {}", e.toString());
         }
+        return result;
     }
 }

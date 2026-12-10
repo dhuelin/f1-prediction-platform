@@ -127,8 +127,10 @@ public class LeagueService {
         return toConfigResponse(config);
     }
 
-    /** Members of a league, admin first, then by join date. Only members may see the list. */
-    @Transactional(readOnly = true)
+    /**
+     * Members of a league, admin first, then by join date. Only members may see the list.
+     * Deliberately not @Transactional: the auth-service call must not hold a DB connection.
+     */
     public List<LeagueMemberResponse> getMembers(UUID leagueId, UUID requesterId) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));

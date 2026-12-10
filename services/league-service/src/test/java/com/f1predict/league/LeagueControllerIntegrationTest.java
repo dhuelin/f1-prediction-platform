@@ -307,6 +307,7 @@ class LeagueControllerIntegrationTest {
             .andExpect(jsonPath("$[0].userId").value(adminId.toString()))
             .andExpect(jsonPath("$[0].username").value("boss"))
             .andExpect(jsonPath("$[0].isAdmin").value(true))
+            .andExpect(jsonPath("$[0].admin").doesNotExist())
             .andExpect(jsonPath("$[0].joinedAt").isNotEmpty())
             .andExpect(jsonPath("$[1].username").value("rookie"))
             .andExpect(jsonPath("$[1].isAdmin").value(false));

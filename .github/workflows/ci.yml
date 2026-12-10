@@ -1,10 +1,11 @@
 name: CI
 
+# Pull requests, plus pushes to dev and main. Pushes to work branches are
+# covered by their pull request, so they do not run CI twice.
 on:
   push:
-    branches: ["**"]
+    branches: [dev, main]
   pull_request:
-    branches: ["**"]
 
 jobs:
   # Runs directly on the runner, NOT in a gradle container.

@@ -1,6 +1,5 @@
 package com.f1predict.analytics.listener;
 
-import com.f1predict.config.RabbitMQConfig;
 import com.f1predict.analytics.model.RaceAnalyticsEvent;
 import com.f1predict.analytics.repository.RaceAnalyticsEventRepository;
 import com.f1predict.analytics.service.AnalyticsIngestionService;
@@ -9,8 +8,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -38,7 +37,8 @@ public class AnalyticsEventListener {
         ingestionService.recordPredictionLocked(event);
     }
 
-    @RabbitListener(queues = RabbitMQConfig.ANALYTICS_RACE_RESULT_QUEUE)
+    @Async
+    @EventListener
     public void onRaceResultFinal(RaceResultFinalEvent event) {
         log.info("analytics: RaceResultFinal race={} session={}", event.raceId(), event.sessionType());
         persist("RACE_RESULT_FINAL", event.raceId(), null, toJson(event));
@@ -50,7 +50,8 @@ public class AnalyticsEventListener {
         persist("STANDINGS_UPDATED", event.raceId(), event.leagueId(), toJson(event));
     }
 
-    @RabbitListener(queues = RabbitMQConfig.ANALYTICS_SESSION_COMPLETE_QUEUE)
+    @Async
+    @EventListener
     public void onSessionComplete(SessionCompleteEvent event) {
         log.info("analytics: SessionComplete race={} session={}", event.raceId(), event.sessionType());
         persist("SESSION_COMPLETE", event.raceId(), null, toJson(event));

@@ -4,16 +4,14 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * Single entry point for the Pitwall API.
+ * Single entry point for the Pitwall backend.
  *
- * Consolidates what used to be six separate Spring Boot services — auth, league,
- * prediction, scoring, notification and analytics — into one deployable. Each
- * domain keeps its own package under com.f1predict.*; only the process boundary
- * between them is gone.
- *
- * f1-data-service stays a separate deployable: it owns the scheduled OpenF1
- * pollers and the live-race WebSocket broadcast, and talks to this app over
- * RabbitMQ.
+ * Everything runs in this one process: auth, league, prediction, scoring,
+ * notification, analytics and F1 data (the OpenF1/Jolpica pollers and the
+ * live-race WebSocket), plus what the api-gateway used to do (JWT check, CORS,
+ * rate limit; see com.f1predict.edge). Each domain keeps its own package under
+ * com.f1predict.*; domains talk through Spring application events and the
+ * *Directory/*Lookup interfaces, not over a network.
  */
 @SpringBootApplication
 public class PitwallApiApplication {

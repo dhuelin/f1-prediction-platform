@@ -171,8 +171,6 @@ jobs:
             return 1
           }
           pull_with_retry postgres:16-alpine  || exit 1
-          pull_with_retry redis:7-alpine      || exit 1
-          pull_with_retry rabbitmq:3-management-alpine || exit 1
 
       - name: Build and start all services
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
@@ -180,17 +178,15 @@ jobs:
 
       - name: Wait for all services to pass health checks
         run: |
-          # wait_healthy <name> <port> [<context-path>]
-          # context-path defaults to empty (most services); f1-data-service uses /f1
+          # wait_healthy <name> <port>
           wait_healthy() {
             local name=$1
             local port=$2
-            local ctx=${3:-}
-            echo "Waiting for $name (${ctx}/actuator/health on $port)..."
+            echo "Waiting for $name (/actuator/health on $port)..."
             for i in $(seq 1 60); do
               local status
               status=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 \
-                "http://localhost:${port}${ctx}/actuator/health" 2>/dev/null || echo "000")
+                "http://localhost:${port}/actuator/health" 2>/dev/null || echo "000")
               if [ "$status" = "200" ]; then
                 echo "  $name is healthy"
                 return 0
@@ -203,34 +199,47 @@ jobs:
             return 1
           }
 
-          wait_healthy pitwall-api     8081     || exit 1
-          wait_healthy f1-data-service 8085 /f1 || exit 1
-          wait_healthy api-gateway     8080     || exit 1
+          wait_healthy pitwall-api 8080 || exit 1
 
-      - name: Smoke test - all routes reachable via api-gateway
+      - name: Smoke test - every route reaches its controller
         run: |
+          # check_route <label> <url> <expected status...>
+          # Without a token every protected route must answer 401 from the edge
+          # filter; with one, it must reach the controller (anything but 401/5xx).
           check_route() {
-            local label=$1
-            local url=$2
+            local label=$1 url=$2; shift 2
             local status
             status=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 "$url")
-            echo "Gateway $label: HTTP $status"
-            # 502/503/504 = gateway cannot reach the backend service
-            if echo "$status" | grep -qE "^50[234]$"; then
-              echo "  FAIL: gateway returned $status — backend unreachable or route misconfigured"
-              docker compose logs api-gateway --tail=20
-              return 1
-            fi
-            return 0
+            echo "$label: HTTP $status (expected $*)"
+            for want in "$@"; do [ "$status" = "$want" ] && return 0; done
+            echo "  FAIL"
+            docker compose logs pitwall-api --tail=30
+            return 1
           }
 
-          check_route "/auth"          "http://localhost:8080/auth/api/v1/login"     || exit 1
-          check_route "/predictions"   "http://localhost:8080/predictions/"          || exit 1
-          check_route "/leagues"       "http://localhost:8080/leagues/"              || exit 1
-          check_route "/scores"        "http://localhost:8080/scores/"               || exit 1
-          check_route "/f1"            "http://localhost:8080/f1/races"              || exit 1
-          check_route "/notifications" "http://localhost:8080/notifications/health"  || exit 1
-          check_route "/analytics"     "http://localhost:8080/analytics/participation" || exit 1
+          check_route "no token /leagues"        "http://localhost:8080/leagues"                401 || exit 1
+          check_route "no token /f1"             "http://localhost:8080/f1/calendar/current"    401 || exit 1
+          check_route "internal path"            "http://localhost:8080/predictions/X/internal/all" 404 || exit 1
+
+          EMAIL="ci-$(date +%s)@example.com"
+          TOKEN=$(curl -s -X POST http://localhost:8080/auth/register -H "Content-Type: application/json" \
+            -d "{\"email\":\"$EMAIL\",\"password\":\"SmokeTest1!\",\"username\":\"ci$(date +%s)\"}" \
+            | grep -o '"accessToken":"[^"]*"' | sed 's/"accessToken":"//;s/"//')
+          [ -n "$TOKEN" ] || { echo "FAIL: register gave no token"; docker compose logs pitwall-api --tail=30; exit 1; }
+
+          auth_route() {
+            local label=$1 url=$2
+            local status
+            status=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 -H "Authorization: Bearer $TOKEN" "$url")
+            echo "$label: HTTP $status"
+            if [ "$status" = "401" ] || echo "$status" | grep -qE "^5"; then
+              echo "  FAIL"; docker compose logs pitwall-api --tail=30; return 1
+            fi
+          }
+          auth_route "/auth/me"              "http://localhost:8080/auth/me"                 || exit 1
+          auth_route "/leagues/mine"         "http://localhost:8080/leagues/mine"            || exit 1
+          auth_route "/f1/calendar/current"  "http://localhost:8080/f1/calendar/current"     || exit 1
+          auth_route "/analytics"            "http://localhost:8080/analytics/participation" || exit 1
 
       - name: Print all service logs on failure
         if: failure()
@@ -344,14 +353,14 @@ jobs:
       - name: Start infrastructure from the ${{ matrix.template }} template
         run: |
           docker compose -f docker-compose.yml -f docker-compose.rendered.yml \
-            up -d postgres redis rabbitmq
+            up -d postgres
 
       - name: Every infrastructure container must become healthy
         run: |
           # A container that exits on a bad configuration shows up here as
           # "exited" rather than "healthy", which is exactly what the prod
           # template did to rabbitmq.
-          for name in postgres redis rabbitmq; do
+          for name in postgres; do
             cid=$(docker compose -f docker-compose.yml -f docker-compose.rendered.yml ps -q "$name")
             if [ -z "$cid" ]; then
               echo "FAIL: $name has no container"

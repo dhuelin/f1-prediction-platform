@@ -11,7 +11,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,7 +23,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
-@AutoConfigureMockMvc
+// The edge filter (JWT -> X-User-Id) runs in front of the app in production;
+// these tests call the controllers as it would, with X-User-Id already set.
+// EdgeFilterTest covers the filter itself.
+@AutoConfigureMockMvc(addFilters = false)
 @Testcontainers
 class AnalyticsIngestionIntegrationTest {
 
@@ -36,14 +38,7 @@ class AnalyticsIngestionIntegrationTest {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.rabbitmq.host", () -> "localhost");
-        registry.add("spring.rabbitmq.port", () -> "5672");
-        // All six domains share one context now, so every test boots all eight
-        // @RabbitListener containers. No test drives them through the broker.
-        registry.add("spring.rabbitmq.listener.simple.auto-startup", () -> "false");
     }
-
-    @MockBean RabbitTemplate rabbitTemplate;
 
     @Autowired MockMvc mockMvc;
     @Autowired AnalyticsEventListener listener;

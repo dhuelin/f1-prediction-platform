@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time consolidation of the six per-service databases into pitwall_db.
+# One-time consolidation of the seven per-service databases into pitwall_db.
 #
 # Before the consolidation, each service owned its own database:
 #
@@ -10,10 +10,11 @@
 #   scoring_db       race_scores, league_standings
 #   notification_db  device_tokens, notification_preferences
 #   analytics_db     race_analytics_events, prediction_participation_stats
+#   f1data_db        races, sessions, drivers, race_results
 #
 # pitwall-api reads a single pitwall_db instead. Its Flyway migrations are the
-# six services' migrations renumbered -- byte-for-byte identical, verified with
-# diff -- so pitwall_db's schema is exactly the union of the six, every table
+# seven services' migrations renumbered (f1data_db's V1-V3 are V13-V15) -- byte-for-byte identical, verified with
+# diff -- so pitwall_db's schema is exactly the union of the seven, every table
 # name is distinct, and no foreign key crosses what used to be a database
 # boundary. That makes this a data-only copy with no transformation.
 #
@@ -43,7 +44,7 @@ DRY_RUN="${DRY_RUN:-0}"
 # first). pg_dump --data-only emits tables alphabetically, which would put
 # league_members before leagues; copying table by table in this order keeps
 # every insert legal without disabling triggers.
-LEGACY_DBS="auth_db league_db prediction_db scoring_db notification_db analytics_db"
+LEGACY_DBS="auth_db league_db prediction_db scoring_db notification_db analytics_db f1data_db"
 tables_for() {
   case "$1" in
     auth_db)         echo "users refresh_tokens oauth_accounts password_reset_tokens email_verification_tokens" ;;
@@ -52,6 +53,7 @@ tables_for() {
     scoring_db)      echo "race_scores league_standings" ;;
     notification_db) echo "device_tokens notification_preferences" ;;
     analytics_db)    echo "race_analytics_events prediction_participation_stats" ;;
+    f1data_db)       echo "races sessions drivers race_results" ;;
     *)               echo "" ;;
   esac
 }
@@ -84,8 +86,8 @@ fi
 # Flyway must have run: the tables have to be there before anything is copied.
 APPLIED=$(psql_val "$TARGET_DB" \
   "SELECT count(*) FROM flyway_schema_history WHERE success" 2>/dev/null || echo 0)
-if [ "${APPLIED:-0}" -lt 12 ]; then
-  log "ERROR: $TARGET_DB has only ${APPLIED:-0} successful migrations (expected 12+)."
+if [ "${APPLIED:-0}" -lt 15 ]; then
+  log "ERROR: $TARGET_DB has only ${APPLIED:-0} successful migrations (expected 15+)."
   log "       pitwall-api has not finished migrating yet. Wait for it and re-run."
   exit 1
 fi

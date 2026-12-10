@@ -6,12 +6,12 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Java 21, Spring Boot 3, microservices |
+| Backend | Java 21, Spring Boot 3, one app (`pitwall-api`) |
 | Web frontend | React 18 + TypeScript, Vite 5, Tailwind CSS v3 |
 | Mobile | React Native (Expo SDK 51) — iOS & Android |
-| Gateway | Spring Cloud Gateway with JWT filter + Redis rate limiting |
-| Data | PostgreSQL 16 (per-service databases), Redis 7, RabbitMQ 3 |
-| Real-time | STOMP over WebSocket (Spring WebSocket), Redis pub/sub |
+| Edge | nginx (TLS, /auth rate limit) in front; JWT check, CORS and the join limit in the app |
+| Data | PostgreSQL 16, one database (`pitwall_db`) |
+| Real-time | STOMP over WebSocket, Spring's in-memory broker |
 | Live data | OpenF1 API (live positions, race control, laps) |
 | Notifications | APNs (Pushy) + FCM (Firebase Admin SDK) |
 | CI/CD | GitHub Actions — build, test, Docker image push, SSH deploy |
@@ -40,11 +40,11 @@ Infrastructure started:
 | Service | Port(s) | Credentials |
 |---------|---------|-------------|
 | PostgreSQL 16 | `5432` | `f1predict / f1predict` |
-| Redis 7 | `6379` | — |
-| RabbitMQ 3 | `5672`, `15672` (management UI) | `f1predict / f1predict` |
+| pitwall-api | `8080` | — |
 
-`infra/init-db.sql` creates both databases on first start: `pitwall_db` (the
-consolidated API) and `f1data_db` (f1-data-service).
+`infra/init-db.sql` creates `pitwall_db` on first start. Use
+`docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d` to get
+the host ports.
 
 ### Stop
 
@@ -55,18 +55,16 @@ docker compose down -v     # also delete postgres data
 
 ---
 
-## Services
+## Backend
 
-| Service | Port | Description |
-|---------|------|-------------|
-| api-gateway | 8080 | Spring Cloud Gateway — JWT validation, rate limiting, routes to the two backends |
-| pitwall-api | 8081 | Auth, leagues, predictions, scoring, notifications and analytics |
-| f1-data-service | 8085 | Race calendar, live positions (OpenF1), race results, WebSocket broadcast |
+One Spring Boot app, `pitwall-api`, on port 8080, plus Postgres. That is the
+whole backend: a small user base does not need more, and it fits a 4 GB server.
 
 `pitwall-api` is a modular monolith. Auth, league, prediction, scoring,
-notification and analytics were separate Spring Boot services until they were
-consolidated; each keeps its own package under `com.f1predict.*` and its own
-tables, but they share one process, one JVM and one database (`pitwall_db`).
+notification, analytics and F1 data were separate Spring Boot services, with an
+API gateway, RabbitMQ and Redis between them, until they were consolidated.
+Each domain keeps its own package under `com.f1predict.*` and its own tables;
+they share one process and one database (`pitwall_db`).
 
 Where a domain needs something from another, it calls a published in-process
 contract rather than making an HTTP request:
@@ -76,36 +74,34 @@ contract rather than making an HTTP request:
 | `prediction.api.PredictionDirectory` | `PredictionService` | scoring |
 | `league.api.LeagueDirectory` | `LeagueService` | scoring |
 | `scoring.api.ScoringDirectory` | `ScoringDirectoryService` | prediction, league |
+| `integration.f1data.F1DataClient` | f1data repositories, `LiveSessionService` | prediction, scoring |
 
-f1-data-service stays a separate deployable — it owns the scheduled OpenF1
-pollers and the live-race WebSocket broadcast, which have a very different
-runtime profile from request/response API work.
+What the gateway did is `com.f1predict.edge`:
+- **JWT** check on protected paths, and `X-User-Id` set from the token (any
+  client-supplied value is always stripped, so it cannot be forged).
+- **CORS** for the web app origins (`cors.allowed-origins`).
+- **Rate limit** on `POST /leagues/join`, per user, in memory. The `/auth`
+  limit is in nginx.
+- Paths with an `internal` segment answer 404 from outside.
 
-All backend services use:
-- **JWT** via `X-User-Id` header propagated by the gateway (stripped from client input — prevents header injection)
-- **Flyway** for database migrations
-- **RabbitMQ** for events that genuinely cross a process boundary
+**Flyway** runs the migrations; `f1data` tables are V13 to V15.
 
 ### Key event flows
 
-Everything published and consumed inside `pitwall-api` is a Spring
-`ApplicationEvent` — it never touches the broker:
+All events are Spring `ApplicationEvent`s. The F1 data events are handled
+`@Async`, so a slow or failing consumer never holds up the poller or the
+others (see `config/AsyncEventsConfig`).
 
 ```
-prediction  →  PredictionLockedEvent   →  notification, analytics
-scoring     →  StandingsUpdatedEvent   →  analytics
+prediction  →  PredictionLockedEvent    →  notification, analytics
+scoring     →  StandingsUpdatedEvent    →  analytics
+f1data      →  SessionCompleteEvent     →  prediction, notification, analytics   (async)
+f1data      →  RaceResultFinalEvent     →  scoring, notification, analytics      (async)
+f1data      →  ResultAmendedEvent       →  scoring, notification                 (async)
 ```
 
-RabbitMQ now carries only what crosses the process boundary from
-f1-data-service. Each consuming domain keeps its own queue: on a single shared
-queue RabbitMQ would round-robin deliveries and each event would reach only one
-domain.
-
-```
-f1-data-service  →  f1.events / session.complete      →  prediction, notification, analytics
-f1-data-service  →  f1.events / race.result.final     →  scoring, notification, analytics
-f1-data-service  →  f1.events / race.result.amended   →  scoring, notification
-```
+Live positions go from the OpenF1 poller straight to WebSocket subscribers on
+`/topic/live/race/<raceId>` (endpoint `/ws?token=<jwt>`).
 
 ---
 
@@ -220,8 +216,8 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 
 | Workflow | Trigger | Jobs |
 |----------|---------|------|
-| `ci.yml` | PRs; pushes to `dev` and `main` | Gradle tests, Docker smoke test (all services), mobile TypeScript check |
-| `deploy.yml` | Push to `main` | Build + push all images to `ghcr.io`, SSH deploy, post-deploy smoke test |
+| `ci.yml` | PRs; pushes to `dev` and `main` | Gradle tests, Docker smoke test, web and mobile TypeScript checks, mobile version = `VERSION` |
+| `deploy.yml` | Push to `main` | Build + push the `pitwall-api` image to `ghcr.io`, SSH deploy, smoke tests (test stack started, tested, stopped) |
 | `mobile-release.yml` | Push tag `v*.*.*` | EAS Build + EAS Submit for iOS and Android |
 
 ### Required GitHub Secrets
@@ -241,56 +237,47 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 
 ### Production server sizing
 
-The VPS runs **two stacks side by side**: production (`/opt/f1predict`, api-gateway on
-8080) and test (`~/f1predict-test`, project name `f1predict-test`, api-gateway on
-8090).
+**Minimum server: 2 vCPU / 4 GB (e.g. Hetzner CX23), plus ~2 GB swap.**
 
-**Minimum server: 4 vCPU / 8 GB (Hetzner CX32 or equivalent), plus ~4 GB swap.**
+Production (`/opt/f1predict`) is two containers: Postgres and `pitwall-api`,
+published on `127.0.0.1:8080` behind host nginx. The test stack
+(`~/f1predict-test`, project name `f1predict-test`, `127.0.0.1:8090`) is on
+demand: the deploy starts it, smoke-tests it and stops it again.
 
-A 2 vCPU / 4 GB box is not enough and will OOM. The service Dockerfiles start the
-JVM with no `-Xmx`, so without a container memory limit each JVM applies its
-default `MaxRAMPercentage` of 25% *of host RAM*. Combined with
-`restart: unless-stopped`, an OOM kill becomes a restart loop that starves sshd
-of memory and takes SSH deploys down with it.
+Every container has an explicit `mem_limit`, and `JAVA_TOOL_OPTIONS` makes the
+JVM size its heap from that limit. Without one the JVM sizes itself from host
+RAM, and with `restart: unless-stopped` an OOM kill becomes a restart loop that
+starves sshd and takes SSH deploys down with it. That happened once.
 
-Both deploy overlays therefore set an explicit `mem_limit` on every container and
-pass `JAVA_TOOL_OPTIONS` so each JVM sizes its heap from the cgroup limit:
-
-| | prod | test |
+| | prod | test (only while deploying) |
 |---|---|---|
 | Postgres | 768m | 384m |
-| Redis | 128m (`maxmemory 96mb`) | 96m (`maxmemory 64mb`) |
-| RabbitMQ | 448m (watermark 0.5) | 384m (watermark 0.5) |
-| api-gateway | 448m (heap 55%) | 320m (heap 50%) |
-| pitwall-api | 1024m (heap 60%) | 640m (heap 60%) |
-| f1-data-service | 512m (heap 60%) | 384m (heap 55%) |
-| web-static | 32m | 32m |
-| **Stack total** | **~3.4 GB** | **~2.2 GB** |
+| pitwall-api | 1280m (heap 60%) | 768m (heap 60%) |
+| **Stack total** | **~2.0 GB** | **~1.2 GB** |
 
-Consolidating six services into `pitwall-api` took each stack from nine JVMs to
-three. The two stacks together now budget ~5.6 GB of the 8 GB box; before
-consolidation the same two stacks needed ~8.2 GB and only fit because limits are
-ceilings rather than reservations.
+Before the consolidation the same two stacks were 14 containers and needed an
+8 GB server.
 
-To give production the whole box, stop the test stack when it is not in use:
+To run the test stack by hand:
 
 ```bash
-docker compose --project-name f1predict-test stop
+cd ~/f1predict-test && docker compose --project-name f1predict-test \
+  -f docker-compose.yml -f docker-compose.test.yml start
 ```
 
 Add swap if the server has none (Hetzner cloud images ship without it):
 
 ```bash
-sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
 sudo mkswap /swapfile && sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
 ### Migrating an existing deployment
 
-The consolidation replaces six databases with one. A server that already ran the
+The consolidation replaces seven databases with one. A server that already ran the
 split services has data in `auth_db`, `league_db`, `prediction_db`, `scoring_db`,
-`notification_db` and `analytics_db`; the new app reads `pitwall_db`. Coming up
+`notification_db`, `analytics_db` and `f1data_db`; the new app reads `pitwall_db`. Coming up
 against an empty `pitwall_db` would leave that data stranded — not lost, since
 the old databases are never dropped, but invisible, and the app would look like a
 fresh install.
@@ -301,17 +288,18 @@ order:
 1. **Pre-deploy backup** — before any image is pulled or container replaced,
    every database on the box is dumped to `/opt/f1predict/backups/`. A failure
    here fails the deploy.
-2. **Create `pitwall_db` and `f1data_db`** if absent, before the application
-   containers start, so Flyway finds its database on the first attempt.
-3. **Pull and restart** the three services.
-4. **Consolidate** — once `pitwall-api` has applied its 12 migrations,
+2. **Retire the old containers** (per-service JVMs, gateway, f1-data-service,
+   RabbitMQ, Redis, web-static) so the new one starts with memory free.
+3. **Create `pitwall_db`** if absent, so Flyway finds its database on the first
+   attempt.
+4. **Pull and start** `pitwall-api`.
+5. **Consolidate** — once `pitwall-api` has applied its 15 migrations,
    `infra/consolidate-databases.sh` copies each old database's rows into
    `pitwall_db` and restarts `pitwall-api`.
 
-Why a plain data copy is enough: `pitwall-api`'s migrations are the six services'
-migrations renumbered, byte-for-byte identical (verified with `diff`), so
-`pitwall_db`'s schema is exactly the union of the six. All 17 table names are
-distinct, and no foreign key crosses what used to be a database boundary — every
+Why a plain data copy is enough: `pitwall-api`'s migrations are the seven services'
+migrations renumbered, byte-for-byte identical, so `pitwall_db`'s schema is
+exactly the union of the seven. All 21 table names are distinct, and no foreign key crosses what used to be a database boundary — every
 `REFERENCES` stays inside its own domain. There is nothing to transform.
 
 `consolidate-databases.sh` is safe to run on every deploy:
@@ -341,63 +329,31 @@ DRY_RUN=1 STACK_DIR=/opt/f1predict /opt/f1predict/consolidate-databases.sh
 
 ### Rate limiting
 
-Two routes carry a `RequestRateLimiter` (Redis-backed, so the limit is shared
-across gateway instances):
+| Route | Limit | Key | Where |
+|-------|-------|-----|-------|
+| `/auth/**` | 5/s, burst 10 | client IP | nginx (`nginx-pitwall.conf`) |
+| `POST /leagues/join` | 6 back-to-back, then 1 per 10 s | authenticated user | `pitwall-api` (`edge.EdgeFilter`) |
 
-| Route | Limit | Key |
-|-------|-------|-----|
-| `/auth/**` | 5/s, burst 10 | forwarded client IP — **see caveat** |
-| `POST /leagues/join` | 6 back-to-back, then 1 per 10s | authenticated user |
+`/auth` is limited in nginx because that is where the client address is
+reliable: `set_real_ip_from` trusts only Cloudflare's published ranges, so a
+request that reaches the origin directly keeps its real peer address whatever
+headers it sends.
 
 `POST /leagues/join` is the one endpoint where an invite code alone grants entry
 to a private league, so it is limited per user rather than per IP. The user id
-comes from `X-User-Id`, which `JwtGatewayFilter` writes from a verified JWT after
-stripping any client-supplied copy, and that filter is a `GlobalFilter` ordered
-`-1` so it runs before route filters. The key therefore cannot be rotated by an
-attacker. Against a 50-bit invite code, ~8,600 attempts/day/account is roughly
-3.5e7 years for even odds.
-
-The route is declared **before** the general `pitwall-api` route on purpose:
-Spring Cloud Gateway takes the first route whose predicates match, and the
-general route's `Path=/leagues/**` also matches `/leagues/join`. Put it second
-and the limit silently stops applying. `GatewayRouteOrderTest` fails if that
-ordering is ever broken.
-
-`/auth/**` is keyed by `clientIpKeyResolver`, which takes the first usable of
-`CF-Connecting-IP` (set by Cloudflare, which proxies the apex and www, and passed
-through by nginx), the left-most `X-Forwarded-For` entry (nginx builds it with
-`$proxy_add_x_forwarded_for`, so the original client is first), and finally the
-socket peer address.
-
-It is keyed that way because the socket peer address behind nginx is `127.0.0.1`
-for *every* request. The limit was therefore a **single global bucket of 5/s
-shared by everyone**: one client hitting `/auth/**` hard exhausted it and locked
-every other user out of logging in — a site-wide denial of service reachable by
-accident, never mind on purpose. `GatewayRouteOrderTest` now fails if the key
-ever goes back to `remoteAddrKeyResolver`.
-
-**Caveat — this is not brute-force protection.** A header can be forged. Port 80
-is open and `api.pitwall.guru` is a DNS-only record pointing at the VPS, so
-anyone who skips Cloudflare and talks to the origin directly can send any
-`CF-Connecting-IP` they like and get a fresh bucket per request. What the change
-buys is the removal of the shared-bucket outage, not a defence against a
-determined attacker. Two things would close it properly, neither of them in this
-repository:
-
-- Restrict port 80 to [Cloudflare's published ranges](https://www.cloudflare.com/ips/)
-  at the firewall or in nginx, which makes the forwarded headers trustworthy.
-- Add a per-account throttle in `pitwall-api` — keyed on the submitted email
-  rather than on anything the caller controls, so it cannot be rotated at all.
-  This is the unforgeable version and the right answer for login specifically.
+comes from the verified JWT, so it cannot be rotated by an attacker. Against a
+50-bit invite code, ~8,600 attempts/day/account is roughly 3.5e7 years for even
+odds. The buckets are in memory: a restart refills them, which only ever errs
+towards letting a user in.
 
 ### Database backups
 
 `deploy.yml` installs `infra/backup-db.sh` on the production server and registers
-a cron entry for **03:15 UTC daily**. Each run dumps `pitwall_db` and `f1data_db`,
+a cron entry for **03:15 UTC daily**. Each run dumps `pitwall_db`,
 gzips them into `/opt/f1predict/backups/`, and prunes anything older than 7 days.
 
 The same script also runs once per deploy, before anything on the box changes,
-over *every* database it finds rather than just those two — see
+over *every* database it finds rather than just that one — see
 [Migrating an existing deployment](#migrating-an-existing-deployment). Override
 the list for a one-off:
 
@@ -406,7 +362,7 @@ DATABASES="auth_db league_db" STACK_DIR=/opt/f1predict /opt/f1predict/backup-db.
 ```
 
 ```bash
-~/f1predict/backup-db.sh          # run on demand
+/opt/f1predict/backup-db.sh       # run on demand
 tail /opt/f1predict/backups/cron.log
 ls -lh /opt/f1predict/backups/
 ```

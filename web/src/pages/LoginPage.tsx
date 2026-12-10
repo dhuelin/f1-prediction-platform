@@ -45,7 +45,11 @@ export function LoginPage() {
     clearError()
     try {
       await login(email, password)
-      navigate(from, { replace: true })
+      navigate(from, {
+        replace: true,
+        // Lets an invite link join right after sign-in.
+        state: { joinAfterAuth: (location.state as { joinAfterAuth?: boolean } | null)?.joinAfterAuth },
+      })
     } catch {
       // error is set in store
     }
@@ -128,7 +132,7 @@ export function LoginPage() {
 
         <p className="mt-4 text-center text-sm text-text-secondary">
           Don&apos;t have an account?{' '}
-          <Link to="/register" className="text-f1-red hover:underline">
+          <Link to="/register" state={location.state} className="text-f1-red hover:underline">
             Create one
           </Link>
         </p>

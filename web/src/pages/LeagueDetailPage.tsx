@@ -1,3 +1,4 @@
+import { inviteUrl, shareInvite } from '@/lib/invite'
 import { useEffect, useState } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -119,6 +120,7 @@ export function LeagueDetailPage() {
   const [leaving, setLeaving] = useState(false)
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [confirmTransferUserId, setConfirmTransferUserId] = useState<string | null>(null)
+  const [shareNote, setShareNote] = useState<string | null>(null)
   const [transferring, setTransferring] = useState(false)
 
   const [activeTab, setActiveTab] = useState(0)
@@ -192,6 +194,18 @@ export function LeagueDetailPage() {
     setConfirmLeaveOpen(false)
   }
 
+  async function handleShare() {
+    if (!league) return
+    const url = inviteUrl(league)
+    if (!url) return
+    try {
+      const result = await shareInvite(url, league.name)
+      if (result === 'copied') setShareNote('Invite link copied')
+    } catch {
+      setShareNote(`Copy this link: ${url}`)
+    }
+  }
+
   async function handleTransferAdmin(newAdminId: string) {
     if (!leagueId) return
     setTransferring(true)
@@ -259,7 +273,7 @@ export function LeagueDetailPage() {
               {league.memberCount} member{league.memberCount !== 1 ? 's' : ''}
               {config && ` · Top ${config.predictionDepth}`}
             </p>
-            {isAdmin && (
+            {league.inviteCode && (
               <p className="mt-1 text-xs text-text-muted">
                 Invite code:{' '}
                 <span className="font-mono text-text-primary">{league.inviteCode}</span>
@@ -267,13 +281,25 @@ export function LeagueDetailPage() {
             )}
           </div>
 
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => setConfirmLeaveOpen(true)}
-          >
-            Leave League
-          </Button>
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex gap-2">
+              {inviteUrl(league) && (
+                <Button size="sm" onClick={() => void handleShare()}>
+                  Share invite
+                </Button>
+              )}
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setConfirmLeaveOpen(true)}
+              >
+                Leave League
+              </Button>
+            </div>
+            <p className="text-xs text-text-secondary" role="status" aria-live="polite">
+              {shareNote}
+            </p>
+          </div>
         </div>
       </div>
 

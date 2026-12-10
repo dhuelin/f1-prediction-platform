@@ -128,7 +128,7 @@ export interface League {
   id: string
   name: string
   visibility: LeagueVisibility
-  /** Only returned when the caller is the league admin; null otherwise. */
+  /** Private leagues only, and only returned to members; null otherwise. */
   inviteCode: string | null
   adminUserId: string
   memberCount: number
@@ -140,6 +140,18 @@ export type LeagueVisibility = 'PUBLIC' | 'PRIVATE'
 export interface CreateLeagueRequest {
   name: string
   visibility?: LeagueVisibility
+  /** Positions each prediction is scored on (1-20); server default 10. */
+  predictionDepth?: number
+  /** false turns every bonus bet off; server default on. */
+  bonusBets?: boolean
+}
+
+/** GET /invites/{key}: public preview behind an invite link. */
+export interface InvitePreview {
+  leagueId: string
+  name: string
+  visibility: LeagueVisibility
+  memberCount: number
 }
 
 /** POST /leagues/{id}/join */

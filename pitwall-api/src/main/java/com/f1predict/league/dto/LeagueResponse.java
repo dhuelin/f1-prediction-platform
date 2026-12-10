@@ -6,7 +6,7 @@ public record LeagueResponse(
     UUID id,
     String name,
     String visibility,
-    String inviteCode,  // only present for PRIVATE leagues when requester is admin
+    String inviteCode,  // PRIVATE leagues only, and only for members
     UUID adminUserId,
     long memberCount
 ) {}

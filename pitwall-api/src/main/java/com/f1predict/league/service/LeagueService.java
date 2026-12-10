@@ -81,6 +81,13 @@ public class LeagueService implements LeagueDirectory {
         // Default scoring config
         ScoringConfig config = new ScoringConfig();
         config.setLeagueId(saved.getId());
+        if (req.predictionDepth() != null) {
+            config.setPredictionDepth(req.predictionDepth());
+        }
+        if (Boolean.FALSE.equals(req.bonusBets())) {
+            config.setActiveBets(
+                "{\"fastestLap\":false,\"dnfDsqDns\":false,\"scDeployed\":false,\"scCount\":false}");
+        }
         configRepository.save(config);
 
         return toResponse(saved, adminUserId, 1L);
@@ -131,6 +138,31 @@ public class LeagueService implements LeagueDirectory {
         League league = leagueRepository.findByInviteCode(code)
             .orElseThrow(() -> new NoSuchElementException("No league found for that invite code"));
         return joinLeague(userId, league.getId(), new JoinLeagueRequest(code));
+    }
+
+    /**
+     * Preview for an invite link: a private league's invite code, or a public
+     * league's id. A public league is never found by a guessed code, and a
+     * private league never by its id, so the preview leaks nothing a join wouldn't.
+     */
+    public com.f1predict.league.dto.InvitePreviewResponse previewInvite(String key) {
+        League league = null;
+        try {
+            UUID id = UUID.fromString(key);
+            league = leagueRepository.findById(id)
+                .filter(l -> "PUBLIC".equals(l.getVisibility()))
+                .orElse(null);
+        } catch (IllegalArgumentException notAnId) {
+            if (key != null && !key.isBlank()) {
+                league = leagueRepository.findByInviteCode(key.trim().toUpperCase()).orElse(null);
+            }
+        }
+        if (league == null) {
+            throw new NoSuchElementException("Invite not found");
+        }
+        return new com.f1predict.league.dto.InvitePreviewResponse(
+            league.getId(), league.getName(), league.getVisibility(),
+            memberRepository.countByLeagueId(league.getId()));
     }
 
     public List<LeagueResponse> listPublicLeagues() {
@@ -256,10 +288,10 @@ public class LeagueService implements LeagueDirectory {
     }
 
     private LeagueResponse toResponse(League league, UUID requesterId, long memberCount) {
-        // Only expose invite code to the admin
-        String inviteCode = (requesterId != null && requesterId.equals(league.getAdminUserId()))
-            ? league.getInviteCode()
-            : null;
+        // Any member may share the invite (#179); outsiders never see the code.
+        boolean member = requesterId != null && (requesterId.equals(league.getAdminUserId())
+            || memberRepository.findByLeagueIdAndUserId(league.getId(), requesterId).isPresent());
+        String inviteCode = member ? league.getInviteCode() : null;
         return new LeagueResponse(
             league.getId(),
             league.getName(),

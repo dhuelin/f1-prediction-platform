@@ -9,7 +9,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -71,6 +73,33 @@ public class F1DataClient {
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for deadline check, failing open. raceId={}", raceId, e);
             return null;
+        }
+    }
+
+    /**
+     * Prediction deadlines (RACE, and SPRINT on sprint weekends) that fall
+     * between from and to, inclusive. Empty when F1 data cannot be read.
+     */
+    public List<PredictionDeadline> predictionDeadlinesBetween(Instant from, Instant to) {
+        List<PredictionDeadline> deadlines = new ArrayList<>();
+        try {
+            // Deadlines are at most a few days before the race (sprint qualifying on Friday).
+            for (Race race : raceRepository.findByRaceDateBetween(from, to.plus(Duration.ofDays(7)))) {
+                addIfBetween(deadlines, race, "RACE", race.getQualifyingDeadline(), from, to);
+                if (race.isSprintWeekend()) {
+                    addIfBetween(deadlines, race, "SPRINT", getPredictionDeadline(race.getId(), "SPRINT"), from, to);
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for upcoming deadlines", e);
+        }
+        return deadlines;
+    }
+
+    private static void addIfBetween(List<PredictionDeadline> out, Race race, String sessionType,
+                                     Instant deadline, Instant from, Instant to) {
+        if (deadline != null && !deadline.isBefore(from) && !deadline.isAfter(to)) {
+            out.add(new PredictionDeadline(race.getId(), race.getRaceName(), sessionType, deadline));
         }
     }
 

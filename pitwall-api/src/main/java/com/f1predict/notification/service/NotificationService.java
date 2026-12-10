@@ -34,14 +34,23 @@ public class NotificationService {
         this.pushDispatcher = pushDispatcher;
     }
 
-    public void sendPredictionReminder(String raceId) {
-        List<DeviceToken> tokens = getTokensForPref(NotificationPreferences::isPredictionReminder);
+    /**
+     * "Predictions lock in 2 hours" for one race session, to players with the
+     * reminder on who have not predicted that session yet.
+     */
+    public void sendPredictionReminder(String raceId, String raceName, String sessionType,
+                                       Set<UUID> alreadyPredicted) {
+        List<DeviceToken> tokens = getTokensForPref(NotificationPreferences::isPredictionReminder).stream()
+            .filter(token -> !alreadyPredicted.contains(token.getUserId()))
+            .toList();
         if (tokens.isEmpty()) return;
-        log.info("Sending prediction reminder for race {} to {} token(s)", raceId, tokens.size());
+        boolean sprint = "SPRINT".equals(sessionType);
+        log.info("Sending pre-lock reminder for race {} session {} to {} token(s)", raceId, sessionType, tokens.size());
         pushDispatcher.dispatch(tokens, new PushPayload(
-            "Predictions locked",
-            "Predictions are now locked for race " + raceId + ". Good luck!",
-            Map.of("type", "PREDICTION_REMINDER", "raceId", raceId)
+            sprint ? "Sprint predictions lock in 2 hours" : "Predictions lock in 2 hours",
+            "Make your " + (sprint ? "sprint " : "") + "picks for the " + raceName + " before "
+                + (sprint ? "sprint qualifying" : "qualifying") + " starts.",
+            Map.of("type", "PREDICTION_REMINDER", "raceId", raceId, "sessionType", sessionType)
         ));
     }
 

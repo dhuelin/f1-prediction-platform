@@ -135,10 +135,15 @@ public class ScoringOrchestrator {
                     result.classifiedFinishers(),
                     config);
 
+                // Points in this league before this race: re-scoring (an amended
+                // result) must not count this race's own previous score.
+                int available = raceScoreRepository.sumPointsByUserIdAndLeagueId(prediction.userId(), leagueId)
+                    - score.getTotalPoints();
                 int bonus = bonusBetEngine.scoreBets(
                     prediction.bets(),
                     result,
-                    config);
+                    config,
+                    available);
 
                 // Partial distance: halve all points (integer floor toward zero)
                 if (partialDistance) {

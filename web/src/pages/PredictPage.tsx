@@ -22,7 +22,11 @@ import { cn } from '@/lib/utils'
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const TOP_N = 10
+// Default ranking length when the user is in no league. Otherwise the deepest
+// league decides: one prediction is scored in every league, and each league
+// only reads its own top N from it.
+const DEFAULT_DEPTH = 10
+const MAX_DEPTH = 20 // the API accepts at most 20 ranked drivers
 
 function initialBets(): BetEntry[] {
   return [
@@ -126,10 +130,11 @@ export function PredictPage() {
   const [reload, setReload] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
-  const [leagueId, setLeagueId] = useState<string>('')
+  const [depth, setDepth] = useState(DEFAULT_DEPTH)
+  const [leagueCount, setLeagueCount] = useState(0)
 
   // Drag state: ranked slots (driverId | null), pool of remaining drivers
-  const [ranked, setRanked] = useState<Array<string | null>>(Array(TOP_N).fill(null))
+  const [ranked, setRanked] = useState<Array<string | null>>(Array(DEFAULT_DEPTH).fill(null))
   const [pool, setPool] = useState<string[]>([])
 
   // Bonus bets
@@ -149,8 +154,9 @@ export function PredictPage() {
       setExistingPrediction(null)
       setIsUpdateMode(false)
       setIsLocked(false)
-      setLeagueId('')
-      setRanked(Array(TOP_N).fill(null))
+      setLeagueCount(0)
+      setDepth(DEFAULT_DEPTH)
+      setRanked(Array(DEFAULT_DEPTH).fill(null))
       setBets(initialBets())
       try {
         const [driverList, calendar] = await Promise.all([
@@ -168,15 +174,22 @@ export function PredictPage() {
         setDrivers(driverList)
         setPool(driverList.map((d) => d.id))
 
-        // Try to fetch league for submission
+        // One prediction counts in every league the user is in; rank as many
+        // positions as the deepest league scores.
+        let d = DEFAULT_DEPTH
         try {
           const leagueList = await leaguesApi.getMyLeagues()
-          if (!cancelled && leagueList.length > 0) {
-            setLeagueId(leagueList[0].id)
-          }
+          const configs = await Promise.allSettled(leagueList.map((l) => leaguesApi.getConfig(l.id)))
+          const depths = configs.flatMap((c) => (c.status === 'fulfilled' ? [c.value.predictionDepth] : []))
+          if (depths.length > 0) d = Math.min(MAX_DEPTH, Math.max(1, ...depths))
+          if (cancelled) return
+          setLeagueCount(leagueList.length)
         } catch {
-          // no league — will fail gracefully on submit
+          // Leagues unavailable: fall back to the default depth.
         }
+        if (cancelled) return
+        setDepth(d)
+        setRanked(Array(d).fill(null))
 
         // Try to load existing prediction. Bonus bets are a separate resource —
         // GET /predictions/{raceId} returns the ranking only.
@@ -191,12 +204,12 @@ export function PredictPage() {
             // Driver ids from /f1/drivers are the 3-letter codes the prediction
             // endpoints expect, so these need no translation.
             const positions = p.rankedDriverCodes
-            const newRanked: Array<string | null> = Array(TOP_N).fill(null)
+            const newRanked: Array<string | null> = Array(d).fill(null)
             positions.forEach((code, i) => {
-              if (i < TOP_N) newRanked[i] = code
+              if (i < d) newRanked[i] = code
             })
             setRanked(newRanked)
-            const usedSet = new Set(positions)
+            const usedSet = new Set(positions.slice(0, d))
             setPool(driverList.map((d) => d.id).filter((id) => !usedSet.has(id)))
 
             // A failed bets load must not look like "no bets" (the user might re-place them).
@@ -301,8 +314,8 @@ export function PredictPage() {
   async function handleSubmit() {
     if (!raceId) return
     const positions = ranked.filter((id): id is string => id !== null)
-    if (positions.length < TOP_N) {
-      showToast(`Please rank all ${TOP_N} positions before submitting.`, 'error')
+    if (positions.length < depth) {
+      showToast(`Please rank all ${depth} positions before submitting.`, 'error')
       return
     }
 
@@ -315,8 +328,8 @@ export function PredictPage() {
         await predictionsApi.submitPrediction(raceId, { rankedDriverCodes: positions })
       }
 
-      // Bets are a separate resource, and the league goes on the query string
-      // because stake validation is per league.
+      // Bets are a separate resource. They count in every league; each league
+      // caps the stake at its own limit and the points available there.
       const enabledBets = bets.filter((b) => b.enabled && b.value.trim())
       await Promise.allSettled(
         enabledBets.map((b) =>
@@ -327,7 +340,6 @@ export function PredictPage() {
               betValue: b.value.trim(),
               stake: Number(b.stake) || 10,
             },
-            leagueId ?? undefined,
           ),
         ),
       )
@@ -394,6 +406,13 @@ export function PredictPage() {
             <p className="text-sm text-blue-400 mt-0.5">Editing existing prediction</p>
           )}
           {isLocked && <Badge variant="locked" className="mt-1">Locked</Badge>}
+          {!loading && !loadError && (
+            <p className="text-xs text-text-muted mt-1">
+              {leagueCount === 0
+                ? 'Join a league to have this prediction scored.'
+                : `Counts in ${leagueCount === 1 ? 'your league' : `all ${leagueCount} of your leagues`}.`}
+            </p>
+          )}
         </div>
         <div
           className={cn(
@@ -446,7 +465,7 @@ export function PredictPage() {
               <Card
                 header={
                   <span className="font-semibold text-text-primary">
-                    Top {TOP_N} Finishing Order
+                    Top {depth} Finishing Order
                   </span>
                 }
                 noPadding

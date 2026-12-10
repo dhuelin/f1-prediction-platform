@@ -69,6 +69,8 @@ class ScoringOrchestratorTest {
         when(raceScoreRepository.findByUserIdAndLeagueIdAndRaceIdAndSessionType(
                 any(), any(), any(), any())).thenReturn(Optional.empty());
         when(raceScoreRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        // Enough points in the league to cover every stake in these tests.
+        lenient().when(raceScoreRepository.sumPointsByUserIdAndLeagueId(any(), any())).thenReturn(1000);
     }
 
     @Test

@@ -20,23 +20,40 @@ import java.util.List;
  *
  * Win payout  = +floor(stake * multiplier)
  * Lose penalty = -stake
+ *
+ * One prediction (and its bets) is scored in every league the user is in, so
+ * each league applies its own limits: a stake is capped at the league's
+ * maxStakePerBet and, across the race's bets in submission order, at the points
+ * the user had in that league before this race.
  */
 @Component
 public class BonusBetScoreEngine {
 
     public int scoreBets(List<BetData> bets, RaceResultData result, ScoringConfigData config) {
+        return scoreBets(bets, result, config, Integer.MAX_VALUE);
+    }
+
+    /** @param availablePoints the user's points in this league before this race */
+    public int scoreBets(List<BetData> bets, RaceResultData result, ScoringConfigData config,
+                         int availablePoints) {
         if (bets == null || bets.isEmpty()) return 0;
         int total = 0;
+        int remaining = Math.max(0, availablePoints);
         for (BetData bet : bets) {
             if (!isBetTypeEnabled(bet.betType(), config)) continue;
+            int stake = Math.max(0, bet.stake());
+            if (config.maxStakePerBet() != null) stake = Math.min(stake, config.maxStakePerBet());
+            stake = Math.min(stake, remaining);
+            if (stake == 0) continue;
+            remaining -= stake;
             boolean won = evaluate(bet, result);
             if (won) {
                 total += (int) config.betMultiplier()
-                    .multiply(BigDecimal.valueOf(bet.stake()))
+                    .multiply(BigDecimal.valueOf(stake))
                     .setScale(0, RoundingMode.FLOOR)
                     .intValue();
             } else {
-                total -= bet.stake();
+                total -= stake;
             }
         }
         return total;

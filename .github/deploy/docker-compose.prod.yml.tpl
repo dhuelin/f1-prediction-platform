@@ -55,6 +55,15 @@ services:
       APNS_AUTH_KEY: "${APNS_AUTH_KEY}"
       APNS_PRODUCTION: "true"
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
+      # Password-reset and verification emails (#177). Any SMTP relay; blank host = no mail.
+      SPRING_MAIL_HOST: "${SPRING_MAIL_HOST}"
+      SPRING_MAIL_PORT: "${SPRING_MAIL_PORT:-587}"
+      SPRING_MAIL_USERNAME: "${SPRING_MAIL_USERNAME}"
+      SPRING_MAIL_PASSWORD: "${SPRING_MAIL_PASSWORD}"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      MAIL_FROM: "${MAIL_FROM:-Pitwall Guru <no-reply@pitwall.guru>}"
+      APP_WEB_BASE_URL: "${APP_WEB_BASE_URL:-https://app.pitwall.guru}"
 
   # Full web app is dev-only (Cloudflare Pages serves it in production)
   web:

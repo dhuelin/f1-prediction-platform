@@ -16,6 +16,7 @@ interface AuthState {
    */
   signIn: (accessToken: string, refreshToken: string) => Promise<void>
   clearAuth: () => Promise<void>
+  setUser: (user: User) => void
   loadFromStorage: () => Promise<void>
 }
 
@@ -39,6 +40,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)
     set({ user: null, accessToken: null })
   },
+
+  setUser: (user) => set({ user }),
 
   loadFromStorage: async () => {
     const token = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY)

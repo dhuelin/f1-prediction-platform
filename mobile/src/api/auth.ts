@@ -37,6 +37,17 @@ export async function getMe(): Promise<UserProfile> {
   return data
 }
 
+/** #177 — change the display name (username). 409 if taken. */
+export async function updateProfile(username: string): Promise<UserProfile> {
+  const { data } = await apiClient.patch<UserProfile>('/auth/profile', { username })
+  return data
+}
+
+/** #177 — permanently delete the account and all personal data. */
+export async function deleteAccount(): Promise<void> {
+  await apiClient.delete('/auth/me')
+}
+
 /** Revoke the refresh token server-side so the session cannot be resumed. */
 export async function logout(refreshToken: string): Promise<void> {
   await apiClient.post('/auth/logout', { refreshToken })

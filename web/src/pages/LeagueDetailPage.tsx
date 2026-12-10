@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -126,6 +127,7 @@ export function LeagueDetailPage() {
     usernameById.get(userId) ?? `User ${userId.slice(0, 8)}`
 
   const isAdmin = user?.id === league?.adminUserId
+  usePageTitle(league?.name ?? 'League')
 
   const availableTabs = ['Standings', ...(isAdmin ? ['Settings', 'Members'] : [])]
 

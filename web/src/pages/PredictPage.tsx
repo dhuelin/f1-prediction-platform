@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams } from 'react-router-dom'
 import {
   DragDropContext,
@@ -118,6 +119,7 @@ export function PredictPage() {
 
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [race, setRace] = useState<Race | null>(null)
+  usePageTitle(race ? `Predict ${race.name}` : 'Predict')
   const [existingPrediction, setExistingPrediction] = useState<Prediction | null>(null)
   const [isUpdateMode, setIsUpdateMode] = useState(false)
   const [isLocked, setIsLocked] = useState(false)

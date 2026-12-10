@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -205,6 +206,7 @@ function ThemeSelector() {
 // ProfilePage
 // ---------------------------------------------------------------------------
 export function ProfilePage() {
+  usePageTitle('Profile')
   const { user, setUser, logout } = useAuthStore()
   const navigate = useNavigate()
 

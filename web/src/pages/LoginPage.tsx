@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
@@ -21,6 +22,7 @@ function validate(email: string, password: string): FieldErrors {
 }
 
 export function LoginPage() {
+  usePageTitle('Sign in')
   const navigate = useNavigate()
   const location = useLocation()
   const { login, isLoading, error, clearError } = useAuthStore()

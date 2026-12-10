@@ -1,0 +1,110 @@
+package com.f1predict.sim;
+
+import com.f1predict.f1data.client.OpenF1Client;
+import com.f1predict.f1data.model.Session;
+import com.f1predict.league.dto.CreateLeagueRequest;
+import com.f1predict.league.service.LeagueService;
+import com.f1predict.prediction.dto.SubmitPredictionRequest;
+import com.f1predict.prediction.service.PredictionService;
+import com.f1predict.scoring.model.RaceScore;
+import com.f1predict.scoring.repository.RaceScoreRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Steps the replay through the first sprint weekend with the simulation
+ * controls (#190), as a tester on the test environment would, and checks that
+ * both the sprint and the race get scored. Also: only admins may drive it.
+ */
+@SpringBootTest(properties = {
+    "pitwall.sim.start=2026-03-02T09:00:00Z",
+    "pitwall.sim.admins=simadmin",
+    "pitwall.results.initial-delay-ms=86400000"
+})
+@ActiveProfiles("sim")
+@AutoConfigureMockMvc(addFilters = false)
+@Testcontainers
+class SimulationControlIntegrationTest {
+
+    @Container
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
+
+    @MockBean OpenF1Client openF1Client;
+    @MockBean SimpMessagingTemplate simpMessagingTemplate;
+
+    @Autowired MockMvc mockMvc;
+    @Autowired SimulationService simulation;
+    @Autowired ReplaySeason replay;
+    @Autowired LeagueService leagueService;
+    @Autowired PredictionService predictionService;
+    @Autowired RaceScoreRepository raceScoreRepository;
+
+    @Test
+    void controls_areForAdminsOnly() throws Exception {
+        mockMvc.perform(post("/sim/advance").header("X-User-Id", UUID.randomUUID().toString()))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void steppingThroughASprintWeekend_scoresSprintAndRace() throws Exception {
+        UUID carol = UUID.randomUUID();
+        UUID leagueId = leagueService.createLeague(carol, new CreateLeagueRequest("Sprint League", "PUBLIC")).id();
+
+        List<String> sprintTop = top(2, Session.SessionType.SPRINT);
+        List<String> raceTop = top(2, Session.SessionType.RACE);
+        predictionService.submitPrediction(carol, "2026-02", new SubmitPredictionRequest(sprintTop, "SPRINT"));
+        predictionService.submitPrediction(carol, "2026-02", new SubmitPredictionRequest(raceTop, "RACE"));
+
+        // Step milestone by milestone until round 2's race results are out.
+        Instant raceResults = ReplayF1Feed.sessionStart(replay.race(2), Session.SessionType.RACE)
+            .plus(ReplayF1Feed.publicationDelay(Session.SessionType.RACE));
+        int steps = 0;
+        while (simulation.state().now().isBefore(raceResults) && steps++ < 50) {
+            simulation.advance();
+        }
+
+        List<RaceScore> scores = awaitScores(carol, leagueId, 2);
+        assertThat(scores).extracting(RaceScore::getSessionType).containsExactlyInAnyOrder("SPRINT", "RACE");
+        assertThat(scores).allMatch(s -> s.getRaceId().equals("2026-02") && s.getTopNPoints() > 0);
+    }
+
+    private List<String> top(int round, Session.SessionType type) {
+        return replay.resultsOf(round, type).stream().limit(10).map(r -> r.driver().code()).toList();
+    }
+
+    private List<RaceScore> awaitScores(UUID user, UUID league, int expected) throws InterruptedException {
+        Instant until = Instant.now().plusSeconds(20);
+        List<RaceScore> scores = raceScoreRepository.findByUserIdAndLeagueId(user, league);
+        while (scores.size() < expected && Instant.now().isBefore(until)) {
+            Thread.sleep(200);
+            scores = raceScoreRepository.findByUserIdAndLeagueId(user, league);
+        }
+        return scores;
+    }
+}

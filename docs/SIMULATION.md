@@ -1,0 +1,45 @@
+# Season simulation
+
+Plays a whole recorded F1 season (2026) through the real backend on a movable
+clock, so deadlines, locking, results, scoring, standings and notifications can
+be tested without waiting for race weekends. Issues #189 to #194.
+
+## How it works
+
+- The `sim` Spring profile (`SPRING_PROFILES_ACTIVE=sim`) swaps the system
+  clock for a `SimulationClock` and the live Jolpica feed for `ReplayF1Feed`,
+  which serves `pitwall-api/src/main/resources/sim/2026.json`. A session's
+  results only appear once the simulated clock has passed it.
+- The profile refuses to start with `APNS_PRODUCTION=true`, has no live
+  Jolpica client, and production nginx does not route `/sim`.
+- The clock position is saved in `sim_state`, so a restart resumes the replay.
+
+## Run it locally
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v   # fresh database
+PITWALL_SIM_ADMINS=<your username> docker compose -f docker-compose.yml \
+  -f docker-compose.dev.yml -f docker-compose.sim.yml up
+```
+
+Sign up in the web app (http://localhost:3000), create a league, predict, then
+drive the season:
+
+```bash
+export PITWALL_EMAIL=you@example.com PITWALL_PASSWORD=...
+tools/sim/simctl.sh state            # clock and next milestone
+tools/sim/simctl.sh advance          # next session start or results
+tools/sim/simctl.sh clock 2026-07-01T00:00:00Z
+tools/sim/simctl.sh auto 600         # one step every 10 minutes; auto 0 stops
+```
+
+Milestones are each session's start (predictions close) and its results
+(scoring runs). Moving the clock back does not undo results already scored.
+
+## Record another season
+
+```bash
+python3 tools/sim/record_season.py 2027 > pitwall-api/src/main/resources/sim/2027.json
+```
+
+then set `PITWALL_SIM_SEASON=2027`.

@@ -145,7 +145,7 @@ public class LeagueService implements LeagueDirectory {
      * league's id. A public league is never found by a guessed code, and a
      * private league never by its id, so the preview leaks nothing a join wouldn't.
      */
-    public com.f1predict.league.dto.InvitePreviewResponse previewInvite(String key) {
+    public InvitePreviewResponse previewInvite(String key) {
         League league = null;
         try {
             UUID id = UUID.fromString(key);
@@ -160,7 +160,7 @@ public class LeagueService implements LeagueDirectory {
         if (league == null) {
             throw new NoSuchElementException("Invite not found");
         }
-        return new com.f1predict.league.dto.InvitePreviewResponse(
+        return new InvitePreviewResponse(
             league.getId(), league.getName(), league.getVisibility(),
             memberRepository.countByLeagueId(league.getId()));
     }
@@ -184,7 +184,7 @@ public class LeagueService implements LeagueDirectory {
             .toList();
         if (leagueIds.isEmpty()) return List.of();
         return leagueRepository.findAllById(leagueIds).stream()
-            .map(l -> toResponse(l, userId, memberRepository.countByLeagueId(l.getId())))
+            .map(l -> toResponse(l, true, memberRepository.countByLeagueId(l.getId())))
             .toList();
     }
 
@@ -291,7 +291,11 @@ public class LeagueService implements LeagueDirectory {
         // Any member may share the invite (#179); outsiders never see the code.
         boolean member = requesterId != null && (requesterId.equals(league.getAdminUserId())
             || memberRepository.findByLeagueIdAndUserId(league.getId(), requesterId).isPresent());
-        String inviteCode = member ? league.getInviteCode() : null;
+        return toResponse(league, member, memberCount);
+    }
+
+    private LeagueResponse toResponse(League league, boolean requesterIsMember, long memberCount) {
+        String inviteCode = requesterIsMember ? league.getInviteCode() : null;
         return new LeagueResponse(
             league.getId(),
             league.getName(),

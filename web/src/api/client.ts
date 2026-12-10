@@ -44,8 +44,11 @@ function clearAuth() {
 }
 
 function redirectToLogin() {
-  // Use location.replace so the current page isn't added to history
-  window.location.replace('/login')
+  // Use location.replace so the current page isn't added to history. Keep the
+  // page the session expired on (e.g. an invite link) so sign-in returns there.
+  const here = window.location.pathname
+  const next = here !== '/' && here !== '/login' ? `?next=${encodeURIComponent(here)}` : ''
+  window.location.replace(`/login${next}`)
 }
 
 apiClient.interceptors.response.use(

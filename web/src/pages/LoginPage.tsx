@@ -32,7 +32,11 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const accountDeleted = (location.state as { accountDeleted?: boolean } | null)?.accountDeleted === true
 
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/'
+  // ?next= comes from an expired session (api/client); only same-site paths count.
+  const nextParam = new URLSearchParams(location.search).get('next')
+  const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : null
+  const from =
+    (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? safeNext ?? '/'
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()

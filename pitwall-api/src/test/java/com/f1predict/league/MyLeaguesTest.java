@@ -88,7 +88,8 @@ class MyLeaguesTest {
     }
 
     @Test
-    void exposesTheInviteCodeOnlyForLeaguesTheUserAdministers() {
+    void exposesTheInviteCodeForEveryLeagueTheUserIsIn() {
+        // Any member may share the invite (#179).
         when(memberRepository.findByUserId(userId))
             .thenReturn(List.of(membership(adminLeagueId), membership(joinedLeagueId)));
         when(leagueRepository.findAllById(List.of(adminLeagueId, joinedLeagueId)))
@@ -99,7 +100,7 @@ class MyLeaguesTest {
         List<LeagueResponse> leagues = service.listMyLeagues(userId);
 
         assertThat(leagues.get(0).inviteCode()).isEqualTo("SECRET42");
-        assertThat(leagues.get(1).inviteCode()).isNull();
+        assertThat(leagues.get(1).inviteCode()).isEqualTo("SECRET42");
     }
 
     @Test

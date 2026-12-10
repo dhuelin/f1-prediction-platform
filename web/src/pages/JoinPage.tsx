@@ -35,7 +35,12 @@ export function JoinPage() {
     setLoadError(null)
     leaguesApi
       .previewInvite(key)
-      .then((p) => { if (!cancelled) setPreview(p) })
+      .then((p) => {
+        if (cancelled) return
+        // Anything but JSON (e.g. a proxy serving HTML) is a broken link, not a league.
+        if (typeof p?.leagueId !== 'string') setLoadError('We couldn’t load this invite. Please try again later.')
+        else setPreview(p)
+      })
       .catch((err: unknown) => {
         if (cancelled) return
         setLoadError(
@@ -70,11 +75,16 @@ export function JoinPage() {
   useEffect(() => {
     if (returning && isAuthenticated && preview && !autoJoined.current) {
       autoJoined.current = true
+      // One-shot: a reload must not join again.
+      navigate(location.pathname, { replace: true, state: null })
       void join(preview)
     }
     // join is stable enough for this one-shot effect
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returning, isAuthenticated, preview])
+
+  // A new link starts fresh.
+  useEffect(() => { autoJoined.current = false }, [key])
 
   const authState = { from: { pathname: location.pathname }, joinAfterAuth: true }
 

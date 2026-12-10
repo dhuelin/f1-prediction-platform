@@ -36,10 +36,18 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
+- nginx proxies `/invites/*` (public invite previews, #179) with its own
+  rate limit (`pitwall_invites`, 2 r/s per address). The test server's
+  `nginx-test.conf` is not applied by CI: add `invites` to its location
+  regex on the box by hand.
 
 ## Web
 
 Cloudflare Pages project `pitwall-app`, deployed by `deploy-web.yml`.
+
+Invite links are `<web app origin>/join/<key>`, so the web app needs its
+own host (planned `app.pitwall.guru`). The mobile app builds links from
+`EXPO_PUBLIC_WEB_APP_URL` (default `https://app.pitwall.guru`).
 
 ## Monitoring
 

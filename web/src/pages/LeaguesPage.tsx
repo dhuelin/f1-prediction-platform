@@ -136,6 +136,16 @@ export function LeaguesPage() {
   const [createPublic, setCreatePublic] = useState(false)
   const [created, setCreated] = useState<League | null>(null)
   const [shareNote, setShareNote] = useState<string | null>(null)
+  const wizardRef = useRef<HTMLDivElement>(null)
+  // Moving between steps removes the focused button; put focus on the new step's
+  // first control so keyboard users stay inside the dialog.
+  useEffect(() => {
+    if (!createModalOpen || createStep === 0) return
+    const first = wizardRef.current?.querySelector<HTMLElement>(
+      createStep === 1 ? 'input[type="radio"]:checked' : '[data-autofocus]',
+    )
+    first?.focus()
+  }, [createStep, createModalOpen])
   const [createError, setCreateError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
 
@@ -237,7 +247,8 @@ export function LeaguesPage() {
       setCreateStep(2)
       void fetchLeagues()
     } catch (err: unknown) {
-      if (httpStatus(err) === 409) setCreateStep(0)
+      const status = httpStatus(err)
+      if (status === 409 || status === 400) setCreateStep(0)
       setCreateError(errorMessage(err, { 409: 'A league with that name already exists. Pick another name.' }))
     } finally {
       setCreating(false)
@@ -404,7 +415,7 @@ export function LeaguesPage() {
         title={createStep === 2 ? 'League created' : `Create League · Step ${createStep + 1} of 2`}
         size="md"
       >
-        <div className="space-y-4">
+        <div className="space-y-4" ref={wizardRef}>
           {createError && (
             <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-700 dark:text-red-400" role="alert">
               {createError}
@@ -416,8 +427,8 @@ export function LeaguesPage() {
               className="space-y-4"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!createName.trim()) {
-                  setCreateError('League name is required.')
+                if (createName.trim().length < 3) {
+                  setCreateError('League name needs at least 3 characters.')
                   return
                 }
                 setCreateError(null)
@@ -464,7 +475,7 @@ export function LeaguesPage() {
                         checked={createDepth === d}
                         onChange={() => setCreateDepth(d)}
                       />
-                      <span className="font-semibold">Top {d}</span>
+                      <span className="font-semibold">Top {d}</span>{' '}
                       <span className="block text-xs">{d === 10 ? 'The classic' : 'Quicker to fill in'}</span>
                     </label>
                   ))}
@@ -534,7 +545,7 @@ export function LeaguesPage() {
                 >
                   Go to league
                 </Button>
-                <Button size="sm" onClick={() => void handleShareCreated()}>
+                <Button size="sm" data-autofocus onClick={() => void handleShareCreated()}>
                   Share invite
                 </Button>
               </div>

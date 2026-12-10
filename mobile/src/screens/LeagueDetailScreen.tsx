@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, FlatList, Share, StyleSheet, Text, View } from 'react-native'
+import { Alert, FlatList, Platform, Share, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
@@ -12,7 +12,7 @@ import type { League, LeagueMember, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
 // Invite links open the web app, which works logged out (#179).
-const WEB_APP_URL = 'https://app.pitwall.guru'
+const WEB_APP_URL = process.env.EXPO_PUBLIC_WEB_APP_URL ?? 'https://app.pitwall.guru'
 
 type RoutePropType = RouteProp<LeagueStackParamList, 'LeagueDetail'>
 
@@ -95,11 +95,13 @@ export default function LeagueDetailScreen() {
   const shareInvite = () => {
     if (!league || !inviteKey) return
     const url = `${WEB_APP_URL}/join/${inviteKey}`
-    Share.share({
-      title: league.name,
-      message: `Join my league “${league.name}” on Pitwall Guru and predict every race: ${url}`,
-      url,
-    }).catch(() => Alert.alert('Share invite', `Couldn’t open the share sheet. Send this link: ${url}`))
+    const text = `Join my league “${league.name}” on Pitwall Guru and predict every race`
+    // iOS shows `url` as its own item, so leave it out of the text; Android only reads `message`.
+    Share.share(
+      Platform.OS === 'ios'
+        ? { title: league.name, message: `${text}.`, url }
+        : { title: league.name, message: `${text}: ${url}` },
+    ).catch(() => Alert.alert('Share invite', `Couldn’t open the share sheet. Send this link: ${url}`))
   }
 
   if (loading) return <Loader />

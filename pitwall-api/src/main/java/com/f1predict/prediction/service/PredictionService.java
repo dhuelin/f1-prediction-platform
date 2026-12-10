@@ -158,7 +158,10 @@ public class PredictionService implements PredictionDirectory {
         return open.size();
     }
 
+    // Entries and bets are lazy collections; scoring calls this from an async
+    // listener with no session open, so it needs its own transaction.
     @Override
+    @Transactional(readOnly = true)
     public List<InternalPredictionResponse> getLockedPredictions(String raceId, String sessionType) {
         return predictionRepository.findByRaceIdAndSessionTypeAndLockedTrue(raceId, sessionType)
             .stream()

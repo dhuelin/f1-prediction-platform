@@ -1,0 +1,13 @@
+name: Branch name
+
+# feature/<topic> or bugfix/<topic> into dev; only dev into main.
+# Rules: https://github.com/dhuelin/app-ci/blob/main/POLICIES.md
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  branch-name:
+    uses: dhuelin/app-ci/.github/workflows/branch-name.yml@v1

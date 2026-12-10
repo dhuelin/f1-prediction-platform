@@ -40,7 +40,7 @@ jobs:
           # .github/deploy/nginx-pitwall.conf has one server block — listen 80,
           # server_name "pitwall.guru www.pitwall.guru" — and it proxies
           # /auth|/f1|/predictions|/leagues|/scores|/notifications|/analytics|/ws
-          # to the api-gateway, serving the launch page for everything else.
+          # to pitwall-api, serving the launch page for everything else.
           # Verified live: https://pitwall.guru/f1/calendar/current returns 401
           # from the gateway, so the apex does reach the API.
           #

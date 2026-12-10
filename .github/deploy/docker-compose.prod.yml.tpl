@@ -1,55 +1,24 @@
-# Production compose override — image tags are substituted by deploy.yml
+# Production compose override -- image tags are substituted by deploy.yml
 # Merge with docker-compose.yml: docker compose -f docker-compose.yml -f docker-compose.prod.yml up
 #
-# ── Memory budget (Hetzner CX32: 4 vCPU / 8 GB) ───────────────────────────────
-# Every container has an explicit mem_limit. Without one the JVM sees the whole
-# host and defaults MaxRAMPercentage to 25% of it, which is what OOM-killed this
-# server in production.
+# ── Memory budget (fits a 2 vCPU / 4 GB server, e.g. Hetzner CX23) ────────────
+# Two containers. Every one has an explicit mem_limit: without it the JVM sees
+# the whole host and sizes its heap from that, which is what once OOM-killed
+# this server in a restart loop.
 #
-#   postgres         768m
-#   redis            128m
-#   rabbitmq         448m
-#   api-gateway      448m
-#   pitwall-api     1024m   (auth + league + prediction + scoring + notification + analytics)
-#   f1-data-service  512m
-#   web-static        32m
-#   ────────────────────────
-#   prod total      3360m   (test stack budgets a further ~2.2 GB — see test tpl)
-#
-# Consolidating six services into pitwall-api took this stack from nine JVMs to
-# three, which is why the per-container limits can now be generous and the two
-# stacks together still fit in 8 GB with room to spare.
+#   postgres      768m
+#   pitwall-api  1280m   (the whole backend: API, F1 data pollers, live WebSocket)
+#   ──────────────────
+#   prod total   2048m   (the test stack, when started, adds ~1.2 GB)
 #
 # mem_limit is a CEILING, not a reservation. The limits are here so a single
-# runaway JVM is killed alone instead of taking the host down, and so each JVM
-# sizes its heap from the cgroup rather than from host RAM.
+# runaway process is killed alone instead of taking the host down, and so the
+# JVM sizes its heap from the cgroup rather than from host RAM.
+#
+# The launch page at pitwall.guru/ is served by host nginx straight from
+# /opt/f1predict/web-static (see nginx-pitwall.conf); no container needed.
 
 services:
-  # RabbitMQ is slow to start on production VPS — give it more time
-  rabbitmq:
-    restart: unless-stopped
-    mem_limit: 448m
-    # No RABBITMQ_VM_MEMORY_HIGH_WATERMARK here. The official image's entrypoint
-    # keeps that variable on a deprecatedEnvVars list and does `exit 1` the
-    # moment it is set -- before RabbitMQ starts at all. Setting it took
-    # production down on run 27: the container exited in about a second, Compose
-    # reported "dependency failed to start: container f1predict-rabbitmq-1 is
-    # unhealthy", and pitwall-api, f1-data-service and api-gateway all refused
-    # to start behind it.
-    #
-    # Not needed either. RabbitMQ reads the cgroup limit above and takes its
-    # default 0.4 high watermark from that, not from host RAM -- roughly 179 MB
-    # here -- which is the behaviour the variable was meant to produce. Raising
-    # it requires a configuration file; see
-    # https://www.rabbitmq.com/configure.html
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 60s
-
-  # Postgres healthcheck — generous for cold start
   postgres:
     restart: unless-stopped
     mem_limit: 768m
@@ -60,39 +29,18 @@ services:
       retries: 10
       start_period: 30s
 
-  redis:
-    restart: unless-stopped
-    mem_limit: 128m
-    command:
-      - redis-server
-      - --maxmemory
-      - 96mb
-      - --maxmemory-policy
-      - allkeys-lru
-
-  api-gateway:
-    image: IMAGE_PREFIX/api-gateway:IMAGE_TAG
-    restart: unless-stopped
-    mem_limit: 448m
-    ports:
-      - "8080:8080"
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=55 -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -Xss512k"
-    # Backends use service_started to avoid deadlock when Spring Boot takes
-    # 2-3 min to pass healthchecks on cold start
-    depends_on:
-      redis:
-        condition: service_healthy
-      pitwall-api:
-        condition: service_started
-      f1-data-service:
-        condition: service_started
-
   pitwall-api:
     image: IMAGE_PREFIX/pitwall-api:IMAGE_TAG
     restart: unless-stopped
-    mem_limit: 1024m
+    mem_limit: 1280m
+    # Loopback only. Docker writes its own iptables rules for published ports,
+    # so a plain "8080:8080" is reachable from the internet even with ufw
+    # denying it. nginx on the host is the only thing that should reach this.
+    ports:
+      # deploy.yml overrides the bind with an unproxied port while it copies
+      # data from the old per-service databases, so no request can write to
+      # pitwall_db before the copy (see "Consolidate" in deploy.yml).
+      - "${PITWALL_API_BIND:-127.0.0.1:8080}:8080"
     environment:
       JWT_SECRET: "${JWT_SECRET}"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m -Xss512k"
@@ -108,23 +56,6 @@ services:
       APNS_PRODUCTION: "true"
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
 
-  f1-data-service:
-    image: IMAGE_PREFIX/f1-data-service:IMAGE_TAG
-    restart: unless-stopped
-    mem_limit: 512m
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -Xss512k"
-
-  # Pitwall launch page — served from nginx:alpine mounting the pitwall-launch gh-pages clone
-  # The api-gateway routes /** to this container so pitwall.guru/ shows the landing page
-  web-static:
-    image: nginx:alpine
-    restart: unless-stopped
-    mem_limit: 32m
-    volumes:
-      - ./web-static:/usr/share/nginx/html:ro
-
-  # Full web app is dev-only (React/Vite build served locally); excluded from VPS
+  # Full web app is dev-only (Cloudflare Pages serves it in production)
   web:
     profiles: ["dev"]

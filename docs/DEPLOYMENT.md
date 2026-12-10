@@ -1,0 +1,84 @@
+# Deployment
+
+Everything set up by hand, so the next person (or Claude) does not have to
+ask. Add a line the moment a manual step is done. Server sizing, backups and
+rate limiting are explained in the [README](../README.md#cicd).
+
+## Branches
+
+`feature/` or `bugfix/` → `dev` → release PR (merge commit) → `main` →
+tag `vX.Y.Z`. See the shared
+[POLICIES.md](https://github.com/dhuelin/app-ci/blob/main/POLICIES.md).
+A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
+
+## Repository settings (once)
+
+- [x] Create `dev` (done 2026-12-10, from `30e97044`, the reviewed
+      consolidation work that had not reached `main`).
+- [ ] Settings → General: make `dev` the default branch.
+- [ ] Settings → General: "Automatically delete head branches" on; allow
+      squash merging and merge commits.
+- [ ] Settings → Rules: protect `dev` and `main` (no direct pushes, PR
+      required, "Branch name" check required).
+- [ ] Settings → Actions → General: workflow permissions read-only.
+
+## Backend
+
+- Host: one VPS, Docker Compose, host nginx
+  (`.github/deploy/nginx-pitwall.conf`). Production in `/opt/f1predict`
+  (Postgres + `pitwall-api` on `127.0.0.1:8080`); test in
+  `~/f1predict-test` (`127.0.0.1:8090`), started by each deploy for its
+  smoke tests and stopped again.
+- The one-app stack fits 2 vCPU / 4 GB plus ~2 GB swap (Hetzner CX23).
+  The server is still the 8 GB plan; resize it after the first release of
+  the one-app stack has run cleanly, then drop the legacy databases
+  (README, "Migrating an existing deployment").
+- Deploy: `deploy.yml` over SSH, images from GHCR.
+- Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
+  Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
+
+## Web
+
+Cloudflare Pages project `pitwall-app`, deployed by `deploy-web.yml`.
+
+## Monitoring
+
+`dhuelin/huelin-ops` checks `https://pitwall.guru/actuator/health`,
+`https://pitwall.guru/` and `https://pitwall.huelin.dev/` every 5 minutes
+and alerts on Telegram.
+
+## App identity and store accounts
+
+| Item | Value |
+| --- | --- |
+| App name | Pitwall Guru |
+| Domain | pitwall.guru |
+| iOS bundle ID / Android package | `dev.huelin.pitwallguru` |
+| Apple Team ID | `P46W22T3X8` |
+| Deep-link scheme | `pitwallguru://` |
+
+### Done
+
+| Date | Where | What |
+| --- | --- | --- |
+| 2026-12-10 | Apple Developer → Identifiers | App ID `dev.huelin.pitwallguru` ("Pitwall Guru") with Push Notifications and Sign in with Apple (primary App ID). |
+| 2026-12-10 | Firebase | Project `pitwall-guru` (Google Analytics and Gemini off). Android app and Apple app registered for `dev.huelin.pitwallguru`. |
+| 2026-12-10 | Google Cloud `pitwall-guru` → Google Auth Platform | Branding "Pitwall Guru", audience External (still in **testing**: only listed test users can sign in). |
+| 2026-12-10 | Google Cloud `pitwall-guru` → Clients | iOS client `382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com` (bundle `dev.huelin.pitwallguru`, team `P46W22T3X8`). Web client "Pitwall Guru Web (server)" `382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com`. The web client secret lives only in the console. |
+
+### Still to do before the first store build
+
+- [ ] **APNs key**: Apple Developer → Keys → create a key with Apple Push Notifications service (and Sign in with Apple if a server-side Apple flow is added). Download the `.p8` once and store it as a secret. Set `APNS_KEY_ID`, `APNS_TEAM_ID=P46W22T3X8` and the key on the server.
+- [ ] **Android OAuth client**: needs the signing certificate SHA-1. Create it after EAS generates the Android keystore (`eas credentials`), and a second one with the Play App Signing SHA-1 once the app exists in the Play Console.
+- [ ] **Firebase config files**: download `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from Firebase project settings when FCM is wired into the build.
+- [ ] **FCM server credentials**: Firebase → Project settings → Service accounts → generate a private key. Store it as `FIREBASE_CREDENTIALS_JSON` on the server, never in git.
+- [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).
+- [ ] **Google sign-in audience**: the backend accepts one `GOOGLE_CLIENT_ID`, but ID tokens from iOS carry the iOS client ID and those from Android the Android client ID. The verifier must accept a list of client IDs.
+- [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
+- [ ] **Play Console**: create the app "Pitwall Guru" with package `dev.huelin.pitwallguru`.
+- [ ] **App Store Connect**: create the app record for bundle `dev.huelin.pitwallguru`.
+- [ ] **Mailboxes and pages**: `support@`, `privacy@` and `reviewer@pitwall.guru`; `pitwall.guru/privacy` and `/support`.
+
+## Open questions
+
+- Which Hetzner plan and region, and is a payment method on file?

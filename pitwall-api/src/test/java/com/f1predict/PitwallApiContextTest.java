@@ -6,7 +6,6 @@ import com.f1predict.scoring.api.ScoringDirectory;
 import com.f1predict.scoring.internal.LeagueLookup;
 import com.f1predict.scoring.internal.PredictionLookup;
 import org.junit.jupiter.api.Test;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -46,13 +45,7 @@ class PitwallApiContextTest {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.rabbitmq.host", () -> "localhost");
-        registry.add("spring.rabbitmq.port", () -> "5672");
-        registry.add("spring.rabbitmq.listener.simple.auto-startup", () -> "false");
-        registry.add("spring.rabbitmq.dynamic", () -> "false");
     }
-
-    @MockBean RabbitTemplate rabbitTemplate;
 
     @Autowired PredictionDirectory predictionDirectory;
     @Autowired LeagueDirectory leagueDirectory;
@@ -76,7 +69,7 @@ class PitwallApiContextTest {
         Integer applied = jdbc.queryForObject(
             "select count(*) from flyway_schema_history where success", Integer.class);
         // One per file in db/migration — bump this when adding a migration.
-        assertThat(applied).isEqualTo(12);
+        assertThat(applied).isEqualTo(15);
 
         // Every domain's tables now live in one schema; JPA runs with
         // ddl-auto=validate, so booting at all proves the entities still match.
@@ -89,6 +82,7 @@ class PitwallApiContextTest {
             "predictions", "prediction_entries", "bonus_bets",
             "race_scores", "league_standings",
             "device_tokens", "notification_preferences",
-            "race_analytics_events", "prediction_participation_stats");
+            "race_analytics_events", "prediction_participation_stats",
+            "races", "sessions", "drivers", "race_results");
     }
 }

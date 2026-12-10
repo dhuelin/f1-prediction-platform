@@ -7,6 +7,25 @@ disclaimer may name "the Formula 1 companies").
 
 Console progress (what is created where, and what is still open) is in
 [docs/DEPLOYMENT.md](../../docs/DEPLOYMENT.md#app-identity-and-store-accounts).
+## Before submission: every claim must work in the phone app
+
+The listing describes 1.0 as planned for the 2027 launch. Today some of it
+works only on the web or not yet. Apple (2.3, 2.3.3) and Google reject
+listings that describe missing features, so each line must be done, or its
+claim removed from `listing.json`, before the first submission:
+
+| Listing claim | Status in the mobile app | Issue |
+| --- | --- | --- |
+| Bonus bets (and the simulated-gambling rating) | Web only | #180 |
+| Top 10 for every sprint | Race only | #221 |
+| Private leagues with invite codes, own scoring rules | Leagues created public, rules read-only | #221, #179 |
+| Live projected score | Screen exists, no way to reach it | #181 |
+| Reminder before the lock, only if not picked | Backend in PR #214; pushes do not reach phones yet | #208, #220 |
+| `pitwall.guru/privacy` and `/support` pages live | Not yet | #212 |
+
+If bets ship, re-check the age rating level (bets come every race, so
+"Frequent/Intense" may fit better than "Infrequent/Mild").
+
 When league picks become visible to other members (#215), update the privacy
 policy's "Who can see what". Every answer below must match what the app and `pitwall-api` actually do;
 change it here when the app changes.
@@ -20,7 +39,7 @@ change it here when the app changes.
 | Primary category | Sports. Secondary: Games → Sports |
 | Price | Free, no in-app purchases |
 | Support URL / Marketing URL / Privacy URL | `https://pitwall.guru/support`, `https://pitwall.guru`, `https://pitwall.guru/privacy` |
-| Copyright | 2027 Denis Huelin |
+| Copyright | Year of first publication + Denis Huelin |
 | Export compliance | `ITSAppUsesNonExemptEncryption = false` (only system HTTPS) |
 | iPad | Not supported (`supportsTablet: false`), so no iPad screenshots |
 
@@ -37,7 +56,6 @@ members. Everything else: None.
 | Contact info → Name (display name) | Yes | App functionality (shown in leagues) |
 | Identifiers → User ID | Yes | App functionality |
 | Identifiers → Device ID (push token) | Yes | App functionality (notifications) |
-| Usage data → Product interaction | Yes | Analytics (own server only), app functionality |
 | User content → Other (predictions, bets) | Yes | App functionality |
 
 **Review notes:** "Sign in with Apple works with any Apple ID; or use the review
@@ -59,7 +77,7 @@ season the next race card shows the next season's first race." Review account
 | Content rating (IARC) | Category "Game". Simulated gambling: Yes. Users interact (display names in leagues): Yes. Shares location: No. Digital purchases: No. Expect PEGI 12 / Teen |
 | Target audience | 18 and over (simulated gambling; avoids the Families policy) |
 | News app / government / financial / health | No |
-| Data safety | Export the console's CSV first and fill only the response column. Collected, not shared, encrypted in transit, deletion in the app: email, name, user IDs, device IDs (push token), app interactions, other user content (predictions). Purposes: app functionality, analytics. No location, contacts, payment info or advertising ID |
+| Data safety | Export the console's CSV first and fill only the response column. Collected, not shared, encrypted in transit, deletion in the app and at `https://pitwall.guru/privacy#delete`: email, name, user IDs, device IDs (push token), other user content (predictions, bets). Purpose: app functionality. No app-interaction data is linked to users (analytics keeps race-level totals only). No location, contacts, payment info or advertising ID |
 
 ## Graphics (to make before submission)
 

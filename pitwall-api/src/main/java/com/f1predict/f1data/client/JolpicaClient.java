@@ -82,9 +82,4 @@ public class JolpicaClient implements F1Feed {
         };
         return results != null ? results : Collections.emptyList();
     }
-
-    @Override
-    public List<JolpicaResultDto> fetchRaceResults(int season, int round) {
-        return fetchSessionResults(season, round, Session.SessionType.RACE);
-    }
 }

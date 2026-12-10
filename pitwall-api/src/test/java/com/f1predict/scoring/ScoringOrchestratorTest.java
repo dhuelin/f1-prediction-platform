@@ -57,11 +57,11 @@ class ScoringOrchestratorTest {
         orchestrator = new ScoringOrchestrator(
             predictionClient, f1DataClient, leagueClient,
             new ProximityScoreEngine(), new BonusBetScoreEngine(),
-            standingsService, raceScoreRepository, standingRepository
+            standingsService, raceScoreRepository, standingRepository, java.time.Clock.systemUTC()
         );
 
         // Default: no deadline (fail open), one league, one member, standard config, no existing score
-        when(f1DataClient.getQualifyingDeadline(anyString())).thenReturn(null);
+        when(f1DataClient.getPredictionDeadline(anyString(), anyString())).thenReturn(null);
         when(standingRepository.findDistinctLeagueIds()).thenReturn(List.of(leagueId));
         when(raceScoreRepository.findDistinctLeagueIdsByRaceId(anyString())).thenReturn(List.of());
         when(leagueClient.getMembers(leagueId)).thenReturn(List.of(new LeagueMemberData(userId, 0)));
@@ -186,7 +186,7 @@ class ScoringOrchestratorTest {
     @Test
     void latePrediction_isDropped_zeroScoreNotStored() {
         Instant deadline = Instant.now().minusSeconds(300);
-        when(f1DataClient.getQualifyingDeadline("2026-06")).thenReturn(deadline);
+        when(f1DataClient.getPredictionDeadline("2026-06", "RACE")).thenReturn(deadline);
 
         UUID onTimeUser = UUID.randomUUID();
         UUID lateUser = UUID.randomUUID();

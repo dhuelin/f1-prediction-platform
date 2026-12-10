@@ -2,7 +2,6 @@ package com.f1predict.f1data.service;
 
 import com.f1predict.common.events.RaceResultFinalEvent;
 import com.f1predict.common.events.SessionCompleteEvent;
-import com.f1predict.f1data.client.F1ApiException;
 import com.f1predict.f1data.client.F1Feed;
 import com.f1predict.f1data.dto.jolpica.JolpicaResultDto;
 import com.f1predict.f1data.model.Race;
@@ -68,7 +67,8 @@ public class ResultIngestionService {
         this.clock = clock;
     }
 
-    @Scheduled(fixedDelayString = "${pitwall.results.poll-ms:300000}", initialDelay = 60_000)
+    @Scheduled(fixedDelayString = "${pitwall.results.poll-ms:300000}",
+               initialDelayString = "${pitwall.results.initial-delay-ms:60000}")
     public void scheduledPoll() {
         try {
             closeFinishedSessions();
@@ -77,49 +77,63 @@ public class ResultIngestionService {
         }
     }
 
+    /** What the poll needs to know about a session, read before calling the feed. */
+    private record Due(UUID id, String raceId, int season, int round,
+                       Session.SessionType type, Instant scheduledAt) {}
+
     /** Closes every session that has finished and has results; returns how many were closed. */
     public synchronized int closeFinishedSessions() {
         Instant now = clock.instant();
-        List<UUID> due = sessionRepository
+        List<Due> due = tx.execute(status -> sessionRepository
             .findByCompletedFalseAndScheduledAtBetweenOrderByScheduledAtAsc(
                 now.minus(GIVE_UP_AFTER), now.minus(MIN_SESSION_LENGTH))
-            .stream().map(Session::getId).toList();
+            .stream()
+            .map(s -> new Due(s.getId(), s.getRace().getId(), s.getRace().getSeason(),
+                s.getRace().getRound(), s.getSessionType(), s.getScheduledAt()))
+            .toList());
+        if (due == null) return 0;
 
         int closed = 0;
-        for (UUID id : due) {
+        for (Due session : due) {
+            // One failing session (feed down, bad data) must not hold up the others.
             try {
-                List<Object> events = tx.execute(status -> closeSession(id, now));
-                if (events == null || events.isEmpty()) continue;
+                List<Object> events = close(session, now);
+                if (events.isEmpty()) continue;
                 // Published after the commit, so listeners see the stored results and the completed session.
                 for (Object event : events) {
                     if (event instanceof SessionCompleteEvent e) eventPublisher.publishSessionComplete(e);
                     else if (event instanceof RaceResultFinalEvent e) eventPublisher.publishRaceResultFinal(e);
                 }
                 closed++;
-            } catch (F1ApiException e) {
-                log.warn("Results for session {} not fetched: {}", id, e.getMessage());
+            } catch (RuntimeException e) {
+                log.warn("Could not close {} {}: {}", session.raceId(), session.type(), e.getMessage());
             }
         }
         return closed;
     }
 
-    private List<Object> closeSession(UUID sessionId, Instant now) {
+    private List<Object> close(Due session, Instant now) {
+        // The feed call runs outside any transaction, so a slow upstream holds no DB connection.
+        List<JolpicaResultDto> results = List.of();
+        if (session.type() == Session.SessionType.SPRINT_SHOOTOUT) {
+            // Sprint qualifying has no published results; it is over this long after its start.
+            if (now.isBefore(session.scheduledAt().plus(SHOOTOUT_CLOSE_AFTER))) return List.of();
+        } else {
+            results = feed.fetchSessionResults(session.season(), session.round(), session.type())
+                .stream().filter(r -> r.driver() != null && r.driver().code() != null).toList();
+            if (results.isEmpty()) return List.of();
+        }
+        List<JolpicaResultDto> fetched = results;
+        List<Object> events = tx.execute(status -> store(session.id(), fetched, now));
+        return events != null ? events : List.of();
+    }
+
+    private List<Object> store(UUID sessionId, List<JolpicaResultDto> results, Instant now) {
         Session session = sessionRepository.findById(sessionId).orElse(null);
         if (session == null || session.isCompleted()) return List.of();
         Race race = session.getRace();
         Session.SessionType type = session.getSessionType();
 
-        List<JolpicaResultDto> results = List.of();
-        if (type == Session.SessionType.SPRINT_SHOOTOUT) {
-            if (now.isBefore(session.getScheduledAt().plus(SHOOTOUT_CLOSE_AFTER))) return List.of();
-        } else {
-            results = feed.fetchSessionResults(race.getSeason(), race.getRound(), type)
-                .stream().filter(r -> r.driver() != null && r.driver().code() != null).toList();
-            if (results.isEmpty()) return List.of();
-        }
-
-        List<RaceResultFinalEvent.DriverResult> driverResults = new ArrayList<>();
-        String fastestLapDriver = null;
         if (!raceResultRepository.findByRaceIdAndSessionType(race.getId(), type).isEmpty()) {
             log.warn("Race {} {} already had stored results; keeping them", race.getId(), type);
         } else {
@@ -131,12 +145,15 @@ public class ResultIngestionService {
                 row.setFinishPosition(ResultStatus.position(dto.position()));
                 // Qualifying has no status: everyone on the sheet took part.
                 row.setStatus(type == Session.SessionType.QUALIFYING
-                    ? RaceResult.DriverStatus.CLASSIFIED : ResultStatus.of(dto.status()));
+                    ? RaceResult.DriverStatus.CLASSIFIED : ResultStatus.of(dto));
                 row.setFastestLap(dto.isFastestLap());
                 row.setCreatedAt(now);
                 raceResultRepository.save(row);
             }
         }
+
+        List<RaceResultFinalEvent.DriverResult> driverResults = new ArrayList<>();
+        String fastestLapDriver = null;
         for (RaceResult row : raceResultRepository.findByRaceIdAndSessionType(race.getId(), type)) {
             if (row.isFastestLap()) fastestLapDriver = row.getDriverCode();
             driverResults.add(new RaceResultFinalEvent.DriverResult(

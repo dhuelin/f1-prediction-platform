@@ -45,8 +45,8 @@ public class PredictionService implements PredictionDirectory {
         this.clock = clock;
     }
 
-    private void checkDeadline(String raceId) {
-        Instant deadline = f1DataClient.getQualifyingDeadline(raceId);
+    private void checkDeadline(String raceId, String sessionType) {
+        Instant deadline = f1DataClient.getPredictionDeadline(raceId, sessionType);
         if (deadline != null && clock.instant().isAfter(deadline)) {
             throw new IllegalStateException("Prediction deadline has passed");
         }
@@ -56,7 +56,11 @@ public class PredictionService implements PredictionDirectory {
     public PredictionResponse submitPrediction(UUID userId, String raceId, SubmitPredictionRequest req) {
         String sessionType = req.sessionType() != null ? req.sessionType() : "RACE";
 
-        checkDeadline(raceId);
+        checkDeadline(raceId, sessionType);
+        // Once the session has locked, it is closed even where no deadline is known.
+        if (predictionRepository.existsByRaceIdAndSessionTypeAndLockedTrue(raceId, sessionType)) {
+            throw new IllegalStateException("Prediction deadline has passed");
+        }
 
         predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
             .ifPresent(p -> { throw new IllegalStateException("Prediction already submitted"); });
@@ -82,7 +86,7 @@ public class PredictionService implements PredictionDirectory {
     public PredictionResponse updatePrediction(UUID userId, String raceId, SubmitPredictionRequest req) {
         String sessionType = req.sessionType() != null ? req.sessionType() : "RACE";
 
-        checkDeadline(raceId);
+        checkDeadline(raceId, sessionType);
 
         Prediction prediction = predictionRepository
             .findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
@@ -104,7 +108,7 @@ public class PredictionService implements PredictionDirectory {
     @Transactional
     public BonusBetResponse submitBet(UUID userId, String raceId, String sessionType, UUID leagueId, BonusBetRequest req) {
         String sType = sessionType != null ? sessionType : "RACE";
-        checkDeadline(raceId);
+        checkDeadline(raceId, sType);
         Prediction prediction = predictionRepository
             .findByUserIdAndRaceIdAndSessionType(userId, raceId, sType)
             .orElseThrow(() -> new NoSuchElementException("No prediction found for this race"));

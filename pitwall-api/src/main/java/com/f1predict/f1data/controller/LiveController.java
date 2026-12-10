@@ -64,7 +64,9 @@ public class LiveController {
         Map<Integer, String> driverCodeByNumber = driverRepository
                 .findBySeason(Year.now(clock).getValue())
                 .stream()
-                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode));
+                // Reserve drivers can have no number; two numbers must not clash either.
+                .filter(d -> d.getDriverNumber() != null)
+                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode, (first, second) -> first));
 
         // SC / VSC count from race control messages
         List<OpenF1RaceControlDto> rcMessages;

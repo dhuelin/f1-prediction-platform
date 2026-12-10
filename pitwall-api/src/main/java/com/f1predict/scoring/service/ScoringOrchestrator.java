@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -35,6 +36,7 @@ public class ScoringOrchestrator {
     private final StandingsService standingsService;
     private final RaceScoreRepository raceScoreRepository;
     private final LeagueStandingRepository standingRepository;
+    private final Clock clock;
 
     public ScoringOrchestrator(PredictionLookup predictionLookup,
                                 F1DataClient f1DataClient,
@@ -43,7 +45,9 @@ public class ScoringOrchestrator {
                                 BonusBetScoreEngine bonusBetEngine,
                                 StandingsService standingsService,
                                 RaceScoreRepository raceScoreRepository,
-                                LeagueStandingRepository standingRepository) {
+                                LeagueStandingRepository standingRepository,
+                                Clock clock) {
+        this.clock = clock;
         this.predictionLookup = predictionLookup;
         this.f1DataClient = f1DataClient;
         this.leagueLookup = leagueLookup;
@@ -72,13 +76,19 @@ public class ScoringOrchestrator {
         RaceResultData result = buildResultData(rawResults, fastestLapDriver, safetyCarsDeployed,
                 partialDistance, cancelled);
 
+        // Results are in, so the session's predictions are final, even if the lock at
+        // qualifying was missed (no qualifying results, or both events at once).
+        int lateLocked = predictionLookup.lockRemaining(raceId, sessionTypeStr);
+        if (lateLocked > 0) {
+            log.info("Locked {} {} predictions for {} at scoring time", lateLocked, sessionTypeStr, raceId);
+        }
         List<PredictionData> allPredictions = predictionLookup.getPredictions(raceId, sessionTypeStr);
         if (allPredictions.isEmpty()) {
             log.info("No predictions found for race {} {} — nothing to score", raceId, sessionTypeStr);
             return;
         }
 
-        Instant deadline = f1DataClient.getQualifyingDeadline(raceId);
+        Instant deadline = f1DataClient.getPredictionDeadline(raceId, sessionTypeStr);
         List<PredictionData> predictions = filterLatePredictions(allPredictions, deadline, raceId);
 
         // Collect distinct league IDs from: (a) all known standings, (b) prior scores for this race
@@ -126,7 +136,7 @@ public class ScoringOrchestrator {
             score.setSessionType(sessionTypeStr);
             score.setPartialDistance(partialDistance);
             score.setCancelled(cancelled);
-            score.setScoredAt(Instant.now());
+            score.setScoredAt(clock.instant());
 
             if (cancelled) {
                 score.setTopNPoints(0);

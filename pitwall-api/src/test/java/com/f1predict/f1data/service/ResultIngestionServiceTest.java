@@ -64,7 +64,8 @@ class ResultIngestionServiceTest {
         s.setScheduledAt(NOW.minus(ago));
         when(sessionRepository.findByCompletedFalseAndScheduledAtBetweenOrderByScheduledAtAsc(any(), any()))
             .thenReturn(List.of(s));
-        when(sessionRepository.findById(s.getId())).thenReturn(Optional.of(s));
+        // Only read when the session is closed.
+        lenient().when(sessionRepository.findById(s.getId())).thenReturn(Optional.of(s));
         return s;
     }
 

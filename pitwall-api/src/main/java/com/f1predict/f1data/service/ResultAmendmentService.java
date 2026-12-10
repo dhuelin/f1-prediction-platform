@@ -75,7 +75,7 @@ public class ResultAmendmentService {
         for (JolpicaResultDto dto : latest) {
             String code = dto.driver().code();
             Integer newPosition = ResultStatus.position(dto.position());
-            RaceResult.DriverStatus newStatus = ResultStatus.of(dto.status());
+            RaceResult.DriverStatus newStatus = ResultStatus.of(dto);
 
             RaceResult stored_ = storedByDriver.get(code);
             if (stored_ == null) continue;

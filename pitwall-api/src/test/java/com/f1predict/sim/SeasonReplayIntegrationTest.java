@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -41,10 +42,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * issue #193.
  */
 @SpringBootTest(properties = {
-    "pitwall.sim.enabled=true",
     "pitwall.sim.season=2026",
-    "pitwall.sim.start=2026-03-02T09:00:00Z"
+    "pitwall.sim.start=2026-03-02T09:00:00Z",
+    // The test drives ingestion itself; the scheduled poll must not run in between.
+    "pitwall.results.initial-delay-ms=86400000"
 })
+@ActiveProfiles("sim")
 @Testcontainers
 class SeasonReplayIntegrationTest {
 
@@ -70,6 +73,7 @@ class SeasonReplayIntegrationTest {
     @Autowired PredictionService predictionService;
     @Autowired PredictionRepository predictionRepository;
     @Autowired ResultIngestionService ingestion;
+    @Autowired com.f1predict.integration.f1data.F1DataClient f1DataClient;
     @Autowired RaceScoreRepository raceScoreRepository;
     @Autowired LeagueStandingRepository standingRepository;
 
@@ -80,6 +84,15 @@ class SeasonReplayIntegrationTest {
         assertThat(driverRepository.findBySeason(2026)).hasSizeGreaterThanOrEqualTo(22);
         Race opener = raceRepository.findById("2026-01").orElseThrow();
         assertThat(opener.getQualifyingDeadline()).isNotNull();
+
+        // Round 2 is a sprint weekend: sprint predictions close at sprint qualifying,
+        // which is before the sprint and well before Grand Prix qualifying.
+        Race china = raceRepository.findById("2026-02").orElseThrow();
+        Instant sprintDeadline = f1DataClient.getPredictionDeadline("2026-02", "SPRINT");
+        assertThat(sprintDeadline).isEqualTo(ReplayF1Feed.sessionStart(replay.race(2),
+            com.f1predict.f1data.model.Session.SessionType.SPRINT_SHOOTOUT));
+        assertThat(sprintDeadline).isBefore(china.getQualifyingDeadline());
+        assertThat(f1DataClient.getPredictionDeadline("2026-02", "RACE")).isEqualTo(china.getQualifyingDeadline());
 
         UUID alice = UUID.randomUUID();
         UUID bob = UUID.randomUUID();

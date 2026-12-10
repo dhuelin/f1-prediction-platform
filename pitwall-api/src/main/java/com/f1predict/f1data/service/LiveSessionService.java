@@ -109,7 +109,9 @@ public class LiveSessionService {
         Map<Integer, String> driverCodeByNumber = driverRepository
                 .findBySeason(Year.now(clock).getValue())
                 .stream()
-                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode));
+                // Reserve drivers can have no number; two numbers must not clash either.
+                .filter(d -> d.getDriverNumber() != null)
+                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode, (first, second) -> first));
 
         List<DriverPositionDto> positions = latestByDriver.entrySet().stream()
                 .map(e -> new DriverPositionDto(
@@ -172,7 +174,9 @@ public class LiveSessionService {
         Map<Integer, String> driverCodeByNumber = driverRepository
                 .findBySeason(Year.now(clock).getValue())
                 .stream()
-                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode));
+                // Reserve drivers can have no number; two numbers must not clash either.
+                .filter(d -> d.getDriverNumber() != null)
+                .collect(Collectors.toMap(Driver::getDriverNumber, Driver::getCode, (first, second) -> first));
 
         return raw.stream()
                 .map(p -> new DriverPositionDto(

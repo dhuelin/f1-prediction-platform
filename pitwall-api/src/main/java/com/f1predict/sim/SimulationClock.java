@@ -30,6 +30,7 @@ public class SimulationClock extends Clock {
         setTo(start);
     }
 
+    /** Jumps to a moment of the replayed season; may go back, e.g. to replay from the start. */
     public void setTo(Instant simulatedNow) {
         offset.set(Duration.between(base.instant(), simulatedNow));
     }
@@ -49,9 +50,14 @@ public class SimulationClock extends Clock {
         return ZoneOffset.UTC;
     }
 
+    /** A view in another zone that still follows setTo and advance. */
     @Override
     public Clock withZone(ZoneId zone) {
-        // Everything in the backend works in UTC; a zoned view would not move with setTo/advance.
-        throw new UnsupportedOperationException("SimulationClock is UTC only");
+        SimulationClock source = this;
+        return new Clock() {
+            @Override public ZoneId getZone() { return zone; }
+            @Override public Clock withZone(ZoneId other) { return source.withZone(other); }
+            @Override public Instant instant() { return source.instant(); }
+        };
     }
 }

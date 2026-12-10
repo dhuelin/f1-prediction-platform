@@ -45,4 +45,13 @@ class SimulationClockTest {
         assertThatThrownBy(() -> sim.advance(Duration.ofMinutes(-1)))
             .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void zonedView_followsTheSimulatedTime() {
+        SimulationClock sim = new SimulationClock(new ManualClock(), Instant.parse("2026-03-06T00:00:00Z"));
+        Clock zurich = sim.withZone(java.time.ZoneId.of("Europe/Zurich"));
+        sim.advance(Duration.ofHours(1));
+        assertThat(zurich.instant()).isEqualTo(Instant.parse("2026-03-06T01:00:00Z"));
+        assertThat(zurich.getZone()).isEqualTo(java.time.ZoneId.of("Europe/Zurich"));
+    }
 }

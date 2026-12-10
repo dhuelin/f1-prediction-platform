@@ -58,6 +58,7 @@ pitwall:
   results:
     # How often finished sessions are checked for published results.
     poll-ms: 300000
+    initial-delay-ms: 60000
   sim:
     # Season simulation (test environment only): a movable clock and a recorded
     # season instead of the live feeds. NEVER enable in production.

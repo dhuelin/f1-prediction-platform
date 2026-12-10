@@ -1,7 +1,9 @@
 package com.f1predict.integration.f1data;
 
 import com.f1predict.f1data.model.Race;
+import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.repository.RaceRepository;
+import com.f1predict.f1data.repository.SessionRepository;
 import com.f1predict.f1data.service.LiveSessionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,10 +28,36 @@ public class F1DataClient {
 
     private final RaceRepository raceRepository;
     private final LiveSessionService liveSessionService;
+    private final SessionRepository sessionRepository;
 
-    public F1DataClient(RaceRepository raceRepository, LiveSessionService liveSessionService) {
+    public F1DataClient(RaceRepository raceRepository, LiveSessionService liveSessionService,
+                        SessionRepository sessionRepository) {
         this.raceRepository = raceRepository;
+        this.sessionRepository = sessionRepository;
         this.liveSessionService = liveSessionService;
+    }
+
+    /**
+     * When predictions for a session close: RACE at the start of qualifying,
+     * SPRINT at the start of sprint qualifying (on 2024+ sprint weekends the
+     * sprint runs before Grand Prix qualifying). Falls back to the qualifying
+     * deadline when a race has no sprint-qualifying session. Null when unknown
+     * or unreadable (fail open, like getQualifyingDeadline).
+     */
+    public Instant getPredictionDeadline(String raceId, String sessionType) {
+        if ("SPRINT".equals(sessionType)) {
+            try {
+                Instant shootout = sessionRepository
+                    .findByRaceIdAndSessionType(raceId, Session.SessionType.SPRINT_SHOOTOUT).stream()
+                    .map(Session::getScheduledAt)
+                    .min(Instant::compareTo)
+                    .orElse(null);
+                if (shootout != null) return shootout;
+            } catch (RuntimeException e) {
+                log.warn("F1 data unavailable for sprint deadline, using qualifying. raceId={}", raceId, e);
+            }
+        }
+        return getQualifyingDeadline(raceId);
     }
 
     /**

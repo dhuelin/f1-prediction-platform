@@ -32,6 +32,8 @@ def when(obj):
 
 def result(r):
     out = {"position": r.get("position"), "Driver": {"code": r["Driver"].get("code")}}
+    if "positionText" in r:
+        out["positionText"] = r["positionText"]
     if "status" in r:
         out["status"] = r["status"]
     if r.get("FastestLap", {}).get("rank"):

@@ -313,4 +313,13 @@ class PredictionControllerIntegrationTest {
                     """))
             .andExpect(status().isConflict());
     }
+
+    // #168 — locked predictions of every user must not be readable over HTTP;
+    // scoring reads them in-process through PredictionDirectory.
+    @Test
+    void internalAllPredictions_isNotExposed() throws Exception {
+        mockMvc.perform(get("/predictions/BAHRAIN_2027/internal/all")
+                .header("X-User-Id", userId.toString()))
+            .andExpect(status().isNotFound());
+    }
 }

@@ -268,7 +268,7 @@ class LeagueControllerIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-User-Id", adminId)
                 .content("""
-                    {"predictionDepth":5}
+                    {"predictionDepth":5,"exactPositionPoints":10,"inRangePoints":1}
                     """))
             .andExpect(status().isOk());
 

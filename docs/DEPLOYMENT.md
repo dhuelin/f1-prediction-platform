@@ -1,8 +1,47 @@
-# Deployment and accounts
+# Deployment
 
-Manual setup steps done outside this repository. Record each one here when it is done.
+Everything set up by hand, so the next person (or Claude) does not have to
+ask. Add a line the moment a manual step is done. Server sizing, backups and
+rate limiting are explained in the [README](../README.md#cicd).
 
-## App identity
+## Branches
+
+`feature/` or `bugfix/` → `dev` → release PR (merge commit) → `main` →
+tag `vX.Y.Z`. See the shared
+[POLICIES.md](https://github.com/dhuelin/app-ci/blob/main/POLICIES.md).
+A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
+
+## Repository settings (once)
+
+- [x] Create `dev` (done 2026-12-10, from `30e97044`, the reviewed
+      consolidation work that had not reached `main`).
+- [ ] Settings → General: make `dev` the default branch.
+- [ ] Settings → General: "Automatically delete head branches" on; allow
+      squash merging and merge commits.
+- [ ] Settings → Rules: protect `dev` and `main` (no direct pushes, PR
+      required, "Branch name" check required).
+- [ ] Settings → Actions → General: workflow permissions read-only.
+
+## Backend
+
+- Host: one VPS (sized for 4 vCPU / 8 GB today, Hetzner per the README),
+  Docker Compose, host nginx (`.github/deploy/nginx-pitwall.conf`).
+  Production in `/opt/f1predict`, test in `~/f1predict-test`.
+- Deploy: `deploy.yml` over SSH, images from GHCR.
+- Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
+  Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
+
+## Web
+
+Cloudflare Pages project `pitwall-app`, deployed by `deploy-web.yml`.
+
+## Monitoring
+
+`dhuelin/huelin-ops` checks `https://pitwall.guru/actuator/health`,
+`https://pitwall.guru/` and `https://pitwall.huelin.dev/` every 5 minutes
+and alerts on Telegram.
+
+## App identity and store accounts
 
 | Item | Value |
 | --- | --- |
@@ -12,7 +51,7 @@ Manual setup steps done outside this repository. Record each one here when it is
 | Apple Team ID | `P46W22T3X8` |
 | Deep-link scheme | `pitwallguru://` |
 
-## Done
+### Done
 
 | Date | Where | What |
 | --- | --- | --- |
@@ -21,7 +60,7 @@ Manual setup steps done outside this repository. Record each one here when it is
 | 2026-12-10 | Google Cloud `pitwall-guru` → Google Auth Platform | Branding "Pitwall Guru", audience External (still in **testing**: only listed test users can sign in). |
 | 2026-12-10 | Google Cloud `pitwall-guru` → Clients | iOS client `382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com` (bundle `dev.huelin.pitwallguru`, team `P46W22T3X8`). Web client "Pitwall Guru Web (server)" `382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com`. The web client secret lives only in the console. |
 
-## Still to do before the first store build
+### Still to do before the first store build
 
 - [ ] **APNs key**: Apple Developer → Keys → create a key with Apple Push Notifications service (and Sign in with Apple if a server-side Apple flow is added). Download the `.p8` once and store it as a secret. Set `APNS_KEY_ID`, `APNS_TEAM_ID=P46W22T3X8` and the key on the server.
 - [ ] **Android OAuth client**: needs the signing certificate SHA-1. Create it after EAS generates the Android keystore (`eas credentials`), and a second one with the Play App Signing SHA-1 once the app exists in the Play Console.
@@ -33,3 +72,7 @@ Manual setup steps done outside this repository. Record each one here when it is
 - [ ] **Play Console**: create the app "Pitwall Guru" with package `dev.huelin.pitwallguru`.
 - [ ] **App Store Connect**: create the app record for bundle `dev.huelin.pitwallguru`.
 - [ ] **Mailboxes and pages**: `support@`, `privacy@` and `reviewer@pitwall.guru`; `pitwall.guru/privacy` and `/support`.
+
+## Open questions
+
+- Which Hetzner plan and region, and is a payment method on file?

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, FlatList, StyleSheet, Text, View } from 'react-native'
+import { Alert, FlatList, Platform, Share, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
@@ -10,6 +10,9 @@ import { getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
 import type { League, LeagueMember, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
+
+// Invite links open the web app, which works logged out (#179).
+const WEB_APP_URL = process.env.EXPO_PUBLIC_WEB_APP_URL ?? 'https://app.pitwall.guru'
 
 type RoutePropType = RouteProp<LeagueStackParamList, 'LeagueDetail'>
 
@@ -88,6 +91,19 @@ export default function LeagueDetailScreen() {
     )
   }
 
+  const inviteKey = league ? (league.visibility === 'PRIVATE' ? league.inviteCode : league.id) : null
+  const shareInvite = () => {
+    if (!league || !inviteKey) return
+    const url = `${WEB_APP_URL}/join/${inviteKey}`
+    const text = `Join my league “${league.name}” on Pitwall Guru and predict every race`
+    // iOS shows `url` as its own item, so leave it out of the text; Android only reads `message`.
+    Share.share(
+      Platform.OS === 'ios'
+        ? { title: league.name, message: `${text}.`, url }
+        : { title: league.name, message: `${text}: ${url}` },
+    ).catch(() => Alert.alert('Share invite', `Couldn’t open the share sheet. Send this link: ${url}`))
+  }
+
   if (loading) return <Loader />
 
   const usernameById = new Map(members.map(m => [m.userId, m.username]))
@@ -118,8 +134,13 @@ export default function LeagueDetailScreen() {
         <Text style={[styles.leagueName, { color: c.textPrimary }]}>{league?.name}</Text>
         {league?.founding && <View style={{ marginTop: 4 }}><Badge label="Founding league" variant="primary" /></View>}
         <Text style={[styles.leagueMeta, { color: c.textMuted }]}>
-          {league?.memberCount} members · Invite: {league?.inviteCode}
+          {league?.memberCount} members{league?.inviteCode ? ` · Invite code: ${league.inviteCode}` : ''}
         </Text>
+        {inviteKey && (
+          <View style={styles.shareRow}>
+            <Button label="Share invite" onPress={shareInvite} fullWidth />
+          </View>
+        )}
       </View>
 
       <FlatList
@@ -147,6 +168,7 @@ export default function LeagueDetailScreen() {
 
 const styles = StyleSheet.create({
   footer: { marginTop: spacing.xl },
+  shareRow: { marginTop: spacing.md },
   header: { padding: spacing.md, borderBottomWidth: 1, marginBottom: spacing.sm },
   leagueName: { fontSize: typography.sizes.xl, fontWeight: '700' },
   leagueMeta: { fontSize: typography.sizes.sm, marginTop: 4 },

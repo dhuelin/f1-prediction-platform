@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { inviteUrl, shareInvite } from '@/lib/invite'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
@@ -8,7 +9,7 @@ import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { Loader } from '@/components/ui/Loader'
 import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
-import { errorMessage } from '@/lib/errors'
+import { errorMessage, httpStatus } from '@/lib/errors'
 import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
@@ -108,6 +109,7 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
 // ---------------------------------------------------------------------------
 export function LeaguesPage() {
   usePageTitle('Leagues')
+  const navigate = useNavigate()
   const { user } = useAuthStore()
 
   const [activeTab, setActiveTab] = useState(0)
@@ -129,8 +131,23 @@ export function LeaguesPage() {
   // Create modal
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [createName, setCreateName] = useState('')
-  const [createDesc, setCreateDesc] = useState('')
-  const [createPublic, setCreatePublic] = useState(true)
+  // Wizard (#179): name, then format, then share
+  const [createStep, setCreateStep] = useState<0 | 1 | 2>(0)
+  const [createDepth, setCreateDepth] = useState(10)
+  const [createBets, setCreateBets] = useState(true)
+  const [createPublic, setCreatePublic] = useState(false)
+  const [created, setCreated] = useState<League | null>(null)
+  const [shareNote, setShareNote] = useState<string | null>(null)
+  const wizardRef = useRef<HTMLDivElement>(null)
+  // Moving between steps removes the focused button; put focus on the new step's
+  // first control so keyboard users stay inside the dialog.
+  useEffect(() => {
+    if (!createModalOpen || createStep === 0) return
+    const first = wizardRef.current?.querySelector<HTMLElement>(
+      createStep === 1 ? 'input[type="radio"]:checked' : '[data-autofocus]',
+    )
+    first?.focus()
+  }, [createStep, createModalOpen])
   const [createError, setCreateError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
 
@@ -222,19 +239,45 @@ export function LeaguesPage() {
     setCreating(true)
     setCreateError(null)
     try {
-      await leaguesApi.createLeague({
+      const league = await leaguesApi.createLeague({
         name: createName.trim(),
         visibility: createPublic ? 'PUBLIC' : 'PRIVATE',
+        predictionDepth: createDepth,
+        bonusBets: createBets,
       })
-      setCreateModalOpen(false)
-      setCreateName('')
-      setCreateDesc('')
-      setCreatePublic(true)
+      setCreated(league)
+      setCreateStep(2)
       void fetchLeagues()
     } catch (err: unknown) {
-      setCreateError(errorMessage(err, { 409: 'A league with that name already exists.' }))
+      const status = httpStatus(err)
+      if (status === 409 || status === 400) setCreateStep(0)
+      setCreateError(errorMessage(err, { 409: 'A league with that name already exists. Pick another name.' }))
     } finally {
       setCreating(false)
+    }
+  }
+
+  function closeCreate() {
+    setCreateModalOpen(false)
+    setCreateStep(0)
+    setCreateName('')
+    setCreateDepth(10)
+    setCreateBets(true)
+    setCreatePublic(false)
+    setCreated(null)
+    setShareNote(null)
+    setCreateError(null)
+  }
+
+  async function handleShareCreated() {
+    if (!created) return
+    const url = inviteUrl(created)
+    if (!url) return
+    try {
+      const result = await shareInvite(url, created.name)
+      if (result === 'copied') setShareNote('Invite link copied')
+    } catch {
+      setShareNote(`Copy this link: ${url}`)
     }
   }
 
@@ -367,61 +410,149 @@ export function LeaguesPage() {
         </div>
       </Modal>
 
-      {/* Create league modal */}
+      {/* Create league wizard */}
       <Modal
         open={createModalOpen}
-        onClose={() => {
-          setCreateModalOpen(false)
-          setCreateName('')
-          setCreateDesc('')
-          setCreatePublic(true)
-          setCreateError(null)
-        }}
-        title="Create League"
+        onClose={closeCreate}
+        title={createStep === 2 ? 'League created' : `Create League · Step ${createStep + 1} of 2`}
         size="md"
       >
-        <div className="space-y-4">
+        <div className="space-y-4" ref={wizardRef}>
           {createError && (
-            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400" role="alert">
+            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-700 dark:text-red-400" role="alert">
               {createError}
             </div>
           )}
-          <Input
-            label="League Name"
-            value={createName}
-            onChange={(e) => setCreateName(e.target.value)}
-            placeholder="e.g. Paddock Pundits"
-            required
-            autoFocus
-          />
-          <Input
-            label="Description (optional)"
-            value={createDesc}
-            onChange={(e) => setCreateDesc(e.target.value)}
-            placeholder="A short description…"
-          />
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={createPublic}
-                onChange={(e) => setCreatePublic(e.target.checked)}
-                className="h-4 w-4 rounded border-border accent-f1-red"
+
+          {createStep === 0 && (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (createName.trim().length < 3) {
+                  setCreateError('League name needs at least 3 characters.')
+                  return
+                }
+                setCreateError(null)
+                setCreateStep(1)
+              }}
+            >
+              <Input
+                label="League name"
+                value={createName}
+                onChange={(e) => setCreateName(e.target.value)}
+                placeholder="e.g. Paddock Pundits"
+                required
+                autoFocus
+                maxLength={100}
               />
-              <span className="text-sm font-medium text-text-primary">Public league</span>
-            </label>
-            <span className="text-xs text-text-muted">
-              {createPublic ? 'Visible in Browse' : 'Invite-only'}
-            </span>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setCreateModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" size="sm" loading={creating} onClick={() => void handleCreate()}>
-              Create
-            </Button>
-          </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="secondary" size="sm" onClick={closeCreate}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm">
+                  Next
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {createStep === 1 && (
+            <div className="space-y-5">
+              <fieldset>
+                <legend className="text-sm font-medium text-text-primary">How many positions to predict?</legend>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {[10, 5].map((d) => (
+                    <label
+                      key={d}
+                      className={cn(
+                        'cursor-pointer rounded-md border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-f1-red',
+                        createDepth === d ? 'border-f1-red bg-f1-red/5 text-text-primary' : 'border-border text-text-secondary',
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="depth"
+                        className="sr-only"
+                        checked={createDepth === d}
+                        onChange={() => setCreateDepth(d)}
+                      />
+                      <span className="font-semibold">Top {d}</span>{' '}
+                      <span className="block text-xs">{d === 10 ? 'The classic' : 'Quicker to fill in'}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={createBets}
+                  onChange={(e) => setCreateBets(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-f1-red"
+                />
+                <span className="text-sm text-text-primary">
+                  Bonus bets
+                  <span className="block text-xs text-text-secondary">
+                    Stake points on fastest lap, retirements and safety cars.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={createPublic}
+                  onChange={(e) => setCreatePublic(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-f1-red"
+                />
+                <span className="text-sm text-text-primary">
+                  Public league
+                  <span className="block text-xs text-text-secondary">
+                    {createPublic ? 'Anyone can find and join it in Browse.' : 'Invite-only: people join with your link.'}
+                  </span>
+                </span>
+              </label>
+              <p className="text-xs text-text-secondary">You can change scoring later in the league settings.</p>
+              <div className="flex justify-between gap-2 pt-2">
+                <Button variant="secondary" size="sm" onClick={() => setCreateStep(0)}>
+                  Back
+                </Button>
+                <Button size="sm" loading={creating} onClick={() => void handleCreate()}>
+                  Create league
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {createStep === 2 && created && (
+            <div className="space-y-4">
+              <p className="text-sm text-text-secondary">
+                <strong className="text-text-primary">{created.name}</strong> is ready. Invite your friends:
+                the link works even if they don’t have an account yet.
+              </p>
+              {inviteUrl(created) && (
+                <p className="break-all rounded-md border border-border bg-surface-raised px-3 py-2 font-mono text-xs text-text-primary">
+                  {inviteUrl(created)}
+                </p>
+              )}
+              <p className="text-xs text-text-secondary" role="status" aria-live="polite">{shareNote}</p>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const id = created.id
+                    closeCreate()
+                    navigate(`/leagues/${id}`)
+                  }}
+                >
+                  Go to league
+                </Button>
+                <Button size="sm" data-autofocus onClick={() => void handleShareCreated()}>
+                  Share invite
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

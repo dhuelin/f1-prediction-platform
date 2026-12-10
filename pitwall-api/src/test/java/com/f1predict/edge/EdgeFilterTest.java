@@ -55,6 +55,16 @@ class EdgeFilterTest {
     }
 
     @Test
+    void invitePreviewIsPublicAndCarriesNoUserId() throws Exception {
+        // Logged-out visitors open invite links (#179); a forged X-User-Id is dropped.
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/invites/ABCDEFGHJK");
+        req.addHeader("X-User-Id", USER);
+        Result r = run(req);
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(r.forwarded().getHeader("X-User-Id")).isNull();
+    }
+
+    @Test
     void collectionRootIsProtectedToo() throws Exception {
         assertThat(run(new MockHttpServletRequest("POST", "/leagues")).status()).isEqualTo(401);
     }

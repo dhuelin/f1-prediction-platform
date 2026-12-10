@@ -2,6 +2,7 @@ import apiClient from './client'
 import type {
   League,
   CreateLeagueRequest,
+  InvitePreview,
   LeagueMember,
   LeagueScoringConfig,
   Standing,
@@ -77,6 +78,15 @@ export async function updateConfig(
     payload,
     { params: { nextRace } },
   )
+  return data
+}
+
+/**
+ * Public preview for an invite link. The key is a private league's invite code
+ * or a public league's id; works logged out.
+ */
+export async function previewInvite(key: string): Promise<InvitePreview> {
+  const { data } = await apiClient.get<InvitePreview>(`/invites/${encodeURIComponent(key)}`)
   return data
 }
 

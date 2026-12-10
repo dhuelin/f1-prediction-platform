@@ -32,7 +32,11 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const accountDeleted = (location.state as { accountDeleted?: boolean } | null)?.accountDeleted === true
 
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/'
+  // ?next= comes from an expired session (api/client); only same-site paths count.
+  const nextParam = new URLSearchParams(location.search).get('next')
+  const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : null
+  const from =
+    (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? safeNext ?? '/'
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -45,7 +49,11 @@ export function LoginPage() {
     clearError()
     try {
       await login(email, password)
-      navigate(from, { replace: true })
+      navigate(from, {
+        replace: true,
+        // Lets an invite link join right after sign-in.
+        state: { joinAfterAuth: (location.state as { joinAfterAuth?: boolean } | null)?.joinAfterAuth },
+      })
     } catch {
       // error is set in store
     }
@@ -128,7 +136,7 @@ export function LoginPage() {
 
         <p className="mt-4 text-center text-sm text-text-secondary">
           Don&apos;t have an account?{' '}
-          <Link to="/register" className="text-f1-red hover:underline">
+          <Link to="/register" state={location.state} className="text-f1-red hover:underline">
             Create one
           </Link>
         </p>

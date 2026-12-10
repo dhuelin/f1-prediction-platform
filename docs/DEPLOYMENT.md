@@ -36,6 +36,11 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
+- Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
+  the owner sets them with
+  `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`
+  (signed in; the session is re-scored). Only user ids in `PITWALL_ADMINS`
+  (server `.env`, comma-separated) may call it.
 
 ## Web
 
@@ -77,6 +82,7 @@ and alerts on Telegram.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
 - [ ] **Play Console**: create the app "Pitwall Guru" with package `dev.huelin.pitwallguru`.
 - [ ] **App Store Connect**: create the app record for bundle `dev.huelin.pitwallguru`.
+- [ ] **Race admin**: put your user id (`GET /auth/me`) in `PITWALL_ADMINS` in the server `.env`, so you can rule a race half points or cancelled.
 - [ ] **Mailboxes**: `pitwall.guru` has no MX records yet. Turn on Cloudflare Email Routing for `support@`, `privacy@` and `reviewer@pitwall.guru` (forward to the owner's inbox). Apple's support URL and Play's deletion page both rely on them.
 - [ ] **Pages**: `pitwall.guru/privacy` and `/support` come from `dhuelin/pitwall-launch` (PR #26). After merging: run that repo's Deploy workflow, then a production deploy here (it syncs `gh-pages` into `/opt/f1predict/web-static`). Check that `https://pitwall.guru/privacy#delete` returns 200 before entering the URLs in the consoles.
 - [ ] **Backup retention**: the privacy policy promises deleted accounts leave backups within 30 days. Local dumps keep 7 days; if R2 off-box backups are enabled, give the bucket a 30-day lifecycle rule.

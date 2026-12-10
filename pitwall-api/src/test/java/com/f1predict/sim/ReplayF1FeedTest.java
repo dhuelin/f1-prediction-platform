@@ -57,4 +57,25 @@ class ReplayF1FeedTest {
         assertThat(results.get(0).position()).isEqualTo("1");
         assertThat(after.fetchSessionResults(2025, 1, Session.SessionType.RACE)).isEmpty();
     }
+
+    @Test
+    void amendedResults_replaceTheOriginalsOnceOut() {
+        Instant amendedAt = season.amendedAt(3, Session.SessionType.RACE);
+        var before = new ReplayF1Feed(season, Clock.fixed(amendedAt.minusSeconds(60), java.time.ZoneOffset.UTC));
+        var after = new ReplayF1Feed(season, Clock.fixed(amendedAt, java.time.ZoneOffset.UTC));
+
+        assertThat(before.fetchSessionResults(2026, 3, Session.SessionType.RACE).get(1).driver().code()).isEqualTo("PIA");
+        var amended = after.fetchSessionResults(2026, 3, Session.SessionType.RACE);
+        assertThat(amended.get(1).driver().code()).isEqualTo("LEC");
+        assertThat(amended).filteredOn(r -> r.driver().code().equals("GAS"))
+            .extracting(r -> r.positionText()).containsExactly("D");
+    }
+
+    @Test
+    void lateResults_stayHiddenUntilTheyAreOut() {
+        Instant usual = ReplayF1Feed.sessionStart(season.race(8), Session.SessionType.RACE)
+            .plus(ReplayF1Feed.publicationDelay(Session.SessionType.RACE));
+        var feed = new ReplayF1Feed(season, Clock.fixed(usual.plusSeconds(3600), java.time.ZoneOffset.UTC));
+        assertThat(feed.fetchSessionResults(2026, 8, Session.SessionType.RACE)).isEmpty();
+    }
 }

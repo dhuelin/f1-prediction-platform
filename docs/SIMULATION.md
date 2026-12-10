@@ -14,6 +14,26 @@ be tested without waiting for race weekends. Issues #189 to #194.
   Jolpica client, and production nginx does not route `/sim`.
 - The clock position is saved in `sim_state` (V18), so a restart resumes the replay.
 
+## Edge-case weekends
+
+`pitwall-api/src/main/resources/sim/2026-edits.json` (#192) adds the weekends
+that break apps to the recorded season. Each is in the full-season CI test
+(`FullSeasonReplayIntegrationTest`, expected scores from
+`tools/sim/golden_standings.py`) and runs in a local simulation too.
+
+| Round | What happens | Expected |
+|-------|--------------|----------|
+| 3 race | 3 h after the results, PIA gets a penalty (P2 to P6) and GAS is disqualified | whole session re-scored on the new order |
+| 6 race | Cancelled; the owner rules it 30 min after the start | predictions kept, scored 0 and marked cancelled |
+| 8 race | Results published 20 h late | ingestion keeps polling, scores them when they come |
+| 9 sprint | HAM disqualified 2 h after the results | sprint re-scored |
+| 11 on | A player joins the league mid-season | scores from round 11 only, in the standings |
+| 13 | A prediction 1 s before qualifying starts, another 1 s after | first accepted, second refused |
+| 14 race | Red flag, ended early; the owner rules it half points after the results | every score halved, rounded down |
+
+Sprint weekends are covered by every sprint round. Rulings use the same code as
+the owner's switch (`POST /f1/admin/races/{raceId}/ruling`, see DEPLOYMENT.md).
+
 ## Run it locally
 
 ```bash

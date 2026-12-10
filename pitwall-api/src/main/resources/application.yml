@@ -63,6 +63,8 @@ fcm:
   credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
 
 pitwall:
+  # User ids (UUIDs, see GET /auth/me) allowed to use /f1/admin (race rulings), comma-separated.
+  admins: ${PITWALL_ADMINS:}
   f1:
     # Load the calendar and drivers at startup when the season has none yet
     # (always on in a simulation; off by default so tests never call Jolpica).

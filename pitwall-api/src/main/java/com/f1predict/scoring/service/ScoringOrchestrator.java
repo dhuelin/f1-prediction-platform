@@ -2,6 +2,7 @@ package com.f1predict.scoring.service;
 
 import com.f1predict.common.events.RaceResultFinalEvent;
 import com.f1predict.common.events.SessionCompleteEvent;
+import com.f1predict.f1data.model.Session;
 import com.f1predict.integration.f1data.F1DataClient;
 import com.f1predict.scoring.internal.LeagueLookup;
 import com.f1predict.scoring.internal.PredictionLookup;
@@ -73,6 +74,12 @@ public class ScoringOrchestrator {
                           int raceNumber) {
         String sessionTypeStr = sessionType.name();
 
+        // The feed has no partial-distance or cancelled flag; the owner's ruling (#192)
+        // is read on every scoring run, so an amendment re-score keeps it.
+        Session.Ruling ruling = f1DataClient.getRuling(raceId, sessionTypeStr);
+        partialDistance = partialDistance || ruling == Session.Ruling.HALF_POINTS;
+        cancelled = cancelled || ruling == Session.Ruling.CANCELLED;
+
         RaceResultData result = buildResultData(rawResults, fastestLapDriver, safetyCarsDeployed,
                 partialDistance, cancelled);
 
@@ -138,6 +145,13 @@ public class ScoringOrchestrator {
             score.setCancelled(cancelled);
             score.setScoredAt(clock.instant());
 
+            if (score.getStakeBudget() == null) {
+                // Fixed at first scoring, cancelled or not, so a later re-score
+                // (e.g. after un-cancelling) never counts points from races since.
+                score.setStakeBudget(
+                    raceScoreRepository.sumPointsByUserIdAndLeagueId(prediction.userId(), leagueId)
+                        - score.getTotalPoints());
+            }
             if (cancelled) {
                 score.setTopNPoints(0);
                 score.setBonusPoints(0);
@@ -148,14 +162,9 @@ public class ScoringOrchestrator {
                     result.classifiedFinishers(),
                     config);
 
-                // Points in this league before this race, fixed at first scoring.
+                // Points in this league before this race, fixed at first scoring (above).
                 // Re-scoring an amended result reuses it, so points from sessions
                 // scored since then never raise this race's stake limit.
-                if (score.getStakeBudget() == null) {
-                    score.setStakeBudget(
-                        raceScoreRepository.sumPointsByUserIdAndLeagueId(prediction.userId(), leagueId)
-                            - score.getTotalPoints());
-                }
                 int available = score.getStakeBudget();
                 int bonus = bonusBetEngine.scoreBets(
                     prediction.bets(),

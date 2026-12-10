@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Plays the whole recorded 2026 season (#193): three players with fixed
@@ -94,15 +95,28 @@ class FullSeasonReplayIntegrationTest {
         // Session by session: move past each sprint's and race's results and wait
         // for scoring before the next, as a real weekend (a day apart) would.
         int expectedScores = 0;
+        UUID latecomer = UUID.randomUUID();
         for (int round = 1; round <= replay.races().size(); round++) {
+            if (round == LATECOMER_FROM) {
+                // #192: someone joins mid-season and predicts like "perfect" from here on.
+                leagueService.joinLeague(latecomer, leagueId, null);
+                golden.path("predictions").path("perfect").fields().forEachRemaining(e -> {
+                    if (roundOf(e.getKey()) < LATECOMER_FROM) return;
+                    List<String> picks = new ArrayList<>();
+                    e.getValue().forEach(n -> picks.add(n.asText()));
+                    String[] key = e.getKey().split("/");
+                    predictionService.submitPrediction(latecomer, key[0], new SubmitPredictionRequest(picks, key[1]));
+                });
+            }
+            if (round == DEADLINE_ROUND) checkDeadlineToTheSecond(round);
             List<Session.SessionType> scored = replay.race(round).isSprintWeekend()
                 ? List.of(Session.SessionType.SPRINT, Session.SessionType.RACE)
                 : List.of(Session.SessionType.RACE);
             for (Session.SessionType type : scored) {
-                Instant results = ReplayF1Feed.sessionStart(replay.race(round), type)
-                    .plus(ReplayF1Feed.publicationDelay(type)).plus(Duration.ofMinutes(2));
+                // resultsAt includes the late weekend in sim/2026-edits.json.
+                Instant results = replay.resultsAt(round, type).plus(Duration.ofMinutes(2));
                 simulation.moveTo(results);
-                expectedScores += players.size();
+                expectedScores += players.size() + (round >= LATECOMER_FROM ? 1 : 0);
                 awaitScores(leagueId, expectedScores, round);
             }
         }
@@ -111,17 +125,34 @@ class FullSeasonReplayIntegrationTest {
         Map<String, Integer> actual = new HashMap<>();
         Map<UUID, String> nameOf = new HashMap<>();
         players.forEach((name, id) -> nameOf.put(id, name));
+        Map<String, Integer> latecomerActual = new HashMap<>();
         for (RaceScore s : raceScoreRepository.findByLeagueId(leagueId)) {
+            String session = s.getRaceId() + "/" + s.getSessionType();
+            // The cancelled race is scored 0 and marked; the red-flagged one is marked half points.
+            assertThat(s.isCancelled()).as("cancelled flag of %s", session).isEqualTo(s.getRaceId().equals("2026-06"));
+            assertThat(s.isPartialDistance()).as("half-points flag of %s", session).isEqualTo(s.getRaceId().equals("2026-14"));
+            if (s.getUserId().equals(latecomer)) {
+                latecomerActual.put(session, s.getTotalPoints());
+                continue;
+            }
             actual.put(nameOf.get(s.getUserId()) + " " + s.getRaceId() + "/" + s.getSessionType(), s.getTotalPoints());
         }
         Map<String, Integer> expected = new HashMap<>();
         golden.path("scores").fields().forEachRemaining(p -> p.getValue().fields().forEachRemaining(
             e -> expected.put(p.getKey() + " " + e.getKey(), e.getValue().asInt())));
         assertThat(actual).isEqualTo(expected);
+        // The latecomer has scores only from the round they joined, the same as "perfect".
+        Map<String, Integer> latecomerExpected = new HashMap<>();
+        golden.path("scores").path("perfect").fields().forEachRemaining(e -> {
+            if (roundOf(e.getKey()) >= LATECOMER_FROM) latecomerExpected.put(e.getKey(), e.getValue().asInt());
+        });
+        assertThat(latecomerActual).isEqualTo(latecomerExpected);
 
         // And the league table (standings update after the last score is stored).
         Map<String, Integer> expectedTable = new HashMap<>();
         golden.path("totals").fields().forEachRemaining(e -> expectedTable.put(e.getKey(), e.getValue().asInt()));
+        nameOf.put(latecomer, "latecomer");
+        expectedTable.put("latecomer", latecomerExpected.values().stream().mapToInt(Integer::intValue).sum());
         Instant until = Instant.now().plusSeconds(30);
         Map<String, Integer> table = table(leagueId, nameOf);
         while (!table.equals(expectedTable) && Instant.now().isBefore(until)) {
@@ -131,7 +162,31 @@ class FullSeasonReplayIntegrationTest {
         assertThat(table).isEqualTo(expectedTable);
         assertThat(standingRepository.findByLeagueIdOrderByRankAsc(leagueId))
             .extracting(st -> nameOf.get(st.getUserId()))
-            .containsExactly("perfect", "grid", "static");
+            .containsExactly("perfect", "latecomer", "grid", "static");
+    }
+
+    static final int LATECOMER_FROM = 11;
+    static final int DEADLINE_ROUND = 13;
+
+    static int roundOf(String sessionKey) {   // "2026-05/SPRINT" -> 5
+        return Integer.parseInt(sessionKey.substring(5, 7));
+    }
+
+    /** #192: a prediction one second before qualifying starts counts; one second after is refused. */
+    private void checkDeadlineToTheSecond(int round) {
+        String raceId = "2026-" + String.format("%02d", round);
+        Instant deadline = ReplayF1Feed.sessionStart(replay.race(round), Session.SessionType.QUALIFYING);
+        List<String> picks = new ArrayList<>();
+        replay.resultsOf(round - 1, Session.SessionType.RACE).stream().limit(10)
+            .forEach(r -> picks.add(r.driver().code()));
+
+        simulation.moveTo(deadline.minusSeconds(1));
+        predictionService.submitPrediction(UUID.randomUUID(), raceId, new SubmitPredictionRequest(picks, "RACE"));
+
+        simulation.moveTo(deadline.plusSeconds(1));
+        assertThatThrownBy(() -> predictionService.submitPrediction(UUID.randomUUID(), raceId,
+            new SubmitPredictionRequest(picks, "RACE")))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("deadline");
     }
 
     private Map<String, Integer> table(UUID leagueId, Map<UUID, String> nameOf) {

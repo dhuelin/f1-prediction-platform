@@ -28,7 +28,26 @@ public class Session {
 
     private Instant completedAt;
 
+    /**
+     * The owner's ruling (#192); the feed has no partial-distance or cancelled flag.
+     * Only SessionRepository.updateRuling changes it (not updatable here), so a
+     * concurrent save of a stale entity cannot undo a ruling.
+     */
+    @Column(nullable = false, length = 20, updatable = false)
+    @Enumerated(EnumType.STRING)
+    private Ruling ruling = Ruling.NORMAL;
+
     public enum SessionType { QUALIFYING, RACE, SPRINT, SPRINT_SHOOTOUT }
+
+    public enum Ruling { NORMAL, HALF_POINTS, CANCELLED }
+
+    public Ruling getRuling() {
+        return ruling;
+    }
+
+    public void setRuling(Ruling ruling) {
+        this.ruling = ruling;
+    }
 
     public UUID getId() {
         return id;

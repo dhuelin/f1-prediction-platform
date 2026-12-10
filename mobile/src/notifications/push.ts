@@ -54,6 +54,16 @@ let tokenSubscription: Notifications.EventSubscription | null = null
  * Call this once after the user is authenticated.
  */
 export async function registerForPushNotifications(): Promise<void> {
+  // Android 13+ shows the permission prompt only once a channel exists.
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('default', {
+      name: 'Pitwall Guru',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#E10600',
+    })
+  }
+
   const { status: existingStatus } = await Notifications.getPermissionsAsync()
   let finalStatus = existingStatus
 
@@ -67,22 +77,31 @@ export async function registerForPushNotifications(): Promise<void> {
     return
   }
 
+  tokenSubscription?.remove()
   await registerDeviceToken(await Notifications.getDevicePushTokenAsync())
 
   // APNs and FCM can rotate the token while the app runs.
-  tokenSubscription?.remove()
   tokenSubscription = Notifications.addPushTokenListener(t => {
-    registerDeviceToken(t).catch(console.warn)
+    void registerDeviceToken(t)
   })
+}
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Pitwall Guru',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#E10600',
-    })
+/**
+ * Stop pushes to this device for the signed-in user. Call before the auth
+ * tokens are cleared, so the request is still authenticated.
+ */
+export async function unregisterPushNotifications(): Promise<void> {
+  tokenSubscription?.remove()
+  tokenSubscription = null
+  try {
+    const { status } = await Notifications.getPermissionsAsync()
+    if (status !== 'granted') return
+    const token = await Notifications.getDevicePushTokenAsync()
+    await apiClient.delete(`/notifications/devices/${encodeURIComponent(String(token.data))}`)
+  } catch (e) {
+    console.warn('Failed to unregister push token:', e)
   }
+
 }
 
 /**

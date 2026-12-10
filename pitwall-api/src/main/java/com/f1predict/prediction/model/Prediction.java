@@ -36,7 +36,9 @@ public class Prediction {
     @OrderBy("position ASC")
     private List<PredictionEntry> entries = new ArrayList<>();
 
+    // Scoring spends a league's stake limit in this order, so it must be stable.
     @OneToMany(mappedBy = "prediction", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC, id ASC")
     private List<BonusBet> bonusBets = new ArrayList<>();
 
     public UUID getId() {

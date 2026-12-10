@@ -131,7 +131,10 @@ export function PredictPage() {
   const [submitting, setSubmitting] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [depth, setDepth] = useState(DEFAULT_DEPTH)
-  const [leagueCount, setLeagueCount] = useState(0)
+  // null = the leagues request failed, so we can't say where this counts.
+  const [leagueCount, setLeagueCount] = useState<number | null>(0)
+  // Smallest max stake per bet across the user's leagues (null = no limit set).
+  const [maxStake, setMaxStake] = useState<number | null>(null)
 
   // Drag state: ranked slots (driverId | null), pool of remaining drivers
   const [ranked, setRanked] = useState<Array<string | null>>(Array(DEFAULT_DEPTH).fill(null))
@@ -155,6 +158,7 @@ export function PredictPage() {
       setIsUpdateMode(false)
       setIsLocked(false)
       setLeagueCount(0)
+      setMaxStake(null)
       setDepth(DEFAULT_DEPTH)
       setRanked(Array(DEFAULT_DEPTH).fill(null))
       setBets(initialBets())
@@ -182,10 +186,15 @@ export function PredictPage() {
           const configs = await Promise.allSettled(leagueList.map((l) => leaguesApi.getConfig(l.id)))
           const depths = configs.flatMap((c) => (c.status === 'fulfilled' ? [c.value.predictionDepth] : []))
           if (depths.length > 0) d = Math.min(MAX_DEPTH, Math.max(1, ...depths))
+          const caps = configs.flatMap((c) =>
+            c.status === 'fulfilled' && c.value.maxStakePerBet != null ? [c.value.maxStakePerBet] : [],
+          )
           if (cancelled) return
           setLeagueCount(leagueList.length)
+          setMaxStake(caps.length > 0 ? Math.min(...caps) : null)
         } catch {
           // Leagues unavailable: fall back to the default depth.
+          if (!cancelled) setLeagueCount(null)
         }
         if (cancelled) return
         setDepth(d)
@@ -407,10 +416,12 @@ export function PredictPage() {
           )}
           {isLocked && <Badge variant="locked" className="mt-1">Locked</Badge>}
           {!loading && !loadError && (
-            <p className="text-xs text-text-muted mt-1">
-              {leagueCount === 0
-                ? 'Join a league to have this prediction scored.'
-                : `Counts in ${leagueCount === 1 ? 'your league' : `all ${leagueCount} of your leagues`}.`}
+            <p className="text-sm text-text-secondary mt-1">
+              {leagueCount === null
+                ? 'Couldn’t load your leagues. Your prediction still counts in each of them.'
+                : leagueCount === 0
+                  ? 'Join a league to have this prediction scored.'
+                  : `Counts in ${leagueCount === 1 ? 'your league' : `all ${leagueCount} of your leagues`}. Each league scores its own top N.`}
             </p>
           )}
         </div>
@@ -599,6 +610,11 @@ export function PredictPage() {
           {/* Right panel: bonus bets */}
           <div className="space-y-4">
             <Card header={<span className="font-semibold text-text-primary">Bonus Bets</span>}>
+              <p id="stake-help" className="mb-4 text-sm text-text-secondary">
+                A stake counts in each of your leagues, up to that league’s max stake
+                {maxStake !== null ? ` (lowest: ${maxStake} pts)` : ''} and the points you
+                already have there. With 0 points in a league, a bet doesn’t count there.
+              </p>
               <div className="space-y-5">
                 {bets.map((bet, i) => (
                   <div key={bet.type} className="space-y-2">
@@ -635,6 +651,7 @@ export function PredictPage() {
                           label="Stake (pts)"
                           type="number"
                           min={1}
+                          aria-describedby="stake-help"
                           value={bet.stake}
                           onChange={(e) => {
                             const next = [...bets]

@@ -166,7 +166,7 @@ export function HistoryPage() {
 
   const [details, setDetails] = useState<RaceDetail[]>([])
   // One prediction scores in every league, so the season total is per league.
-  const [leagueTotals, setLeagueTotals] = useState<Array<{ id: string; name: string; points: number }>>([])
+  const [leagueTotals, setLeagueTotals] = useState<Array<{ id: string; name: string; points: number | null }>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
@@ -194,16 +194,16 @@ export function HistoryPage() {
 
         // 2. Season total in each of the user's leagues (a per user+league
         // balance, the same for every race, so fetch it once).
-        let totals: Array<{ id: string; name: string; points: number }> = []
+        let totals: Array<{ id: string; name: string; points: number | null }> = []
         if (user) {
           try {
             const leagues = await leaguesApi.getMyLeagues()
             const balances = await Promise.allSettled(
               leagues.map((l) => scoringApi.getBalance(user.id, l.id)),
             )
-            totals = leagues.flatMap((l, i) => {
+            totals = leagues.map((l, i) => {
               const b = balances[i]
-              return b.status === 'fulfilled' ? [{ id: l.id, name: l.name, points: b.value }] : []
+              return { id: l.id, name: l.name, points: b.status === 'fulfilled' ? b.value : null }
             })
           } catch {
             // Leagues unavailable: the header simply shows no totals.
@@ -263,7 +263,7 @@ export function HistoryPage() {
                   {leagueTotals.length === 1 ? 'Season total' : t.name}
                 </span>
                 <span className="ml-2 text-lg font-bold text-f1-red tabular-nums">
-                  {t.points} pts
+                  {t.points === null ? '—' : `${t.points} pts`}
                 </span>
               </li>
             ))}

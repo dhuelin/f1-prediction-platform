@@ -135,10 +135,15 @@ public class ScoringOrchestrator {
                     result.classifiedFinishers(),
                     config);
 
-                // Points in this league before this race: re-scoring (an amended
-                // result) must not count this race's own previous score.
-                int available = raceScoreRepository.sumPointsByUserIdAndLeagueId(prediction.userId(), leagueId)
-                    - score.getTotalPoints();
+                // Points in this league before this race, fixed at first scoring.
+                // Re-scoring an amended result reuses it, so points from sessions
+                // scored since then never raise this race's stake limit.
+                if (score.getStakeBudget() == null) {
+                    score.setStakeBudget(
+                        raceScoreRepository.sumPointsByUserIdAndLeagueId(prediction.userId(), leagueId)
+                            - score.getTotalPoints());
+                }
+                int available = score.getStakeBudget();
                 int bonus = bonusBetEngine.scoreBets(
                     prediction.bets(),
                     result,

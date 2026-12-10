@@ -48,7 +48,7 @@ services:
       SERVICES_F1DATA_URL: http://f1-data-service:8085
       APNS_TEAM_ID: ""
       APNS_KEY_ID: ""
-      APNS_BUNDLE_ID: com.f1predict.app
+      APNS_BUNDLE_ID: guru.pitwall.app
       APNS_AUTH_KEY: ""
       FIREBASE_CREDENTIALS_JSON: ""
     depends_on:

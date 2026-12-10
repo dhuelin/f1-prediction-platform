@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { BrandLogo, DISCLAIMER } from '@/components/layout/BrandLogo'
+import { usePageTitle } from '@/lib/usePageTitle'
 
 interface FieldErrors {
   email?: string
@@ -20,6 +22,7 @@ function validate(email: string, password: string): FieldErrors {
 }
 
 export function LoginPage() {
+  usePageTitle('Sign in')
   const navigate = useNavigate()
   const location = useLocation()
   const { login, isLoading, error, clearError } = useAuthStore()
@@ -65,7 +68,7 @@ export function LoginPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            <span className="text-f1-red">F1</span> Predict
+            <BrandLogo className="justify-center" markSize={36} />
           </h1>
           <p className="mt-2 text-text-secondary">Sign in to your account</p>
         </div>
@@ -130,6 +133,7 @@ export function LoginPage() {
             </Button>
           </form>
         </Card>
+        <p className="mt-6 text-center text-xs text-text-muted">{DISCLAIMER}</p>
 
         <p className="mt-4 text-center text-sm text-text-secondary">
           Don&apos;t have an account?{' '}

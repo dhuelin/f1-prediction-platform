@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
@@ -141,6 +142,7 @@ function SkeletonBlock({ className }: { className?: string }) {
 // HomePage
 // ---------------------------------------------------------------------------
 export function HomePage() {
+  usePageTitle('Home')
   const { user } = useAuthStore()
 
   const [nextRace, setNextRace] = useState<Race | null>(null)

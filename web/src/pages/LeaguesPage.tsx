@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -124,6 +125,7 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
 // LeaguesPage
 // ---------------------------------------------------------------------------
 export function LeaguesPage() {
+  usePageTitle('Leagues')
   const { user } = useAuthStore()
 
   const [activeTab, setActiveTab] = useState(0)

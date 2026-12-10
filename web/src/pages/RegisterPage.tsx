@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { BrandLogo, DISCLAIMER } from '@/components/layout/BrandLogo'
+import { usePageTitle } from '@/lib/usePageTitle'
 
 interface FieldErrors {
   displayName?: string
@@ -31,6 +33,7 @@ function validate(
 }
 
 export function RegisterPage() {
+  usePageTitle('Create account')
   const navigate = useNavigate()
   const { register, isLoading, error, clearError } = useAuthStore()
 
@@ -68,7 +71,7 @@ export function RegisterPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            <span className="text-f1-red">F1</span> Predict
+            <BrandLogo className="justify-center" markSize={36} />
           </h1>
           <p className="mt-2 text-text-secondary">Create your account</p>
         </div>
@@ -143,6 +146,7 @@ export function RegisterPage() {
             </Button>
           </form>
         </Card>
+        <p className="mt-6 text-center text-xs text-text-muted">{DISCLAIMER}</p>
 
         <p className="mt-4 text-center text-sm text-text-secondary">
           Already have an account?{' '}

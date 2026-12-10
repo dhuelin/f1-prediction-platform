@@ -88,7 +88,7 @@ export default function LoginScreen({ navigation }: Props) {
   return (
     <ScreenWrapper scrollable padded>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.primary }]}>F1 PREDICT</Text>
+        <Text style={[styles.title, { color: colors.primary }]}>PITWALL GURU</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Sign in to your account</Text>
       </View>
 

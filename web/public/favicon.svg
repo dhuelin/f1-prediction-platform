@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0A0A0A"/>
+  <!-- speed lines -->
+  <rect x="70" y="176" width="96" height="28" rx="14" fill="#E10600" opacity="0.55"/>
+  <rect x="46" y="242" width="120" height="28" rx="14" fill="#E10600" opacity="0.8"/>
+  <rect x="70" y="308" width="96" height="28" rx="14" fill="#E10600" opacity="0.55"/>
+  <!-- P letterform -->
+  <path d="M196 120h112c66 0 112 42 112 104s-46 104-112 104h-44v64h-68z M264 184v80h40c22 0 38-16 38-40s-16-40-38-40z" fill="#FFFFFF" fill-rule="evenodd"/>
+  <rect x="196" y="410" width="224" height="0" fill="none"/>
+</svg>

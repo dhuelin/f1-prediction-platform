@@ -1,18 +1,21 @@
 {
-  "name": "F1 Predict",
-  "subtitle": "Formula 1 Prediction Game",
-  "privacy_url": "https://f1predict.app/privacy",
-  "support_url": "https://f1predict.app/support",
-  "marketing_url": "https://f1predict.app",
-  "categories": ["GAMES_SPORTS", "SPORTS"],
+  "name": "Pitwall Guru",
+  "subtitle": "Race Predictions & Leagues",
+  "privacy_url": "https://pitwall.guru/privacy",
+  "support_url": "https://pitwall.guru/support",
+  "marketing_url": "https://pitwall.guru",
+  "categories": [
+    "GAMES_SPORTS",
+    "SPORTS"
+  ],
   "primary_locale": "en-US",
   "localizations": {
     "en-US": {
-      "name": "F1 Predict",
-      "subtitle": "Formula 1 Prediction Game",
-      "description": "F1 Predict lets you compete with friends by predicting the top 10 drivers in every Formula 1 race.\n\nCreate or join private leagues, lock in your driver order before qualifying, and watch your score update live as the race unfolds.\n\nFeatures:\n• Predict the top 10 finishing order for every Grand Prix and Sprint race\n• Live race dashboard — see how your picks compare to the real-time positions\n• Private leagues — invite friends and track standings all season\n• Bonus bets — predict the fastest lap, safety cars, and DNFs for extra points\n• Push notifications when predictions lock and results are published",
-      "keywords": "formula 1,f1,racing,prediction,fantasy,grand prix,motorsport,sport",
-      "release_notes": "Initial release of F1 Predict for the 2026 Formula 1 season."
+      "name": "Pitwall Guru",
+      "subtitle": "Race Predictions & Leagues",
+      "description": "Pitwall Guru lets you compete with friends by predicting the top 10 finishers of every race of the season.\n\nCreate or join private leagues, lock in your order before qualifying, and watch your score update live as the race unfolds.\n\nFeatures:\n• One prediction per race, scored in every league you play in\n• Live race dashboard: see how your picks compare to real-time positions\n• Private leagues: invite friends with a code and track standings all season\n• Bonus bets on fastest lap, safety cars and retirements, with points not money\n• Push notifications when predictions lock and results are published\n\nFree to play. No real-money gambling.\n\nPitwall Guru is an unofficial fan app. It is not associated in any way with the Formula 1 companies. F1, FORMULA ONE, FORMULA 1, GRAND PRIX and related marks are trademarks of Formula One Licensing B.V.",
+      "keywords": "race,prediction,predictor,motorsport,racing,league,friends,fantasy,pitwall,grid,podium",
+      "release_notes": "First release of Pitwall Guru."
     }
   },
   "age_rating": {

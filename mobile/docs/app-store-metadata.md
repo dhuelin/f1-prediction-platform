@@ -1,10 +1,10 @@
-# App Store Metadata — F1 Predict (iOS)
+# App Store Metadata — Pitwall Guru (iOS)
 
 ## App Name
-F1 Predict
+Pitwall Guru
 
 ## Subtitle
-Formula 1 Predictions & Leagues
+Race Predictions & Leagues
 
 ## Category
 Sports
@@ -13,7 +13,7 @@ Sports
 4+
 
 ## Description
-F1 Predict lets you compete with friends by predicting Formula 1 race outcomes.
+Pitwall Guru lets you compete with friends by predicting race outcomes. Made by fans, for Formula 1 fans.
 
 **How it works:**
 - Predict the top 10 finishing order before each race
@@ -25,22 +25,27 @@ F1 Predict lets you compete with friends by predicting Formula 1 race outcomes.
 **Features:**
 - Drag-to-rank prediction interface
 - Customisable scoring per league
-- Full 2025 F1 calendar including sprint weekends
+- The full race calendar including sprint weekends
 - Live race dashboard with projected scores
 - Push notifications for race reminders and results
 - Dark and light mode
 
 ## Keywords
-F1, Formula 1, Formula One, prediction, fantasy, racing, motorsport, leagues, friends
+race, prediction, predictor, motorsport, racing, league, friends, fantasy, pitwall, grid, podium
+
+(No "F1"/"Formula 1" in name, subtitle or keywords: trademark. Descriptive use in the description only, with the disclaimer below.)
+
+## Disclaimer (end of description)
+Pitwall Guru is an unofficial fan app. It is not associated in any way with the Formula 1 companies. F1, FORMULA ONE, FORMULA 1, GRAND PRIX and related marks are trademarks of Formula One Licensing B.V.
 
 ## Support URL
-https://f1predict.app/support
+https://pitwall.guru/support
 
 ## Marketing URL
-https://f1predict.app
+https://pitwall.guru
 
 ## Privacy Policy URL
-https://f1predict.app/privacy
+https://pitwall.guru/privacy
 
 ## Screenshots Required
 - 6.9" iPhone (iPhone 16 Pro Max): 1320×2868 — 3 required, up to 10
@@ -56,6 +61,6 @@ https://f1predict.app/privacy
 
 ## App Review Notes
 Test account for review:
-- Email: reviewer@f1predict.app
+- Email: reviewer@pitwall.guru
 - Password: [set before submission]
-- The app requires an active F1 race season to show race data. During off-season, the next race card shows "No Upcoming Race".
+- The app requires an active race season to show race data. During off-season, the next race card shows "No Upcoming Race".

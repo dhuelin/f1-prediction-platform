@@ -57,7 +57,7 @@ jobs:
         env:
           APNS_TEAM_ID: test
           APNS_KEY_ID: test
-          APNS_BUNDLE_ID: com.f1predict.app
+          APNS_BUNDLE_ID: guru.pitwall.app
 
       # `gradlew test -q` prints a count and nothing else, so a failure here used
       # to read "63 tests completed, 8 failed" with no indication of which 8 or

@@ -42,6 +42,10 @@ public class RaceScore {
     @Column(nullable = false)
     private Instant scoredAt = Instant.now();
 
+    /** Points available to stake when this race was first scored; null before that. */
+    @Column(name = "stake_budget")
+    private Integer stakeBudget;
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
@@ -73,5 +77,7 @@ public class RaceScore {
     public void setCancelled(boolean cancelled) { this.cancelled = cancelled; }
 
     public Instant getScoredAt() { return scoredAt; }
+    public Integer getStakeBudget() { return stakeBudget; }
+    public void setStakeBudget(Integer stakeBudget) { this.stakeBudget = stakeBudget; }
     public void setScoredAt(Instant scoredAt) { this.scoredAt = scoredAt; }
 }

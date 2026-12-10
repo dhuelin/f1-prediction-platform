@@ -24,14 +24,14 @@ export default function PredictScreen() {
   const [race, setRace] = useState<Race | null>(null)
   const [ranked, setRanked] = useState<DriverItem[]>([])
   const [leagues, setLeagues] = useState<League[]>([])
-  const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null)
   const [isLocked, setIsLocked] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [existingPredictionId, setExistingPredictionId] = useState<string | null>(null)
-  // How many positions to predict. It comes from the selected league's scoring
-  // config (GET /leagues/{id}/config), not from the league object — League has
-  // never carried a nested config. 10 is the server-side default.
+  // How many positions to predict. One prediction is scored in every league the
+  // user is in and each league reads only its own top N, so the deepest league's
+  // scoring config (GET /leagues/{id}/config) decides. 10 is the server default;
+  // the API accepts at most 20.
   const [predictionDepth, setPredictionDepth] = useState(10)
 
   useEffect(() => {
@@ -39,7 +39,9 @@ export default function PredictScreen() {
       const [r, d, l] = await Promise.all([getNextRace(), getDrivers(), getMyLeagues().catch(() => [] as League[])])
       setRace(r)
       setLeagues(l)
-      if (l.length > 0) setSelectedLeagueId(l[0].id)
+      const configs = await Promise.allSettled(l.map(league => getConfig(league.id)))
+      const depths = configs.flatMap(cfg => (cfg.status === 'fulfilled' ? [cfg.value.predictionDepth] : []))
+      setPredictionDepth(depths.length > 0 ? Math.min(20, Math.max(1, ...depths)) : 10)
       const items: DriverItem[] = d.map((drv: Driver) => ({
         key: drv.code, code: drv.code, name: drv.name, team: drv.team, number: drv.number,
       }))
@@ -63,18 +65,6 @@ export default function PredictScreen() {
     }
     init().catch(() => setLoading(false))
   }, [])
-
-  useEffect(() => {
-    if (!selectedLeagueId) {
-      setPredictionDepth(10)
-      return
-    }
-    let cancelled = false
-    getConfig(selectedLeagueId)
-      .then(cfg => { if (!cancelled) setPredictionDepth(cfg.predictionDepth) })
-      .catch(() => { if (!cancelled) setPredictionDepth(10) })
-    return () => { cancelled = true }
-  }, [selectedLeagueId])
 
   const handleSubmit = async () => {
     if (!race) return
@@ -127,7 +117,7 @@ export default function PredictScreen() {
         </TouchableOpacity>
       </ScaleDecorator>
     )
-  }, [ranked, isLocked, selectedLeagueId, leagues, c])
+  }, [ranked, isLocked, predictionDepth, c])
 
   if (loading) return <Loader />
 
@@ -174,6 +164,9 @@ export default function PredictScreen() {
         </View>
       ) : (
         <>
+          <Text style={[styles.emptyBody, { color: c.textMuted, paddingHorizontal: spacing.md, paddingTop: spacing.sm }]}>
+            {`Rank your top ${predictionDepth}. Counts in ${leagues.length === 1 ? 'your league' : `all ${leagues.length} of your leagues`}.`}
+          </Text>
           <DraggableFlatList
             data={ranked}
             onDragEnd={({ data }) => setRanked(data)}

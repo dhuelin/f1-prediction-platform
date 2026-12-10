@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -166,6 +167,7 @@ function BonusBetTrackersWidget({ state }: { state: RaceState | null }) {
 // Main page
 // ----------------------------------------------------------------
 export function LiveRaceDashboardPage() {
+  usePageTitle('Live race')
   const { raceId } = useParams<{ raceId: string }>()
   const [searchParams] = useSearchParams()
   const leagueId = searchParams.get('leagueId') ?? ''

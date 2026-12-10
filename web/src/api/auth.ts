@@ -65,3 +65,29 @@ export async function refreshToken(): Promise<RefreshTokenResponse> {
 }
 
 export { fetchProfile }
+
+/** #177 — change the display name (stored server-side as username). */
+export async function updateProfile(displayName: string): Promise<User> {
+  const { data } = await apiClient.patch<ProfileResponse>('/auth/profile', { username: displayName })
+  return { id: data.id, email: data.email, displayName: data.username }
+}
+
+/** #177 — permanently delete the account and all personal data. */
+export async function deleteAccount(): Promise<void> {
+  await apiClient.delete('/auth/me')
+  localStorage.removeItem(ACCESS_TOKEN_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_KEY)
+}
+
+/** Always succeeds for a well-formed email, whether or not an account exists. */
+export async function forgotPassword(email: string): Promise<void> {
+  await apiClient.post('/auth/forgot-password', { email })
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await apiClient.post('/auth/reset-password', { token, newPassword })
+}
+
+export async function verifyEmail(token: string): Promise<void> {
+  await apiClient.get('/auth/verify-email', { params: { token } })
+}

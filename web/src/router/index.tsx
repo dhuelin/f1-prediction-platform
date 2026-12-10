@@ -5,6 +5,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from '@/pages/AccountRecoveryPages'
 import { HomePage } from '@/pages/HomePage'
 import { LiveRaceDashboardPage } from '@/pages/LiveRaceDashboardPage'
 import { PredictPage } from '@/pages/PredictPage'
@@ -31,6 +32,9 @@ export const router = createBrowserRouter([
     path: '/register',
     element: <RegisterPage />,
   },
+  { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/verify-email', element: <VerifyEmailPage /> },
 
   // --- Protected routes (wrapped in AppLayout) ---
   {

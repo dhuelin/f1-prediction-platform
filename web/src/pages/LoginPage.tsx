@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
@@ -21,6 +22,7 @@ function validate(email: string, password: string): FieldErrors {
 }
 
 export function LoginPage() {
+  usePageTitle('Sign in')
   const navigate = useNavigate()
   const location = useLocation()
   const { login, isLoading, error, clearError } = useAuthStore()
@@ -28,7 +30,7 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
-  const [forgotToast, setForgotToast] = useState(false)
+  const accountDeleted = (location.state as { accountDeleted?: boolean } | null)?.accountDeleted === true
 
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/'
 
@@ -49,12 +51,6 @@ export function LoginPage() {
     }
   }
 
-  function handleForgot(e: React.MouseEvent) {
-    e.preventDefault()
-    setForgotToast(true)
-    setTimeout(() => setForgotToast(false), 3000)
-  }
-
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-bg px-4 py-8">
       {/* Theme toggle — top right */}
@@ -72,6 +68,11 @@ export function LoginPage() {
         </div>
 
         <Card>
+          {accountDeleted && (
+            <div className="mb-4 rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-400" role="status">
+              Your account and its data have been deleted.
+            </div>
+          )}
           {/* API error banner */}
           {error && (
             <div
@@ -111,20 +112,13 @@ export function LoginPage() {
             />
 
             <div className="flex justify-end">
-              <a
-                href="#"
-                onClick={handleForgot}
+              <Link
+                to="/forgot-password"
                 className="text-sm text-text-secondary hover:text-f1-red transition-colors"
               >
                 Forgot password?
-              </a>
+              </Link>
             </div>
-
-            {forgotToast && (
-              <p className="text-sm text-text-secondary" role="status">
-                Password reset coming soon — contact your league admin.
-              </p>
-            )}
 
             <Button type="submit" variant="primary" loading={isLoading} className="w-full mt-1">
               Sign in

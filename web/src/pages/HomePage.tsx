@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
@@ -150,6 +151,7 @@ function isBeforeLock(race: Race): boolean {
 type Loadable<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: T }
 
 export function HomePage() {
+  usePageTitle('Home')
   const { user } = useAuthStore()
 
   /** data null = no upcoming race (off-season) */

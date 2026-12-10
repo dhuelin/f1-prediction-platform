@@ -1,30 +1,36 @@
-# Pitwall Guru — Privacy Policy
+# Pitwall Guru: Privacy Policy
 
-*Last updated: 2026-03-29*
+*Last updated: 2026-12-10*
 
-## Data We Collect
-- **Account data:** email address, display name, encrypted password (if using email registration)
-- **OAuth tokens:** Google and Apple Sign-In tokens (not stored — used only to create a session)
-- **Prediction data:** your race predictions, bonus bets, and scores
-- **Device tokens:** push notification token (to send race reminders and results)
-- **Usage analytics:** prediction submissions, league joins, live dashboard views — no PII in raw events
+Pitwall Guru is run by Denis Huelin. This policy covers the iOS and Android
+apps and the website at pitwall.guru.
 
-## Data We Do Not Collect
-- Location data
-- Contacts
-- Payment information (the app is free with no in-app purchases)
-- Advertising identifiers
+## Data we collect
+- **Account:** email address, display name, and a hashed password if you
+  register with email. With Sign in with Apple or Google we receive your
+  account ID and email from them; we do not store their tokens.
+- **Game data:** your predictions, bonus bets, scores and league memberships.
+- **Device:** a push notification token, only if you allow notifications.
+- **Usage:** in-app events such as submitting a prediction or joining a league,
+  stored on our own server to improve the game.
 
-## How We Use Your Data
-- To operate the prediction and league service
-- To send you push notifications you have opted into (race reminders, results)
-- To display your anonymised rank in league leaderboards
+## Data we do not collect
+Location, contacts, photos, payment information or advertising identifiers.
+There are no ads and no third-party analytics or tracking in the app.
 
-## Data Sharing
-We do not sell or share your personal data with third parties for advertising purposes. Push notifications are delivered via Apple APNs (iOS) and Google FCM (Android) — these providers receive only your device token.
+## Who can see what
+League members see your display name, your rank and your points. Nobody
+outside your leagues sees them.
 
-## Data Deletion
-You may request deletion of your account and all associated data by emailing privacy@pitwall.guru. Deletion is processed within 30 days.
+## Sharing
+We never sell your data. Push notifications go through Apple (APNs) and
+Google (Firebase Cloud Messaging), which receive only your device token and
+the message. Our server is hosted by Hetzner.
+
+## Deleting your data
+Delete your account in the app (Profile → Delete account) or on the website.
+This removes your account, predictions, bets, scores and device tokens. You can
+also email privacy@pitwall.guru.
 
 ## Contact
 privacy@pitwall.guru

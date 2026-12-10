@@ -1,0 +1,40 @@
+{
+  "_comment": "Single source for store listing texts (#218). Limits are the stores' character limits; tools/check-listing.py checks them. Never use F1, Formula 1, Formula One or Grand Prix (App Store 2.3.7 / 5.2.1, Play metadata policy). No comparisons with other apps, no 'free', 'best' or '#1' in titles.",
+  "app": {
+    "name": "Pitwall Guru",
+    "bundle_id": "dev.huelin.pitwallguru",
+    "sku": "pitwall-guru-ios",
+    "primary_locale": "en-US",
+    "privacy_url": "https://pitwall.guru/privacy",
+    "support_url": "https://pitwall.guru/support",
+    "marketing_url": "https://pitwall.guru",
+    "support_email": "support@pitwall.guru"
+  },
+  "limits": {
+    "ios.name": 30,
+    "ios.subtitle": 30,
+    "ios.promotional_text": 170,
+    "ios.keywords": 100,
+    "ios.description": 4000,
+    "play.title": 30,
+    "play.short_description": 80,
+    "play.full_description": 4000
+  },
+  "locales": {
+    "en-US": {
+      "ios": {
+        "name": "Pitwall Guru",
+        "subtitle": "Race predictions with friends",
+        "promotional_text": "The new season starts in March. Make your league now, invite your friends and call the top 10 before every qualifying.",
+        "keywords": "motorsport,racing,prediction,league,friends,pickem,tipping,fantasy,grid,qualifying,sprint,podium",
+        "description": "Pitwall Guru is a race prediction game for you and your friends.\n\nBefore qualifying, pick the top 10 in the order you think they will finish. The closer you are, the more points you score. Back your call with bonus bets on fastest lap, safety cars and retirements, then settle it in your own private league.\n\nWhat you get:\n• Predict the top 10 for every race and sprint\n• Bonus bets: stake points on fastest lap, safety cars and retirements\n• Private leagues with invite codes and your own scoring rules\n• A live projected score while the race is on\n• One reminder before predictions lock, only if you have not picked yet\n• Results and league standings as soon as the race is final\n\nNo ads, no subscriptions. Bets use points only, never real money.\n\nPitwall Guru is unofficial and is not associated in any way with the Formula 1 companies.",
+        "release_notes": "First release of Pitwall Guru."
+      },
+      "play": {
+        "title": "Pitwall Guru: Race Predictions",
+        "short_description": "Call the top 10, back your bets and beat your friends every race weekend.",
+        "full_description": "Pitwall Guru is a race prediction game for you and your friends.\n\nBefore qualifying, pick the top 10 in the order you think they will finish. The closer you are, the more points you score. Back your call with bonus bets on fastest lap, safety cars and retirements, then settle it in your own private league.\n\nWhat you get:\n• Predict the top 10 for every race and sprint\n• Bonus bets: stake points on fastest lap, safety cars and retirements\n• Private leagues with invite codes and your own scoring rules\n• A live projected score while the race is on\n• One reminder before predictions lock, only if you have not picked yet\n• Results and league standings as soon as the race is final\n\nNo ads, no subscriptions. Bets use points only, never real money.\n\nPitwall Guru is unofficial and is not associated in any way with the Formula 1 companies."
+      }
+    }
+  }
+}

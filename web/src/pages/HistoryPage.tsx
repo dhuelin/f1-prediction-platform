@@ -32,6 +32,8 @@ interface RaceDetail {
   results: RaceResult[]
   /** Points balance in the user's league — the API returns a bare number. */
   balance: number | null
+  predictionFailed: boolean
+  resultsFailed: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -109,7 +111,9 @@ function RaceAccordion({ detail, open, onToggle }: RaceAccordionProps) {
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-text-muted">
               Your Prediction
             </h3>
-            {!prediction ? (
+            {detail.predictionFailed ? (
+              <p className="text-sm text-text-secondary">Couldn’t load your prediction. Reload the page to try again.</p>
+            ) : !prediction ? (
               <p className="text-sm text-text-secondary italic">No prediction submitted.</p>
             ) : (
               <ol className="space-y-1.5">
@@ -132,7 +136,9 @@ function RaceAccordion({ detail, open, onToggle }: RaceAccordionProps) {
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-text-muted">
               Actual Result
             </h3>
-            {results.length === 0 ? (
+            {detail.resultsFailed ? (
+              <p className="text-sm text-text-secondary">Couldn’t load the results. Reload the page to try again.</p>
+            ) : results.length === 0 ? (
               <p className="text-sm text-text-secondary italic">Results not yet available.</p>
             ) : (
               <ol className="space-y-1.5">
@@ -222,7 +228,14 @@ export function HistoryPage() {
             const prediction = predResult.status === 'fulfilled' ? predResult.value : null
             const results =
               resultsResult.status === 'fulfilled' ? resultsResult.value : []
-            return { race, prediction, results, balance: leagueBalance }
+            return {
+              race,
+              prediction,
+              results,
+              balance: leagueBalance,
+              predictionFailed: predResult.status === 'rejected',
+              resultsFailed: resultsResult.status === 'rejected',
+            }
           }),
         )
 
@@ -283,12 +296,12 @@ export function HistoryPage() {
         </Card>
       ) : (
         <div className="space-y-3">
-          {details.map(({ race, prediction, results, balance }) => (
+          {details.map((detail) => (
             <RaceAccordion
-              key={race.id}
-              detail={{ race, prediction, results, balance }}
-              open={openRaceId === race.id}
-              onToggle={() => toggleRace(race.id)}
+              key={detail.race.id}
+              detail={detail}
+              open={openRaceId === detail.race.id}
+              onToggle={() => toggleRace(detail.race.id)}
             />
           ))}
         </div>

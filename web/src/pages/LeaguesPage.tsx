@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -111,7 +111,9 @@ export function LeaguesPage() {
   const [publicLeagues, setPublicLeagues] = useState<League[]>([])
   const [balances, setBalances] = useState<Map<string, number>>(new Map())
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [mineError, setMineError] = useState<string | null>(null)
+  const [browseError, setBrowseError] = useState<string | null>(null)
+  const fetchSeq = useRef(0)
   const [actionError, setActionError] = useState<string | null>(null)
 
   // Join by code modal
@@ -132,34 +134,37 @@ export function LeaguesPage() {
   const [joiningId, setJoiningId] = useState<string | null>(null)
 
   async function fetchLeagues() {
+    // Overlapping refetches (e.g. after join + create) must apply in order.
+    const seq = ++fetchSeq.current
     setLoading(true)
-    setLoadError(null)
-    try {
-      // "My Leagues" and "Browse" are different lists: /leagues returns public
-      // leagues only, /leagues/mine the caller's own (public and private).
-      const [mine, browse] = await Promise.all([
-        leaguesApi.getMyLeagues(),
-        leaguesApi.getLeagues(),
-      ])
-      const mineIds = new Set(mine.map((l) => l.id))
-      setMyLeagues(mine)
-      // Browse offers only leagues the user can still join.
-      setPublicLeagues(browse.filter((l) => !mineIds.has(l.id)))
+    // "My Leagues" and "Browse" are different lists with independent failures:
+    // /leagues returns public leagues only, /leagues/mine the caller's own.
+    const [mineResult, browseResult] = await Promise.allSettled([
+      leaguesApi.getMyLeagues(),
+      leaguesApi.getLeagues(),
+    ])
+    if (seq !== fetchSeq.current) return
 
-      if (user) {
-        const entries = await Promise.allSettled(
-          mine.map((l) => scoringApi.getBalance(user.id, l.id)),
-        )
-        const map = new Map<string, number>()
-        entries.forEach((r, i) => {
-          if (r.status === 'fulfilled') map.set(mine[i].id, r.value)
-        })
-        setBalances(map)
-      }
-    } catch (err: unknown) {
-      setLoadError(errorMessage(err))
-    } finally {
-      setLoading(false)
+    const mine = mineResult.status === 'fulfilled' ? mineResult.value : []
+    setMyLeagues(mine)
+    setMineError(mineResult.status === 'rejected' ? errorMessage(mineResult.reason) : null)
+
+    const mineIds = new Set(mine.map((l) => l.id))
+    // Browse offers only leagues the user can still join.
+    setPublicLeagues(browseResult.status === 'fulfilled' ? browseResult.value.filter((l) => !mineIds.has(l.id)) : [])
+    setBrowseError(browseResult.status === 'rejected' ? errorMessage(browseResult.reason) : null)
+    setLoading(false)
+
+    if (user && mine.length > 0) {
+      const entries = await Promise.allSettled(
+        mine.map((l) => scoringApi.getBalance(user.id, l.id)),
+      )
+      if (seq !== fetchSeq.current) return
+      const map = new Map<string, number>()
+      entries.forEach((res, i) => {
+        if (res.status === 'fulfilled') map.set(mine[i].id, res.value)
+      })
+      setBalances(map)
     }
   }
 
@@ -246,7 +251,7 @@ export function LeaguesPage() {
 
       {/* Tabs */}
       <div className="mb-5">
-        <Tabs tabs={['My Leagues', 'Browse']} active={activeTab} onChange={setActiveTab} />
+        <Tabs tabs={['My Leagues', 'Browse']} active={activeTab} onChange={(i) => { setActiveTab(i); setActionError(null) }} />
       </div>
 
       {actionError && (
@@ -259,9 +264,13 @@ export function LeaguesPage() {
         <div className="flex justify-center py-12">
           <Loader size="lg" label="Loading leagues…" />
         </div>
-      ) : loadError ? (
+      ) : activeTab === 0 && mineError ? (
         <Card>
-          <ErrorState message={`Couldn’t load leagues. ${loadError}`} onRetry={() => void fetchLeagues()} />
+          <ErrorState message={`Couldn’t load your leagues. ${mineError}`} onRetry={() => void fetchLeagues()} />
+        </Card>
+      ) : activeTab === 1 && browseError ? (
+        <Card>
+          <ErrorState message={`Couldn’t load public leagues. ${browseError}`} onRetry={() => void fetchLeagues()} />
         </Card>
       ) : activeTab === 0 ? (
         /* My Leagues */

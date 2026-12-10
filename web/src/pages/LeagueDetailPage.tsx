@@ -137,6 +137,7 @@ export function LeagueDetailPage() {
       if (!leagueId) return
       setLoading(true)
       setError(null)
+      setActionError(null)
       // Members supply the usernames that standings omit; config is a separate
       // endpoint rather than a field on the league. Never fall back to invented data.
       const [leagueData, standingsData, membersData, configData] = await Promise.allSettled([
@@ -191,7 +192,7 @@ export function LeagueDetailPage() {
       setMembers((prev) => (prev ? prev.filter((m) => m.userId !== userId) : prev))
       setLeague((prev) => prev ? { ...prev, memberCount: prev.memberCount - 1 } : prev)
     } catch (err: unknown) {
-      setActionError(`Couldn’t remove the member. ${errorMessage(err)}`)
+      setActionError(`Couldn’t remove the member. ${errorMessage(err, { 422: 'Transfer admin rights before removing yourself.' })}`)
     } finally {
       setRemovingId(null)
       setConfirmRemoveUserId(null)

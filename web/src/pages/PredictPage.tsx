@@ -24,6 +24,15 @@ import { cn } from '@/lib/utils'
 // ---------------------------------------------------------------------------
 const TOP_N = 10
 
+function initialBets(): BetEntry[] {
+  return [
+    { type: 'FASTEST_LAP', enabled: false, value: '', stake: '10' },
+    { type: 'DNF_DSQ_DNS', enabled: false, value: '', stake: '10' },
+    { type: 'SC_DEPLOYED', enabled: false, value: '', stake: '10' },
+    { type: 'SC_COUNT', enabled: false, value: '', stake: '10' },
+  ]
+}
+
 const BET_LABELS: Record<BetType, string> = {
   FASTEST_LAP: 'Fastest Lap',
   DNF_DSQ_DNS: 'DNF / DSQ / DNS',
@@ -124,12 +133,7 @@ export function PredictPage() {
   const [pool, setPool] = useState<string[]>([])
 
   // Bonus bets
-  const [bets, setBets] = useState<BetEntry[]>([
-    { type: 'FASTEST_LAP', enabled: false, value: '', stake: '10' },
-    { type: 'DNF_DSQ_DNS', enabled: false, value: '', stake: '10' },
-    { type: 'SC_DEPLOYED', enabled: false, value: '', stake: '10' },
-    { type: 'SC_COUNT', enabled: false, value: '', stake: '10' },
-  ])
+  const [bets, setBets] = useState<BetEntry[]>(initialBets)
 
   // Fetch data
   useEffect(() => {
@@ -138,8 +142,16 @@ export function PredictPage() {
 
     async function load() {
       if (!raceId) return
+      // Reset everything so a new race (or a retry) never inherits the previous form.
       setLoading(true)
       setLoadError(null)
+      setRace(null)
+      setExistingPrediction(null)
+      setIsUpdateMode(false)
+      setIsLocked(false)
+      setLeagueId('')
+      setRanked(Array(TOP_N).fill(null))
+      setBets(initialBets())
       try {
         const [driverList, calendar] = await Promise.all([
           f1Api.getDrivers(),
@@ -187,7 +199,8 @@ export function PredictPage() {
             const usedSet = new Set(positions)
             setPool(driverList.map((d) => d.id).filter((id) => !usedSet.has(id)))
 
-            const existingBets = await predictionsApi.getBets(raceId).catch(() => [])
+            // A failed bets load must not look like "no bets" (the user might re-place them).
+            const existingBets = await predictionsApi.getBets(raceId)
             if (!cancelled && existingBets.length > 0) {
               setBets((prev) =>
                 prev.map((b) => {
@@ -201,9 +214,9 @@ export function PredictPage() {
             }
           }
         } catch (err: unknown) {
-          // Without knowing whether a prediction exists we can't safely offer
-          // Submit (it might overwrite or conflict), so show an error instead.
-          if (!cancelled && httpStatus(err) !== 404) {
+          // getPrediction maps "none yet" (404) to null, so anything here is a real
+          // failure. Without knowing what exists we can't safely offer Submit.
+          if (!cancelled) {
             setLoadError(`Couldn’t load your existing prediction. ${errorMessage(err)}`)
           }
         }
@@ -322,7 +335,13 @@ export function PredictPage() {
       showToast(isUpdateMode ? 'Prediction updated!' : 'Prediction submitted!', 'success')
       setIsUpdateMode(true)
     } catch (err: unknown) {
-      showToast(errorMessage(err, { 409: 'Predictions for this race are locked.' }), 'error')
+      // 409 means either "already submitted" or "deadline passed": reload to show the true state.
+      if (httpStatus(err) === 409) {
+        showToast('This prediction changed since you opened the page. Reloaded the latest version.', 'error')
+        setReload((n) => n + 1)
+      } else {
+        showToast(errorMessage(err), 'error')
+      }
     } finally {
       setSubmitting(false)
     }

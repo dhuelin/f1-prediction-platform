@@ -21,5 +21,5 @@ export type { ModalProps, ModalSize } from './Modal'
 
 export { ThemeToggle } from './ThemeToggle'
 
-export { ErrorState, EmptyState, Skeleton } from './StateMessage'
+export { ErrorState, EmptyState, Skeleton, SkeletonGroup } from './StateMessage'
 export type { ErrorStateProps, EmptyStateProps } from './StateMessage'

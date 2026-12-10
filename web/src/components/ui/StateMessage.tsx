@@ -11,8 +11,8 @@ export interface ErrorStateProps {
 /** Shown when data could not be loaded. Never fall back to invented data. */
 export function ErrorState({ message = 'Something went wrong while loading.', onRetry, className }: ErrorStateProps) {
   return (
-    <div role="alert" className={cn('flex flex-col items-center gap-3 py-6 text-center', className)}>
-      <p className="text-sm text-text-secondary">{message}</p>
+    <div className={cn('flex flex-col items-center gap-3 py-6 text-center', className)}>
+      <p role="alert" className="text-sm text-text-secondary">{message}</p>
       {onRetry && (
         <Button variant="secondary" size="sm" onClick={onRetry}>
           Retry
@@ -42,4 +42,14 @@ export function EmptyState({ title, description, action, className }: EmptyState
 
 export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden="true" className={cn('animate-pulse rounded-md bg-surface-raised', className)} />
+}
+
+/** Wrap skeletons so screen readers hear "Loading…" while sighted users see placeholders. */
+export function SkeletonGroup({ label = 'Loading…', className, children }: { label?: string; className?: string; children: ReactNode }) {
+  return (
+    <div role="status" aria-busy="true" className={className}>
+      <span className="sr-only">{label}</span>
+      {children}
+    </div>
+  )
 }

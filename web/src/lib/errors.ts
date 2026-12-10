@@ -19,9 +19,11 @@ export function errorMessage(err: unknown, overrides: Record<number, string> = {
         ? 'The server took too long to answer. Please try again.'
         : 'Can’t reach Pitwall Guru. Check your connection and try again.'
     }
-    const serverMessage = (err.response.data as { message?: unknown; error?: unknown } | undefined)
+    // Only a custom `message` is user-facing; Spring's default `error` field is
+    // just the reason phrase ("Bad Request"), which tells the user nothing.
+    const serverMessage = (err.response.data as { message?: unknown } | undefined)
     if (status === 400 || status === 409 || status === 422) {
-      const msg = serverMessage?.message ?? serverMessage?.error
+      const msg = serverMessage?.message
       if (typeof msg === 'string' && msg.length > 0 && msg.length < 200) return msg
       return 'Please check your input and try again.'
     }

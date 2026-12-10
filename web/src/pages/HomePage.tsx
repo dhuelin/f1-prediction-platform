@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/StateMessage'
-import { errorMessage, httpStatus } from '@/lib/errors'
+import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
+import { errorMessage } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
@@ -119,8 +119,11 @@ function LeagueRow({ league, balance }: LeagueRowProps) {
 }
 
 /** Rendered only once the race has loaded, so the countdown never starts from epoch 0. */
-function LockCountdown({ targetIso }: { targetIso: string }) {
+function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: () => void }) {
   const countdown = useCountdown(targetIso)
+  useEffect(() => {
+    if (countdown.expired) onExpire()
+  }, [countdown.expired, onExpire])
   if (countdown.expired) {
     return <p className="text-sm font-medium text-amber-400">Predictions are locked.</p>
   }
@@ -160,6 +163,10 @@ export function HomePage() {
   const [balances, setBalances] = useState<Map<string, number>>(new Map())
 
   const nextRace = race.state === 'ready' ? race.data : null
+  // Flipped by the countdown at lock time so the CTA disappears without a reload.
+  const [lockPassed, setLockPassed] = useState(false)
+  const handleLockExpired = useCallback(() => setLockPassed(true), [])
+  const canPredict = nextRace !== null && !lockPassed && isBeforeLock(nextRace)
 
   // Fetch next race
   useEffect(() => {
@@ -172,6 +179,7 @@ export function HomePage() {
         const upcoming = calendar.races
           .filter((r) => r.status === 'upcoming' || r.status === 'live')
           .sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
+        setLockPassed(false)
         setRace({ state: 'ready', data: upcoming[0] ?? null })
       })
       .catch((err: unknown) => {
@@ -194,10 +202,11 @@ export function HomePage() {
         // No prediction yet reads as not-submitted rather than an error.
         setPredictionStatus(p === null ? 'not-submitted' : p.locked ? 'locked' : 'submitted')
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (cancelled) return
+        // getPrediction already maps "none yet" (404) to null, so this is a real failure.
         setPrediction(null)
-        setPredictionStatus(httpStatus(err) === 404 ? 'not-submitted' : 'error')
+        setPredictionStatus('error')
       })
 
     return () => { cancelled = true }
@@ -260,7 +269,7 @@ export function HomePage() {
             <Card header={<span className="font-semibold text-text-primary">Next Race</span>}>
               <EmptyState
                 title="No upcoming races"
-                description="The season is over. Predictions open again when the next calendar is published."
+                description="No upcoming races on the calendar yet. Predictions open when the next race is scheduled."
               />
             </Card>
           ) : (
@@ -279,10 +288,10 @@ export function HomePage() {
                 }
               >
                 {!nextRace ? (
-                  <div className="space-y-2">
+                  <SkeletonGroup label="Loading next race…" className="space-y-2">
                     <Skeleton className="h-6 w-48" />
                     <Skeleton className="h-4 w-64" />
-                  </div>
+                  </SkeletonGroup>
                 ) : (
                   <>
                     <div className="flex items-center gap-2">
@@ -316,7 +325,7 @@ export function HomePage() {
                     ))}
                   </div>
                 ) : (
-                  <LockCountdown targetIso={nextRace.qualifyingDateTime} />
+                  <LockCountdown targetIso={nextRace.qualifyingDateTime} onExpire={handleLockExpired} />
                 )}
               </Card>
 
@@ -341,13 +350,13 @@ export function HomePage() {
                         </p>
                       )}
                     </div>
-                    {isBeforeLock(nextRace) && (
+                    {canPredict && (
                       <Link to={`/predict/${nextRace.id}`}>
                         <Button variant="secondary" size="sm">Edit</Button>
                       </Link>
                     )}
                   </div>
-                ) : predictionStatus === 'locked' || !isBeforeLock(nextRace) ? (
+                ) : predictionStatus === 'locked' || !canPredict ? (
                   <div className="flex items-center gap-3">
                     <Badge variant="locked">Locked</Badge>
                     <span className="text-sm text-text-secondary">Predictions are closed.</span>
@@ -378,11 +387,11 @@ export function HomePage() {
             }
           >
             {leagues.state === 'loading' ? (
-              <div className="space-y-2">
+              <SkeletonGroup label="Loading your leagues…" className="space-y-2">
                 {[...Array(3)].map((_, i) => (
                   <Skeleton key={i} className="h-8 w-full" />
                 ))}
-              </div>
+              </SkeletonGroup>
             ) : leagues.state === 'error' ? (
               <ErrorState
                 message="Couldn’t load your leagues."

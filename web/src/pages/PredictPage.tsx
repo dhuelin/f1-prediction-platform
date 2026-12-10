@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Loader } from '@/components/ui/Loader'
+import { ErrorState } from '@/components/ui/StateMessage'
+import { errorMessage, httpStatus } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
@@ -18,32 +20,18 @@ import type { BetType, Driver, Prediction, Race } from '@/api/types'
 import { cn } from '@/lib/utils'
 
 // ---------------------------------------------------------------------------
-// Placeholder data
+// Constants
 // ---------------------------------------------------------------------------
-const PLACEHOLDER_DRIVERS: Driver[] = [
-  { id: 'd-ver', name: 'Max Verstappen', code: 'VER', team: 'Red Bull Racing', number: 1, nationality: 'Dutch' },
-  { id: 'd-nor', name: 'Lando Norris', code: 'NOR', team: 'McLaren', number: 4, nationality: 'British' },
-  { id: 'd-lec', name: 'Charles Leclerc', code: 'LEC', team: 'Ferrari', number: 16, nationality: 'Monégasque' },
-  { id: 'd-ham', name: 'Lewis Hamilton', code: 'HAM', team: 'Ferrari', number: 44, nationality: 'British' },
-  { id: 'd-rus', name: 'George Russell', code: 'RUS', team: 'Mercedes', number: 63, nationality: 'British' },
-  { id: 'd-pia', name: 'Oscar Piastri', code: 'PIA', team: 'McLaren', number: 81, nationality: 'Australian' },
-  { id: 'd-sai', name: 'Carlos Sainz', code: 'SAI', team: 'Williams', number: 55, nationality: 'Spanish' },
-  { id: 'd-per', name: 'Sergio Perez', code: 'PER', team: 'Red Bull Racing', number: 11, nationality: 'Mexican' },
-  { id: 'd-alo', name: 'Fernando Alonso', code: 'ALO', team: 'Aston Martin', number: 14, nationality: 'Spanish' },
-  { id: 'd-str', name: 'Lance Stroll', code: 'STR', team: 'Aston Martin', number: 18, nationality: 'Canadian' },
-  { id: 'd-gas', name: 'Pierre Gasly', code: 'GAS', team: 'Alpine', number: 10, nationality: 'French' },
-  { id: 'd-oco', name: 'Esteban Ocon', code: 'OCO', team: 'Haas', number: 31, nationality: 'French' },
-  { id: 'd-tsu', name: 'Yuki Tsunoda', code: 'TSU', team: 'RB', number: 22, nationality: 'Japanese' },
-  { id: 'd-bot', name: 'Valtteri Bottas', code: 'BOT', team: 'Sauber', number: 77, nationality: 'Finnish' },
-  { id: 'd-hul', name: 'Nico Hülkenberg', code: 'HUL', team: 'Sauber', number: 27, nationality: 'German' },
-  { id: 'd-mag', name: 'Kevin Magnussen', code: 'MAG', team: 'Haas', number: 20, nationality: 'Danish' },
-  { id: 'd-alb', name: 'Alexander Albon', code: 'ALB', team: 'Williams', number: 23, nationality: 'Thai' },
-  { id: 'd-dev', name: 'Nyck de Vries', code: 'DEV', team: 'RB', number: 21, nationality: 'Dutch' },
-  { id: 'd-ric', name: 'Daniel Ricciardo', code: 'RIC', team: 'RB', number: 3, nationality: 'Australian' },
-  { id: 'd-zhou', name: 'Zhou Guanyu', code: 'ZHO', team: 'Sauber', number: 24, nationality: 'Chinese' },
-]
-
 const TOP_N = 10
+
+function initialBets(): BetEntry[] {
+  return [
+    { type: 'FASTEST_LAP', enabled: false, value: '', stake: '10' },
+    { type: 'DNF_DSQ_DNS', enabled: false, value: '', stake: '10' },
+    { type: 'SC_DEPLOYED', enabled: false, value: '', stake: '10' },
+    { type: 'SC_COUNT', enabled: false, value: '', stake: '10' },
+  ]
+}
 
 const BET_LABELS: Record<BetType, string> = {
   FASTEST_LAP: 'Fastest Lap',
@@ -52,6 +40,7 @@ const BET_LABELS: Record<BetType, string> = {
   SC_COUNT: 'Safety Car Count',
 }
 
+/** Input hints (HTML placeholder attribute), not fallback data. */
 const BET_PLACEHOLDERS: Record<BetType, string> = {
   FASTEST_LAP: 'Driver code, e.g. VER',
   DNF_DSQ_DNS: 'Driver code, e.g. HAM',
@@ -69,17 +58,20 @@ interface BetEntry {
 // ---------------------------------------------------------------------------
 // Countdown for header bar
 // ---------------------------------------------------------------------------
-function useSecondsLeft(targetIso: string): number {
-  const [secs, setSecs] = useState(() =>
-    Math.max(0, Math.floor((new Date(targetIso).getTime() - Date.now()) / 1000)),
-  )
+/** Seconds until targetIso, or null while the target is unknown (never counts from epoch 0). */
+function useSecondsLeft(targetIso: string | null): number | null {
+  const calc = () =>
+    targetIso === null
+      ? null
+      : Math.max(0, Math.floor((new Date(targetIso).getTime() - Date.now()) / 1000))
+  const [secs, setSecs] = useState(calc)
   useEffect(() => {
-    const id = setInterval(
-      () => setSecs(Math.max(0, Math.floor((new Date(targetIso).getTime() - Date.now()) / 1000))),
-      1000,
-    )
+    setSecs(calc())
+    if (targetIso === null) return
+    const id = setInterval(() => setSecs(calc()), 1000)
     return () => clearInterval(id)
-  })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetIso])
   return secs
 }
 
@@ -130,6 +122,8 @@ export function PredictPage() {
   const [isUpdateMode, setIsUpdateMode] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [leagueId, setLeagueId] = useState<string>('')
@@ -139,12 +133,7 @@ export function PredictPage() {
   const [pool, setPool] = useState<string[]>([])
 
   // Bonus bets
-  const [bets, setBets] = useState<BetEntry[]>([
-    { type: 'FASTEST_LAP', enabled: false, value: '', stake: '10' },
-    { type: 'DNF_DSQ_DNS', enabled: false, value: '', stake: '10' },
-    { type: 'SC_DEPLOYED', enabled: false, value: '', stake: '10' },
-    { type: 'SC_COUNT', enabled: false, value: '', stake: '10' },
-  ])
+  const [bets, setBets] = useState<BetEntry[]>(initialBets)
 
   // Fetch data
   useEffect(() => {
@@ -153,22 +142,31 @@ export function PredictPage() {
 
     async function load() {
       if (!raceId) return
+      // Reset everything so a new race (or a retry) never inherits the previous form.
+      setLoading(true)
+      setLoadError(null)
+      setRace(null)
+      setExistingPrediction(null)
+      setIsUpdateMode(false)
+      setIsLocked(false)
+      setLeagueId('')
+      setRanked(Array(TOP_N).fill(null))
+      setBets(initialBets())
       try {
-        const [driversData, calendarData] = await Promise.allSettled([
+        const [driverList, calendar] = await Promise.all([
           f1Api.getDrivers(),
           f1Api.getCalendar(),
         ])
-
-        const driverList =
-          driversData.status === 'fulfilled' ? driversData.value : PLACEHOLDER_DRIVERS
         if (cancelled) return
+
+        const r = calendar.races.find((x) => x.id === raceId) ?? null
+        if (!r) {
+          setLoadError('We couldn’t find this race in the calendar.')
+          return
+        }
+        setRace(r)
         setDrivers(driverList)
         setPool(driverList.map((d) => d.id))
-
-        if (calendarData.status === 'fulfilled') {
-          const r = calendarData.value.races.find((x) => x.id === raceId) ?? null
-          if (!cancelled) setRace(r)
-        }
 
         // Try to fetch league for submission
         try {
@@ -201,7 +199,8 @@ export function PredictPage() {
             const usedSet = new Set(positions)
             setPool(driverList.map((d) => d.id).filter((id) => !usedSet.has(id)))
 
-            const existingBets = await predictionsApi.getBets(raceId).catch(() => [])
+            // A failed bets load must not look like "no bets" (the user might re-place them).
+            const existingBets = await predictionsApi.getBets(raceId)
             if (!cancelled && existingBets.length > 0) {
               setBets((prev) =>
                 prev.map((b) => {
@@ -214,14 +213,15 @@ export function PredictPage() {
               )
             }
           }
-        } catch {
-          // Unexpected failure — stay in submit mode
+        } catch (err: unknown) {
+          // getPrediction maps "none yet" (404) to null, so anything here is a real
+          // failure. Without knowing what exists we can't safely offer Submit.
+          if (!cancelled) {
+            setLoadError(`Couldn’t load your existing prediction. ${errorMessage(err)}`)
+          }
         }
-      } catch {
-        if (!cancelled) {
-          setDrivers(PLACEHOLDER_DRIVERS)
-          setPool(PLACEHOLDER_DRIVERS.map((d) => d.id))
-        }
+      } catch (err: unknown) {
+        if (!cancelled) setLoadError(`Couldn’t load the drivers and race. ${errorMessage(err)}`)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -229,7 +229,7 @@ export function PredictPage() {
 
     void load()
     return () => { cancelled = true }
-  }, [raceId])
+  }, [raceId, reload])
 
   function showToast(message: string, type: 'success' | 'error') {
     setToast({ message, type })
@@ -334,23 +334,41 @@ export function PredictPage() {
 
       showToast(isUpdateMode ? 'Prediction updated!' : 'Prediction submitted!', 'success')
       setIsUpdateMode(true)
-    } catch {
-      showToast('Failed to submit prediction. Please try again.', 'error')
+    } catch (err: unknown) {
+      // 409 means either "already submitted" or "deadline passed": reload to show the true state.
+      if (httpStatus(err) === 409) {
+        showToast('This prediction changed since you opened the page. Reloaded the latest version.', 'error')
+        setReload((n) => n + 1)
+      } else {
+        showToast(errorMessage(err), 'error')
+      }
     } finally {
       setSubmitting(false)
     }
   }
 
   // Deadline countdown
-  const deadlineIso = race?.qualifyingDateTime ?? new Date(0).toISOString()
-  const secsLeft = useSecondsLeft(deadlineIso)
+  const secsLeft = useSecondsLeft(race?.qualifyingDateTime ?? null)
   const deadlineExpired = secsLeft === 0
-  const deadlineUrgent = secsLeft > 0 && secsLeft < 3600
+  const deadlineUrgent = secsLeft !== null && secsLeft > 0 && secsLeft < 3600
 
   if (loading) {
     return (
       <div className="flex min-h-96 items-center justify-center">
         <Loader size="lg" label="Loading prediction form…" />
+      </div>
+    )
+  }
+
+  if (loadError || secsLeft === null) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-6">
+        <Card>
+          <ErrorState
+            message={loadError ?? 'We couldn’t find this race in the calendar.'}
+            onRetry={() => setReload((n) => n + 1)}
+          />
+        </Card>
       </div>
     )
   }

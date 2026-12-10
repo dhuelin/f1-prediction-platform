@@ -58,6 +58,8 @@ public class AuthService {
      * actual email sender.
      */
     private final boolean logDeliveryTokens;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final AuthMailer mailer;
 
     public AuthService(
         UserRepository userRepository,
@@ -68,8 +70,12 @@ public class AuthService {
         EmailVerificationTokenRepository emailVerificationTokenRepository,
         @Value("${jwt.access-token-expiry}") long accessTokenExpiry,
         @Value("${jwt.refresh-token-expiry}") long refreshTokenExpiry,
-        @Value("${auth.log-delivery-tokens:false}") boolean logDeliveryTokens
+        @Value("${auth.log-delivery-tokens:false}") boolean logDeliveryTokens,
+        org.springframework.context.ApplicationEventPublisher events,
+        AuthMailer mailer
     ) {
+        this.events = events;
+        this.mailer = mailer;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -89,6 +95,37 @@ public class AuthService {
                                               u.isEmailVerified(), u.getCreatedAt()));
     }
 
+    /** #177 — change the display name (username). Same uniqueness rule as registration. */
+    @Transactional
+    public UserProfileResponse updateProfile(UUID userId, com.f1predict.auth.dto.UpdateProfileRequest request) {
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new java.util.NoSuchElementException("User not found"));
+        String username = request.username();
+        if (!username.equals(user.getUsername()) && userRepository.existsByUsername(username)) {
+            throw new UsernameAlreadyExistsException(username);
+        }
+        user.setUsername(username);
+        user.setUpdatedAt(java.time.Instant.now());
+        userRepository.save(user);
+        return new UserProfileResponse(user.getId(), user.getEmail(), user.getUsername(),
+                                       user.isEmailVerified(), user.getCreatedAt());
+    }
+
+    /**
+     * #177 — delete the account and all personal data. Other domains erase their rows
+     * in UserDeletedEvent listeners that run in this transaction; auth tokens and OAuth
+     * links go with the user row via ON DELETE CASCADE.
+     */
+    @Transactional
+    public void deleteAccount(UUID userId) {
+        if (!userRepository.existsById(userId)) {
+            throw new java.util.NoSuchElementException("User not found");
+        }
+        events.publishEvent(new com.f1predict.auth.api.UserDeletedEvent(userId));
+        userRepository.deleteById(userId);
+        log.info("Deleted account {}", userId);
+    }
+
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.email())) {
             throw new EmailAlreadyExistsException(request.email());
@@ -103,6 +140,7 @@ public class AuthService {
         User saved = userRepository.save(user);
 
         String rawVerification = generateAndPersistEmailVerificationToken(saved);
+        mailer.sendEmailVerification(saved.getEmail(), rawVerification);
         if (logDeliveryTokens) {
             log.info("Email verification token for user {}: {}", saved.getId(), rawVerification);
         } else {
@@ -198,6 +236,7 @@ public class AuthService {
             token.setTokenHash(hashToken(rawToken));
             token.setExpiresAt(Instant.now().plusSeconds(900));
             passwordResetTokenRepository.save(token);
+            mailer.sendPasswordReset(user.getEmail(), rawToken);
             if (logDeliveryTokens) {
                 log.debug("Password reset token for user id {}: {}", user.getId(), rawToken);
             } else {
@@ -243,6 +282,7 @@ public class AuthService {
             if (user.isEmailVerified()) return;
             emailVerificationTokenRepository.deleteAllByUserId(user.getId());
             String rawToken = generateAndPersistEmailVerificationToken(user);
+            mailer.sendEmailVerification(user.getEmail(), rawToken);
             if (logDeliveryTokens) {
                 log.info("Resent email verification token for user {}: {}", user.getId(), rawToken);
             } else {

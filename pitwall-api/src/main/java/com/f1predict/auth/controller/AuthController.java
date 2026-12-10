@@ -95,6 +95,21 @@ public class AuthController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    // #177 — change display name
+    @PatchMapping("/profile")
+    public UserProfileResponse updateProfile(
+            @RequestHeader("X-User-Id") UUID userId,
+            @Valid @RequestBody com.f1predict.auth.dto.UpdateProfileRequest request) {
+        return authService.updateProfile(userId, request);
+    }
+
+    // #177 — delete account and all personal data (store requirement)
+    @DeleteMapping("/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAccount(@RequestHeader("X-User-Id") UUID userId) {
+        authService.deleteAccount(userId);
+    }
+
     @PostMapping("/oauth/google/callback")
     public AuthResponse googleCallback(@Valid @RequestBody OAuthCallbackRequest request) throws Exception {
         var claims = googleTokenVerifier.verify(request.idToken());

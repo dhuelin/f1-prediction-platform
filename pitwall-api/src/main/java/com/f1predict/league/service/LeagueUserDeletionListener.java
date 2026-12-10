@@ -1,0 +1,57 @@
+package com.f1predict.league.service;
+
+import com.f1predict.auth.api.UserDeletedEvent;
+import com.f1predict.league.model.League;
+import com.f1predict.league.model.LeagueMember;
+import com.f1predict.league.repository.LeagueMemberRepository;
+import com.f1predict.league.repository.LeagueRepository;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Removes a deleted user from every league. A league they administered passes to its
+ * longest-standing remaining member; a league with no one left is deleted (its members
+ * and scoring configs cascade).
+ */
+@Component
+public class LeagueUserDeletionListener {
+
+    private final LeagueRepository leagueRepository;
+    private final LeagueMemberRepository memberRepository;
+
+    public LeagueUserDeletionListener(LeagueRepository leagueRepository, LeagueMemberRepository memberRepository) {
+        this.leagueRepository = leagueRepository;
+        this.memberRepository = memberRepository;
+    }
+
+    @EventListener
+    public void onUserDeleted(UserDeletedEvent event) {
+        for (LeagueMember membership : memberRepository.findByUserId(event.userId())) {
+            leagueRepository.findById(membership.getLeagueId()).ifPresent(league -> {
+                if (event.userId().equals(league.getAdminUserId())) {
+                    handOver(league, membership);
+                }
+            });
+            if (memberRepository.existsById(membership.getId())) {
+                memberRepository.delete(membership);
+            }
+        }
+    }
+
+    private void handOver(League league, LeagueMember leaving) {
+        List<LeagueMember> others = memberRepository.findByLeagueId(league.getId()).stream()
+            .filter(m -> !m.getId().equals(leaving.getId()))
+            .sorted(Comparator.comparing(LeagueMember::getJoinedAt))
+            .toList();
+        if (others.isEmpty()) {
+            leagueRepository.delete(league);
+            memberRepository.flush();
+        } else {
+            league.setAdminUserId(others.get(0).getUserId());
+            leagueRepository.save(league);
+        }
+    }
+}

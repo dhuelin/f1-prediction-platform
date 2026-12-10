@@ -1,0 +1,55 @@
+package com.f1predict.auth;
+
+import com.f1predict.auth.service.AuthMailer;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class AuthMailerTest {
+
+    @SuppressWarnings("unchecked")
+    private AuthMailer mailer(JavaMailSender sender) {
+        ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(sender);
+        return new AuthMailer(provider, "https://pitwall.guru/", "Pitwall Guru <no-reply@pitwall.guru>", "smtp.example.com");
+    }
+
+    @Test
+    void passwordReset_sendsLinkToWebResetPage() {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        mailer(sender).sendPasswordReset("a@example.com", "tok en");
+        ArgumentCaptor<SimpleMailMessage> msg = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(sender).send(msg.capture());
+        assertThat(msg.getValue().getTo()).containsExactly("a@example.com");
+        assertThat(msg.getValue().getText()).contains("https://pitwall.guru/reset-password?token=tok+en");
+    }
+
+    @Test
+    void noMailServer_skipsWithoutError() {
+        mailer(null).sendEmailVerification("a@example.com", "t");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void blankMailHost_skipsEvenIfSenderExists() {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(sender);
+        new AuthMailer(provider, "https://pitwall.guru", "x@pitwall.guru", "").sendPasswordReset("a@example.com", "t");
+        verifyNoInteractions(sender);
+    }
+
+    @Test
+    void relayFailure_isSwallowed() {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        doThrow(new MailSendException("down")).when(sender).send(any(SimpleMailMessage.class));
+        mailer(sender).sendPasswordReset("a@example.com", "t");
+    }
+}

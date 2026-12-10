@@ -10,6 +10,7 @@ import java.util.UUID;
 public interface LeagueStandingRepository extends JpaRepository<LeagueStanding, UUID> {
     Optional<LeagueStanding> findByUserIdAndLeagueId(UUID userId, UUID leagueId);
     List<LeagueStanding> findByLeagueIdOrderByRankAsc(UUID leagueId);
+    List<LeagueStanding> findByUserId(UUID userId);
 
     @Query("SELECT COALESCE(AVG(s.totalPoints), 0) FROM LeagueStanding s WHERE s.leagueId = :leagueId")
     int averagePointsByLeagueId(UUID leagueId);

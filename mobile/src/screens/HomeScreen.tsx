@@ -9,6 +9,7 @@ import { getNextRace } from '@/api/f1data'
 import { getMyLeagues, getStandings } from '@/api/leagues'
 import { colors, spacing, typography } from '@/theme/tokens'
 import { useFocusEffect } from '@react-navigation/native'
+import { maybeAskForRating } from '@/review/ratingPrompt'
 import type { Race, League } from '@/api/types'
 
 export default function HomeScreen() {
@@ -37,6 +38,11 @@ export default function HomeScreen() {
         })
       )
       setLeagueSnapshots(snapshots)
+      // Points in any league mean at least one race has been scored for this player.
+      void maybeAskForRating({
+        hasScoredRace: snapshots.some((s) => s.totalPoints > 0),
+        nextRaceStart: race?.raceDateTime,
+      })
     } catch {
       setError(true)
     } finally {

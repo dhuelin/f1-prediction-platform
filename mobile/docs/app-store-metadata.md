@@ -1,19 +1,19 @@
-# App Store Metadata — F1 Predict (iOS)
+# App Store Metadata — Pitwall Guru (iOS)
 
 ## App Name
-F1 Predict
+Pitwall Guru
 
 ## Subtitle
-Formula 1 Predictions & Leagues
+Race predictions with friends
 
 ## Category
 Sports
 
 ## Age Rating
-4+
+Answer "Simulated Gambling: Infrequent/Mild" (bonus bets stake points, never money) and use the rating the questionnaire returns.
 
 ## Description
-F1 Predict lets you compete with friends by predicting Formula 1 race outcomes.
+Pitwall Guru lets you compete with friends by predicting race outcomes.
 
 **How it works:**
 - Predict the top 10 finishing order before each race
@@ -25,22 +25,26 @@ F1 Predict lets you compete with friends by predicting Formula 1 race outcomes.
 **Features:**
 - Drag-to-rank prediction interface
 - Customisable scoring per league
-- Full 2025 F1 calendar including sprint weekends
+- The full season calendar, including sprint weekends
 - Live race dashboard with projected scores
 - Push notifications for race reminders and results
 - Dark and light mode
 
+Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies.
+
 ## Keywords
-F1, Formula 1, Formula One, prediction, fantasy, racing, motorsport, leagues, friends
+motorsport, racing, league, fantasy, pickem, tipping, grid, qualifying, sprint, podium, pitwall
+
+Do not use F1, Formula 1, Formula One or Grand Prix: they are Formula 1 trademarks (App Store guidelines 2.3.7 and 5.2.1).
 
 ## Support URL
-https://f1predict.app/support
+https://pitwall.guru/support
 
 ## Marketing URL
-https://f1predict.app
+https://pitwall.guru
 
 ## Privacy Policy URL
-https://f1predict.app/privacy
+https://pitwall.guru/privacy
 
 ## Screenshots Required
 - 6.9" iPhone (iPhone 16 Pro Max): 1320×2868 — 3 required, up to 10
@@ -56,6 +60,6 @@ https://f1predict.app/privacy
 
 ## App Review Notes
 Test account for review:
-- Email: reviewer@f1predict.app
+- Email: reviewer@pitwall.guru
 - Password: [set before submission]
-- The app requires an active F1 race season to show race data. During off-season, the next race card shows "No Upcoming Race".
+- The app requires an active race season to show race data. During off-season, the next race card shows "No Upcoming Race".

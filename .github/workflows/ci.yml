@@ -1,10 +1,11 @@
 name: CI
 
+# Pull requests, plus pushes to dev and main. Pushes to work branches are
+# covered by their pull request, so they do not run CI twice.
 on:
   push:
-    branches: ["**"]
+    branches: [dev, main]
   pull_request:
-    branches: ["**"]
 
 jobs:
   # Runs directly on the runner, NOT in a gradle container.
@@ -57,7 +58,7 @@ jobs:
         env:
           APNS_TEAM_ID: test
           APNS_KEY_ID: test
-          APNS_BUNDLE_ID: com.f1predict.app
+          APNS_BUNDLE_ID: dev.huelin.pitwallguru
 
       # `gradlew test -q` prints a count and nothing else, so a failure here used
       # to read "63 tests completed, 8 failed" with no indication of which 8 or
@@ -299,6 +300,17 @@ jobs:
       - name: TypeScript check
         working-directory: mobile
         run: npx tsc --noEmit
+
+      # VERSION is the single app version (POLICIES.md section 2); EAS reads
+      # the copies in app.json and package.json, so hold them to it.
+      - name: Mobile version matches VERSION
+        run: |
+          want=$(tr -d '[:space:]' < VERSION)
+          app=$(node -p "require('./mobile/app.json').expo.version")
+          pkg=$(node -p "require('./mobile/package.json').version")
+          echo "VERSION=$want app.json=$app package.json=$pkg"
+          [ "$app" = "$want" ] && [ "$pkg" = "$want" ] || {
+            echo "::error::mobile/app.json and mobile/package.json must carry VERSION ($want)"; exit 1; }
 
   # ── Deploy-template smoke test ────────────────────────────────────────────
   # The docker-smoke-test job above runs docker-compose.yml with

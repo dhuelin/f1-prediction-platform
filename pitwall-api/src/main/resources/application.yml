@@ -43,7 +43,7 @@ oauth2:
 apns:
   team-id: ${APNS_TEAM_ID:}
   key-id: ${APNS_KEY_ID:}
-  bundle-id: ${APNS_BUNDLE_ID:com.f1predict.app}
+  bundle-id: ${APNS_BUNDLE_ID:dev.huelin.pitwallguru}
   auth-key: ${APNS_AUTH_KEY:}
   production: ${APNS_PRODUCTION:false}
 

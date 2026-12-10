@@ -27,7 +27,7 @@ services:
       JWT_SECRET: change-me-in-production-use-256-bit-key-minimum
       APNS_TEAM_ID: ""
       APNS_KEY_ID: ""
-      APNS_BUNDLE_ID: com.f1predict.app
+      APNS_BUNDLE_ID: dev.huelin.pitwallguru
       APNS_AUTH_KEY: ""
       FIREBASE_CREDENTIALS_JSON: ""
     depends_on:

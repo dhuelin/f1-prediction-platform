@@ -1,31 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
+import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
+import { errorMessage } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
 import type { Race, Prediction, League } from '@/api/types'
-import { cn } from '@/lib/utils'
-
-// ---------------------------------------------------------------------------
-// Placeholder data shown when the API is unavailable
-// ---------------------------------------------------------------------------
-const PLACEHOLDER_RACE: Race = {
-  id: 'race-2026-01',
-  name: 'Bahrain Grand Prix',
-  circuitName: 'Bahrain International Circuit',
-  country: 'Bahrain',
-  city: 'Sakhir',
-  raceDateTime: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString(),
-  qualifyingDateTime: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-  round: 1,
-  season: 2026,
-  status: 'upcoming',
-}
 
 const COUNTRY_FLAGS: Record<string, string> = {
   Bahrain: '🇧🇭',
@@ -86,9 +71,11 @@ function useCountdown(targetIso: string): Countdown {
   const [countdown, setCountdown] = useState<Countdown>(calc)
 
   useEffect(() => {
+    setCountdown(calc())
     const id = setInterval(() => setCountdown(calc()), 1000)
     return () => clearInterval(id)
-  })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetIso])
 
   return countdown
 }
@@ -131,84 +118,110 @@ function LeagueRow({ league, balance }: LeagueRowProps) {
   )
 }
 
-function SkeletonBlock({ className }: { className?: string }) {
+/** Rendered only once the race has loaded, so the countdown never starts from epoch 0. */
+function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: () => void }) {
+  const countdown = useCountdown(targetIso)
+  useEffect(() => {
+    if (countdown.expired) onExpire()
+  }, [countdown.expired, onExpire])
+  if (countdown.expired) {
+    return <p className="text-sm font-medium text-amber-400">Predictions are locked.</p>
+  }
   return (
-    <div className={cn('animate-pulse rounded-md bg-surface-raised', className)} />
+    <div className="flex items-center gap-4">
+      <CountdownBlock label="days" value={countdown.days} />
+      <span className="text-text-muted text-xl font-bold">:</span>
+      <CountdownBlock label="hrs" value={countdown.hours} />
+      <span className="text-text-muted text-xl font-bold">:</span>
+      <CountdownBlock label="min" value={countdown.minutes} />
+      <span className="text-text-muted text-xl font-bold">:</span>
+      <CountdownBlock label="sec" value={countdown.seconds} />
+    </div>
   )
+}
+
+function isBeforeLock(race: Race): boolean {
+  return new Date(race.qualifyingDateTime).getTime() > Date.now()
 }
 
 // ---------------------------------------------------------------------------
 // HomePage
 // ---------------------------------------------------------------------------
+type Loadable<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: T }
+
 export function HomePage() {
   const { user } = useAuthStore()
 
-  const [nextRace, setNextRace] = useState<Race | null>(null)
+  /** data null = no upcoming race (off-season) */
+  const [race, setRace] = useState<Loadable<Race | null>>({ state: 'loading' })
+  const [raceReload, setRaceReload] = useState(0)
   const [prediction, setPrediction] = useState<Prediction | null>(null)
-  const [predictionStatus, setPredictionStatus] = useState<'submitted' | 'not-submitted' | 'locked' | 'loading'>('loading')
-  const [leagues, setLeagues] = useState<League[]>([])
+  const [predictionStatus, setPredictionStatus] = useState<'submitted' | 'not-submitted' | 'locked' | 'loading' | 'error'>('loading')
+  const [predictionReload, setPredictionReload] = useState(0)
+  const [leagues, setLeagues] = useState<Loadable<League[]>>({ state: 'loading' })
+  const [leaguesReload, setLeaguesReload] = useState(0)
   const [balances, setBalances] = useState<Map<string, number>>(new Map())
-  const [loading, setLoading] = useState(true)
-  const [error] = useState<string | null>(null)
+
+  const nextRace = race.state === 'ready' ? race.data : null
+  // Flipped by the countdown at lock time so the CTA disappears without a reload.
+  const [lockPassed, setLockPassed] = useState(false)
+  const handleLockExpired = useCallback(() => setLockPassed(true), [])
+  const canPredict = nextRace !== null && !lockPassed && isBeforeLock(nextRace)
 
   // Fetch next race
   useEffect(() => {
     let cancelled = false
+    setRace({ state: 'loading' })
 
-    async function load() {
-      try {
-        const calendar = await f1Api.getCalendar()
+    f1Api.getCalendar()
+      .then((calendar) => {
+        if (cancelled) return
         const upcoming = calendar.races
           .filter((r) => r.status === 'upcoming' || r.status === 'live')
           .sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
-        const race = upcoming[0] ?? null
-        if (!cancelled) setNextRace(race ?? PLACEHOLDER_RACE)
-      } catch {
-        if (!cancelled) setNextRace(PLACEHOLDER_RACE)
-      }
-    }
+        setLockPassed(false)
+        setRace({ state: 'ready', data: upcoming[0] ?? null })
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setRace({ state: 'error', message: errorMessage(err) })
+      })
 
-    void load()
     return () => { cancelled = true }
-  }, [])
+  }, [raceReload])
 
   // Fetch prediction status
   useEffect(() => {
     if (!nextRace) return
     let cancelled = false
+    setPredictionStatus('loading')
 
-    async function load() {
-      if (!nextRace) return
-      try {
-        const p = await predictionsApi.getPrediction(nextRace.id)
-        if (!cancelled) {
-          setPrediction(p)
-          // No prediction yet reads as not-submitted rather than an error.
-          setPredictionStatus(p === null ? 'not-submitted' : p.locked ? 'locked' : 'submitted')
-        }
-      } catch (err: unknown) {
-        if (!cancelled) {
-          // 404 = not submitted
-          const status = (err as { response?: { status?: number } })?.response?.status
-          setPredictionStatus(status === 404 ? 'not-submitted' : 'not-submitted')
-          setPrediction(null)
-        }
-      }
-    }
+    predictionsApi.getPrediction(nextRace.id)
+      .then((p) => {
+        if (cancelled) return
+        setPrediction(p)
+        // No prediction yet reads as not-submitted rather than an error.
+        setPredictionStatus(p === null ? 'not-submitted' : p.locked ? 'locked' : 'submitted')
+      })
+      .catch(() => {
+        if (cancelled) return
+        // getPrediction already maps "none yet" (404) to null, so this is a real failure.
+        setPrediction(null)
+        setPredictionStatus('error')
+      })
 
-    void load()
     return () => { cancelled = true }
-  }, [nextRace])
+  }, [nextRace, predictionReload])
 
   // Fetch leagues + balances
   useEffect(() => {
     let cancelled = false
+    setLeagues({ state: 'loading' })
 
     async function load() {
       try {
-        const leagueList = await leaguesApi.getLeagues()
+        const leagueList = await leaguesApi.getMyLeagues()
         if (cancelled) return
-        setLeagues(leagueList)
+        setLeagues({ state: 'ready', data: leagueList })
 
         if (user) {
           const balanceEntries = await Promise.allSettled(
@@ -223,31 +236,16 @@ export function HomePage() {
           })
           setBalances(map)
         }
-      } catch {
-        // leagues fail silently — show empty state
-      } finally {
-        if (!cancelled) setLoading(false)
+      } catch (err: unknown) {
+        if (!cancelled) setLeagues({ state: 'error', message: errorMessage(err) })
       }
     }
 
     void load()
     return () => { cancelled = true }
-  }, [user])
+  }, [user, leaguesReload])
 
-  // Treat initial load as complete once race is set
-  useEffect(() => {
-    if (nextRace !== null) setLoading(false)
-  }, [nextRace])
-
-  const countdown = useCountdown(nextRace?.qualifyingDateTime ?? new Date(0).toISOString())
-
-  if (error) {
-    return (
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-red-400">{error}</p>
-      </div>
-    )
-  }
+  const retryRace = () => setRaceReload((n) => n + 1)
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
@@ -256,111 +254,124 @@ export function HomePage() {
         <h1 className="text-2xl font-bold text-text-primary">
           Welcome back, {user?.displayName ?? 'Driver'}
         </h1>
-        <p className="mt-1 text-text-secondary">2026 Formula 1 Season</p>
+        {nextRace && (
+          <p className="mt-1 text-text-secondary">{nextRace.season} season</p>
+        )}
       </header>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Next race card — spans 2 cols on large screens */}
         <div className="lg:col-span-2 space-y-4">
-          {/* Race info */}
-          <Card
-            header={
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-text-primary">Next Race</span>
-                <Badge variant="upcoming" dot>Upcoming</Badge>
-              </div>
-            }
-          >
-            {loading || !nextRace ? (
-              <div className="space-y-2">
-                <SkeletonBlock className="h-6 w-48" />
-                <SkeletonBlock className="h-4 w-64" />
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl" aria-label={nextRace.country}>
-                    {flagFor(nextRace.country)}
-                  </span>
-                  <p className="text-xl font-bold text-text-primary">{nextRace.name}</p>
-                </div>
-                <p className="mt-1 text-sm text-text-secondary">
-                  {nextRace.circuitName} · {nextRace.city}
-                </p>
-                <p className="mt-1 text-xs text-text-muted">
-                  Round {nextRace.round} · {new Date(nextRace.raceDateTime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                </p>
-              </>
-            )}
-          </Card>
-
-          {/* Countdown card */}
-          <Card
-            header={
-              <span className="font-semibold text-text-primary">
-                Qualifying in (predictions lock)
-              </span>
-            }
-          >
-            {loading || !nextRace ? (
-              <div className="flex gap-6">
-                {[...Array(4)].map((_, i) => (
-                  <SkeletonBlock key={i} className="h-10 w-12" />
-                ))}
-              </div>
-            ) : countdown.expired ? (
-              <p className="text-sm font-medium text-amber-400">Predictions are locked.</p>
-            ) : (
-              <div className="flex items-center gap-4">
-                <CountdownBlock label="days" value={countdown.days} />
-                <span className="text-text-muted text-xl font-bold">:</span>
-                <CountdownBlock label="hrs" value={countdown.hours} />
-                <span className="text-text-muted text-xl font-bold">:</span>
-                <CountdownBlock label="min" value={countdown.minutes} />
-                <span className="text-text-muted text-xl font-bold">:</span>
-                <CountdownBlock label="sec" value={countdown.seconds} />
-              </div>
-            )}
-          </Card>
-
-          {/* Prediction status + CTA */}
-          <Card
-            header={<span className="font-semibold text-text-primary">Your Prediction</span>}
-          >
-            {predictionStatus === 'loading' ? (
-              <SkeletonBlock className="h-8 w-40" />
-            ) : predictionStatus === 'submitted' ? (
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium text-green-400">Submitted ✓</p>
-                  {prediction && prediction.rankedDriverCodes.length > 0 && (
-                    <p className="text-xs text-text-muted mt-0.5">
-                      Top {prediction.rankedDriverCodes.length} ranked
+          {race.state === 'error' ? (
+            <Card header={<span className="font-semibold text-text-primary">Next Race</span>}>
+              <ErrorState message={`Couldn’t load the race calendar. ${race.message}`} onRetry={retryRace} />
+            </Card>
+          ) : race.state === 'ready' && race.data === null ? (
+            <Card header={<span className="font-semibold text-text-primary">Next Race</span>}>
+              <EmptyState
+                title="No upcoming races"
+                description="No upcoming races on the calendar yet. Predictions open when the next race is scheduled."
+              />
+            </Card>
+          ) : (
+            <>
+              {/* Race info */}
+              <Card
+                header={
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-text-primary">Next Race</span>
+                    {nextRace && (
+                      <Badge variant={nextRace.status === 'live' ? 'live' : 'upcoming'} dot>
+                        {nextRace.status === 'live' ? 'Live' : 'Upcoming'}
+                      </Badge>
+                    )}
+                  </div>
+                }
+              >
+                {!nextRace ? (
+                  <SkeletonGroup label="Loading next race…" className="space-y-2">
+                    <Skeleton className="h-6 w-48" />
+                    <Skeleton className="h-4 w-64" />
+                  </SkeletonGroup>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <span className="text-2xl" aria-label={nextRace.country}>
+                        {flagFor(nextRace.country)}
+                      </span>
+                      <p className="text-xl font-bold text-text-primary">{nextRace.name}</p>
+                    </div>
+                    <p className="mt-1 text-sm text-text-secondary">
+                      {nextRace.circuitName} · {nextRace.city}
                     </p>
-                  )}
-                </div>
-                {nextRace && (
-                  <Link to={`/predict/${nextRace.id}`}>
-                    <Button variant="secondary" size="sm">Edit</Button>
-                  </Link>
+                    <p className="mt-1 text-xs text-text-muted">
+                      Round {nextRace.round} · {new Date(nextRace.raceDateTime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </p>
+                  </>
                 )}
-              </div>
-            ) : predictionStatus === 'locked' ? (
-              <div className="flex items-center gap-3">
-                <Badge variant="locked">Locked</Badge>
-                <span className="text-sm text-text-secondary">Predictions are closed.</span>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between">
-                <p className="text-text-secondary">No prediction submitted yet.</p>
-                {nextRace && !countdown.expired && (
-                  <Link to={`/predict/${nextRace.id}`}>
-                    <Button variant="primary" size="sm">Submit Prediction</Button>
-                  </Link>
+              </Card>
+
+              {/* Countdown card */}
+              <Card
+                header={
+                  <span className="font-semibold text-text-primary">
+                    Qualifying in (predictions lock)
+                  </span>
+                }
+              >
+                {!nextRace ? (
+                  <div className="flex gap-6">
+                    {[...Array(4)].map((_, i) => (
+                      <Skeleton key={i} className="h-10 w-12" />
+                    ))}
+                  </div>
+                ) : (
+                  <LockCountdown targetIso={nextRace.qualifyingDateTime} onExpire={handleLockExpired} />
                 )}
-              </div>
-            )}
-          </Card>
+              </Card>
+
+              {/* Prediction status + CTA */}
+              <Card
+                header={<span className="font-semibold text-text-primary">Your Prediction</span>}
+              >
+                {!nextRace || predictionStatus === 'loading' ? (
+                  <Skeleton className="h-8 w-40" />
+                ) : predictionStatus === 'error' ? (
+                  <ErrorState
+                    message="Couldn’t load your prediction."
+                    onRetry={() => setPredictionReload((n) => n + 1)}
+                  />
+                ) : predictionStatus === 'submitted' ? (
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-medium text-green-400">Submitted ✓</p>
+                      {prediction && prediction.rankedDriverCodes.length > 0 && (
+                        <p className="text-xs text-text-muted mt-0.5">
+                          Top {prediction.rankedDriverCodes.length} ranked
+                        </p>
+                      )}
+                    </div>
+                    {canPredict && (
+                      <Link to={`/predict/${nextRace.id}`}>
+                        <Button variant="secondary" size="sm">Edit</Button>
+                      </Link>
+                    )}
+                  </div>
+                ) : predictionStatus === 'locked' || !canPredict ? (
+                  <div className="flex items-center gap-3">
+                    <Badge variant="locked">Locked</Badge>
+                    <span className="text-sm text-text-secondary">Predictions are closed.</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <p className="text-text-secondary">No prediction submitted yet.</p>
+                    <Link to={`/predict/${nextRace.id}`}>
+                      <Button variant="primary" size="sm">Submit Prediction</Button>
+                    </Link>
+                  </div>
+                )}
+              </Card>
+            </>
+          )}
         </div>
 
         {/* League snapshots */}
@@ -375,22 +386,30 @@ export function HomePage() {
               </div>
             }
           >
-            {loading ? (
-              <div className="space-y-2">
+            {leagues.state === 'loading' ? (
+              <SkeletonGroup label="Loading your leagues…" className="space-y-2">
                 {[...Array(3)].map((_, i) => (
-                  <SkeletonBlock key={i} className="h-8 w-full" />
+                  <Skeleton key={i} className="h-8 w-full" />
                 ))}
-              </div>
-            ) : leagues.length === 0 ? (
-              <div className="text-center py-4">
-                <p className="text-sm text-text-secondary mb-3">Join a league to start scoring.</p>
-                <Link to="/leagues">
-                  <Button variant="secondary" size="sm">Browse Leagues</Button>
-                </Link>
-              </div>
+              </SkeletonGroup>
+            ) : leagues.state === 'error' ? (
+              <ErrorState
+                message="Couldn’t load your leagues."
+                onRetry={() => setLeaguesReload((n) => n + 1)}
+              />
+            ) : leagues.data.length === 0 ? (
+              <EmptyState
+                title="No leagues yet"
+                description="Join a league to start scoring."
+                action={
+                  <Link to="/leagues">
+                    <Button variant="secondary" size="sm">Browse Leagues</Button>
+                  </Link>
+                }
+              />
             ) : (
               <div className="flex flex-col gap-1">
-                {leagues.slice(0, 5).map((league) => (
+                {leagues.data.slice(0, 5).map((league) => (
                   <LeagueRow
                     key={league.id}
                     league={league}

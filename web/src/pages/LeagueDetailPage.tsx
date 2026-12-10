@@ -118,6 +118,8 @@ export function LeagueDetailPage() {
   const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
   const [removingId, setRemovingId] = useState<string | null>(null)
+  const [confirmTransferUserId, setConfirmTransferUserId] = useState<string | null>(null)
+  const [transferring, setTransferring] = useState(false)
 
   const [activeTab, setActiveTab] = useState(0)
 
@@ -176,15 +178,33 @@ export function LeagueDetailPage() {
       setActionError(null)
       await leaguesApi.leaveLeague(leagueId)
       navigate('/leagues', { replace: true })
+      return
     } catch (err: unknown) {
       setActionError(
-        `Couldn’t leave the league. ${errorMessage(err, {
-          409: 'You’re the admin: make another member admin first.',
+        `Couldn’t leave the league: ${errorMessage(err, {
+          409: 'you’re the admin. Make another member admin in the Members tab first.',
         })}`,
       )
+      // A 409 means the roster changed since the page loaded.
+      setReload((n) => n + 1)
+    }
+    setLeaving(false)
+    setConfirmLeaveOpen(false)
+  }
+
+  async function handleTransferAdmin(newAdminId: string) {
+    if (!leagueId) return
+    setTransferring(true)
+    setActionError(null)
+    try {
+      await leaguesApi.transferAdmin(leagueId, newAdminId)
+      setActiveTab(0)
+      setReload((n) => n + 1)
+    } catch (err: unknown) {
+      setActionError(`Couldn’t make them admin: ${errorMessage(err)}`)
     } finally {
-      setLeaving(false)
-      setConfirmLeaveOpen(false)
+      setTransferring(false)
+      setConfirmTransferUserId(null)
     }
   }
 
@@ -194,9 +214,8 @@ export function LeagueDetailPage() {
     setActionError(null)
     try {
       await leaguesApi.removeMember(leagueId, userId)
-      setStandings((prev) => (prev ? prev.filter((s) => s.userId !== userId) : prev))
-      setMembers((prev) => (prev ? prev.filter((m) => m.userId !== userId) : prev))
-      setLeague((prev) => prev ? { ...prev, memberCount: prev.memberCount - 1 } : prev)
+      // The server re-ranks the standings, so reload rather than patch locally.
+      setReload((n) => n + 1)
     } catch (err: unknown) {
       setActionError(`Couldn’t remove the member. ${errorMessage(err, { 422: 'Transfer admin rights before removing yourself.' })}`)
     } finally {
@@ -248,15 +267,13 @@ export function LeagueDetailPage() {
             )}
           </div>
 
-          {!isAdmin && (
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => setConfirmLeaveOpen(true)}
-            >
-              Leave League
-            </Button>
-          )}
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => setConfirmLeaveOpen(true)}
+          >
+            Leave League
+          </Button>
         </div>
       </div>
 
@@ -366,6 +383,16 @@ export function LeagueDetailPage() {
                   </span>
                   {!m.isAdmin && m.userId !== user?.id && (
                     <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={transferring && confirmTransferUserId === m.userId}
+                      onClick={() => setConfirmTransferUserId(m.userId)}
+                    >
+                      Make admin
+                    </Button>
+                  )}
+                  {!m.isAdmin && m.userId !== user?.id && (
+                    <Button
                       variant="danger"
                       size="sm"
                       loading={removingId === m.userId}
@@ -388,17 +415,78 @@ export function LeagueDetailPage() {
         title="Leave League"
         size="sm"
       >
+        {isAdmin && league.memberCount > 1 ? (
+          <div className="space-y-4">
+            <p className="text-sm text-text-secondary">
+              You’re the admin of <strong className="text-text-primary">{league.name}</strong>. Make
+              another member admin in the Members tab, then you can leave.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setConfirmLeaveOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setConfirmLeaveOpen(false)
+                  setActiveTab(2)
+                }}
+              >
+                Go to Members
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm text-text-secondary">
+              {isAdmin ? (
+                <>
+                  You’re the last member, so <strong className="text-text-primary">{league.name}</strong>{' '}
+                  will be deleted.
+                </>
+              ) : (
+                <>
+                  Leave <strong className="text-text-primary">{league.name}</strong>? Your points in this
+                  league are removed. Your predictions still count in your other leagues.
+                </>
+              )}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setConfirmLeaveOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="danger" size="sm" loading={leaving} onClick={() => void handleLeave()}>
+                {isAdmin ? 'Delete league' : 'Leave'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Confirm transfer admin modal */}
+      <Modal
+        open={confirmTransferUserId !== null}
+        onClose={() => setConfirmTransferUserId(null)}
+        title="Make admin"
+        size="sm"
+      >
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
-            Are you sure you want to leave <strong className="text-text-primary">{league.name}</strong>?
-            Your scores will be removed.
+            Make <strong className="text-text-primary">{confirmTransferUserId ? usernameFor(confirmTransferUserId) : ''}</strong>{' '}
+            the admin of {league.name}? You’ll become a regular member and can’t change settings anymore.
           </p>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setConfirmLeaveOpen(false)}>
+            <Button variant="secondary" size="sm" onClick={() => setConfirmTransferUserId(null)}>
               Cancel
             </Button>
-            <Button variant="danger" size="sm" loading={leaving} onClick={() => void handleLeave()}>
-              Leave
+            <Button
+              size="sm"
+              loading={transferring}
+              onClick={() => {
+                if (confirmTransferUserId) void handleTransferAdmin(confirmTransferUserId)
+              }}
+            >
+              Make admin
             </Button>
           </div>
         </div>

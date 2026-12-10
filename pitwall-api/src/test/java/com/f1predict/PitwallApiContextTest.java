@@ -69,7 +69,7 @@ class PitwallApiContextTest {
         Integer applied = jdbc.queryForObject(
             "select count(*) from flyway_schema_history where success", Integer.class);
         // One per file in db/migration — bump this when adding a migration.
-        assertThat(applied).isEqualTo(17);
+        assertThat(applied).isEqualTo(18);
 
         // Every domain's tables now live in one schema; JPA runs with
         // ddl-auto=validate, so booting at all proves the entities still match.

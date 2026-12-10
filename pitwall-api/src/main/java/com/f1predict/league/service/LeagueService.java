@@ -14,6 +14,7 @@ import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
 import com.f1predict.league.repository.ScoringConfigRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,14 +35,14 @@ public class LeagueService implements LeagueDirectory {
     private final ScoringConfigRepository configRepository;
     private final ScoringDirectory scoring;
     private final AuthDirectory auth;
-    private final org.springframework.context.ApplicationEventPublisher events;
+    private final ApplicationEventPublisher events;
 
     public LeagueService(LeagueRepository leagueRepository,
                          LeagueMemberRepository memberRepository,
                          ScoringConfigRepository configRepository,
                          ScoringDirectory scoring,
                          AuthDirectory auth,
-                         org.springframework.context.ApplicationEventPublisher events) {
+                         ApplicationEventPublisher events) {
         this.events = events;
         this.leagueRepository = leagueRepository;
         this.memberRepository = memberRepository;
@@ -231,8 +232,8 @@ public class LeagueService implements LeagueDirectory {
             if (memberRepository.countByLeagueId(leagueId) > 1) {
                 throw new IllegalStateException("Transfer admin to another member before leaving");
             }
-            events.publishEvent(new LeagueMemberRemovedEvent(leagueId, userId));
             leagueRepository.delete(league); // DB cascade removes members and configs
+            events.publishEvent(new LeagueMemberRemovedEvent(leagueId, userId));
             return;
         }
         memberRepository.delete(member);

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, FlatList, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Avatar, Button, Loader } from '@/components/ui'
 import { useAuthStore } from '@/store/authStore'
@@ -21,7 +22,7 @@ export default function LeagueDetailScreen() {
   const [members, setMembers] = useState<LeagueMember[]>([])
   const [loading, setLoading] = useState(true)
   const [leaving, setLeaving] = useState(false)
-  const navigation = useNavigation()
+  const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList>>()
   const userId = useAuthStore(s => s.user?.id)
 
   useEffect(() => {
@@ -42,38 +43,48 @@ export default function LeagueDetailScreen() {
   }, [params.leagueId])
 
   const isAdmin = !!league && league.adminUserId === userId
-  const isLastMember = (league?.memberCount ?? 0) <= 1
+  const ADMIN_FIRST = 'You’re the admin. Make another member admin (Members tab on the web app), then you can leave.'
+
+  const backToLeagues = () => {
+    // Opened from a notification there may be nothing behind this screen.
+    if (navigation.canGoBack()) navigation.goBack()
+    else navigation.navigate('Leagues')
+  }
 
   const doLeave = async () => {
     setLeaving(true)
     try {
       await leaveLeague(params.leagueId)
-      navigation.goBack()
+      backToLeagues()
     } catch (e: any) {
       setLeaving(false)
-      Alert.alert(
-        'Leave league',
-        e?.response?.status === 409
-          ? 'You’re the admin. Make another member admin on the web app first.'
-          : 'Couldn’t leave the league. Please try again.',
-      )
+      const status = e?.response?.status
+      if (status === 404) {
+        Alert.alert('Leave league', 'This league no longer exists.')
+        backToLeagues()
+        return
+      }
+      Alert.alert('Leave league', status === 409 ? ADMIN_FIRST : 'Couldn’t leave the league. Please try again.')
     }
   }
 
+  // The member count may be stale, so the server has the final say (409 for an
+  // admin who isn't the last member).
   const confirmLeave = () => {
-    if (isAdmin && !isLastMember) {
-      Alert.alert('Leave league', 'You’re the admin. Make another member admin on the web app first.')
-      return
-    }
+    const lastMember = (league?.memberCount ?? 0) <= 1
     Alert.alert(
       'Leave league?',
       isAdmin
-        ? 'You’re the last member, so the league will be deleted.'
+        ? lastMember
+          ? 'You’re the last member, so the league will be deleted.'
+          : ADMIN_FIRST
         : 'Your points in this league are removed. Your predictions still count in your other leagues.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: isAdmin ? 'Delete league' : 'Leave', style: 'destructive', onPress: doLeave },
-      ],
+      isAdmin && !lastMember
+        ? [{ text: 'OK' }]
+        : [
+            { text: 'Cancel', style: 'cancel' },
+            { text: isAdmin ? 'Delete league' : 'Leave', style: 'destructive', onPress: doLeave },
+          ],
     )
   }
 

@@ -42,6 +42,28 @@ The simulation runs locally. Running it on test.pitwall.guru would need the
 test stack kept running (it only runs for the deploy smoke test today), so
 `/sim` is not routed there.
 
+## Bot players
+
+`tools/sim/bots.py` (#191, Python standard library only) fills the simulation
+with fake players so leagues look like a real season. It only runs when the
+API answers `/sim/state` for the sim admin, so it cannot touch production.
+
+```bash
+export PITWALL_EMAIL=you@example.com PITWALL_PASSWORD=...   # the sim admin
+export PITWALL_BOT_PASSWORD=...                              # shared by every bot account
+tools/sim/bots.py setup --bots 50 --leagues 4   # bot001..bot050 in "Sim League A".."D" (public)
+tools/sim/bots.py season                        # bots predict, clock advances, to the end of the season
+```
+
+Join a "Sim League" in the app to play against them. Each bot ranks the
+drivers from the last race's order plus its own amount of noise, skips about
+one weekend in ten and places a small bonus bet about a third of the time; the
+choices are seeded, so a re-run makes the same ones. Instead of `season`, run
+`tools/sim/bots.py watch` next to `simctl.sh auto 600` to step at your own pace
+(bots predict whenever the clock moves), or `predict` for one weekend. A full
+season with 50 bots took under 3 minutes locally and ended with every session
+scored in all four leagues.
+
 ## Record another season
 
 ```bash

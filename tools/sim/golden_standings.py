@@ -11,6 +11,9 @@ Players (fixed predictions, no bonus bets):
 Default rules (as ProximityScoreEngine): depth 10; exact 10 points; 1 off 7;
 2 off 2 (even if the driver finished 11th or 12th); otherwise 1 if the driver
 finished in the top 10; not classified (retired, disqualified, withdrawn) 0.
+Sessions amended in <season>-edits.json are scored on the amended results
+(predictions were made before the race, so they stay the same); a CANCELLED
+session scores 0 and a HALF_POINTS one half, rounded down.
 """
 import json
 import os
@@ -52,6 +55,8 @@ def main(season):
     with open(os.path.join(root, f"pitwall-api/src/main/resources/sim/{season}.json")) as f:
         data = json.load(f)
     results = data["results"]
+    edits_path = os.path.join(root, f"pitwall-api/src/main/resources/sim/{season}-edits.json")
+    edits = json.load(open(edits_path))["edits"] if os.path.exists(edits_path) else {}
     static = top10(results["1"]["race"])
     players = {"perfect": {}, "grid": {}, "static": {}}
     predictions = {"perfect": {}, "grid": {}, "static": {}}
@@ -62,11 +67,19 @@ def main(season):
         sessions = ["race"] + (["sprint"] if "Sprint" in race else [])
         for s in sessions:
             key = f"{race_id}/{s.upper()}"
-            actual = classified(results[rnd][s])
+            # Scores end on the stewards' final word: amended results where there are some.
+            final = edits.get(rnd, {}).get(s, {}).get("amended") or results[rnd][s]
+            actual = classified(final)
             picks = {"perfect": top10(results[rnd][s]), "grid": quali, "static": static}
+            ruling = edits.get(rnd, {}).get(s, {}).get("ruling")
             for p, pick in picks.items():
                 predictions[p][key] = pick
-                players[p][key] = score(pick, actual)
+                points = score(pick, actual)
+                if ruling == "CANCELLED":
+                    points = 0                   # scored, marked cancelled, worth nothing
+                elif ruling == "HALF_POINTS":
+                    points = points // 2         # all points halved, rounded down
+                players[p][key] = points
     out = {
         "season": season,
         "predictions": predictions,

@@ -95,6 +95,36 @@ class ScoringOrchestratorTest {
     }
 
     @Test
+    void ownersHalfPointsRuling_halves_evenWhenTheEventSaysFullDistance() {
+        when(f1DataClient.getRuling("2026-14", "RACE")).thenReturn(com.f1predict.f1data.model.Session.Ruling.HALF_POINTS);
+        when(predictionClient.getPredictions("2026-14", "RACE")).thenReturn(List.of(
+            new PredictionData(userId, "RACE", List.of("VER"), List.of(), null)));
+
+        orchestrator.scoreRace("2026-14", SessionCompleteEvent.SessionType.RACE,
+            List.of(new RaceResultFinalEvent.DriverResult("VER", 1, RaceResultFinalEvent.DriverStatus.CLASSIFIED)),
+            null, 0, false, false, 14);
+
+        ArgumentCaptor<List<RaceScore>> captor = ArgumentCaptor.forClass(List.class);
+        verify(raceScoreRepository).saveAll(captor.capture());
+        assertThat(captor.getValue().get(0).getTotalPoints()).isEqualTo(5);
+        assertThat(captor.getValue().get(0).isPartialDistance()).isTrue();
+    }
+
+    @Test
+    void ownersCancelledRuling_scoresZero_andMarksTheScoreCancelled() {
+        when(f1DataClient.getRuling("2026-06", "RACE")).thenReturn(com.f1predict.f1data.model.Session.Ruling.CANCELLED);
+        when(predictionClient.getPredictions("2026-06", "RACE")).thenReturn(List.of(
+            new PredictionData(userId, "RACE", List.of("VER"), List.of(), null)));
+
+        orchestrator.scoreRace("2026-06", SessionCompleteEvent.SessionType.RACE, List.of(), null, 0, false, false, 6);
+
+        ArgumentCaptor<List<RaceScore>> captor = ArgumentCaptor.forClass(List.class);
+        verify(raceScoreRepository).saveAll(captor.capture());
+        assertThat(captor.getValue().get(0).getTotalPoints()).isZero();
+        assertThat(captor.getValue().get(0).isCancelled()).isTrue();
+    }
+
+    @Test
     void partialDistance_halvesNegativeBonusFloorTowardZero() {
         // Losing FASTEST_LAP bet: stake=50, loss=-50; halved = -25
         when(predictionClient.getPredictions("2026-01", "RACE")).thenReturn(List.of(

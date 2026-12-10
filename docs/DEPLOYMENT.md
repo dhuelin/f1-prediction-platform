@@ -36,6 +36,11 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
+- Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
+  the owner sets them with
+  `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`
+  (signed in; the session is re-scored). Only user ids in `PITWALL_ADMINS`
+  (server `.env`, comma-separated) may call it.
 
 ## Web
 
@@ -77,6 +82,7 @@ and alerts on Telegram.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
 - [ ] **Play Console**: create the app "Pitwall Guru" with package `dev.huelin.pitwallguru`.
 - [ ] **App Store Connect**: create the app record for bundle `dev.huelin.pitwallguru`.
+- [ ] **Race admin**: put your user id (`GET /auth/me`) in `PITWALL_ADMINS` in the server `.env`, so you can rule a race half points or cancelled.
 - [ ] **Mailboxes and pages**: `support@`, `privacy@` and `reviewer@pitwall.guru`; `pitwall.guru/privacy` and `/support`.
 
 ## Open questions

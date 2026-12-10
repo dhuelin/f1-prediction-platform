@@ -75,6 +75,20 @@ public class F1DataClient {
     }
 
     /**
+     * The owner's ruling on a race or sprint (#192): NORMAL, HALF_POINTS or
+     * CANCELLED. NORMAL when unknown or unreadable (fail open: score in full).
+     */
+    public Session.Ruling getRuling(String raceId, String sessionType) {
+        try {
+            return sessionRepository.findByRaceIdAndSessionType(raceId, Session.SessionType.valueOf(sessionType))
+                .stream().map(Session::getRuling).findFirst().orElse(Session.Ruling.NORMAL);
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for ruling, scoring in full. raceId={}", raceId, e);
+            return Session.Ruling.NORMAL;
+        }
+    }
+
+    /**
      * Returns the current live driver positions, sorted by position ascending.
      * Returns an empty list when no session is active or OpenF1 cannot be reached.
      */

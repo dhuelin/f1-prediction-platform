@@ -65,11 +65,15 @@ class PitwallApiContextTest {
     }
 
     @Test
-    void allMigrationsApplyToTheSingleDatabase() {
+    void allMigrationsApplyToTheSingleDatabase() throws java.io.IOException {
         Integer applied = jdbc.queryForObject(
             "select count(*) from flyway_schema_history where success", Integer.class);
-        // One per file in db/migration — bump this when adding a migration.
-        assertThat(applied).isEqualTo(17);
+        // One per file in db/migration (counted, so parallel branches adding
+        // migrations do not fight over a number here).
+        int files = new org.springframework.core.io.support.PathMatchingResourcePatternResolver()
+            .getResources("classpath:db/migration/V*.sql").length;
+        assertThat(files).isGreaterThanOrEqualTo(18);
+        assertThat(applied).isEqualTo(files);
 
         // Every domain's tables now live in one schema; JPA runs with
         // ddl-auto=validate, so booting at all proves the entities still match.

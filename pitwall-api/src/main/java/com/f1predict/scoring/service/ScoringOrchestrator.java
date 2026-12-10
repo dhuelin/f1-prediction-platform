@@ -2,6 +2,7 @@ package com.f1predict.scoring.service;
 
 import com.f1predict.common.events.RaceResultFinalEvent;
 import com.f1predict.common.events.SessionCompleteEvent;
+import com.f1predict.f1data.model.Session;
 import com.f1predict.integration.f1data.F1DataClient;
 import com.f1predict.scoring.internal.LeagueLookup;
 import com.f1predict.scoring.internal.PredictionLookup;
@@ -72,6 +73,12 @@ public class ScoringOrchestrator {
                           boolean cancelled,
                           int raceNumber) {
         String sessionTypeStr = sessionType.name();
+
+        // The feed has no partial-distance or cancelled flag; the owner's ruling (#192)
+        // is read on every scoring run, so an amendment re-score keeps it.
+        Session.Ruling ruling = f1DataClient.getRuling(raceId, sessionTypeStr);
+        partialDistance = partialDistance || ruling == Session.Ruling.HALF_POINTS;
+        cancelled = cancelled || ruling == Session.Ruling.CANCELLED;
 
         RaceResultData result = buildResultData(rawResults, fastestLapDriver, safetyCarsDeployed,
                 partialDistance, cancelled);

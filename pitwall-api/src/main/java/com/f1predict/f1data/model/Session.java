@@ -28,7 +28,22 @@ public class Session {
 
     private Instant completedAt;
 
+    /** The owner's ruling (#192); the feed has no partial-distance or cancelled flag. */
+    @Column(nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
+    private Ruling ruling = Ruling.NORMAL;
+
     public enum SessionType { QUALIFYING, RACE, SPRINT, SPRINT_SHOOTOUT }
+
+    public enum Ruling { NORMAL, HALF_POINTS, CANCELLED }
+
+    public Ruling getRuling() {
+        return ruling;
+    }
+
+    public void setRuling(Ruling ruling) {
+        this.ruling = ruling;
+    }
 
     public UUID getId() {
         return id;

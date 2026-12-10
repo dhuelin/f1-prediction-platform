@@ -70,7 +70,7 @@ and alerts on Telegram.
 | 2026-12-10 | Firebase | Project `pitwall-guru` (Google Analytics and Gemini off). Android app and Apple app registered for `dev.huelin.pitwallguru`. |
 | 2026-12-10 | Google Cloud `pitwall-guru` → Google Auth Platform | Branding "Pitwall Guru", audience External (still in **testing**: only listed test users can sign in). |
 | 2026-12-10 | Google Cloud `pitwall-guru` → Clients | iOS client `382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com` (bundle `dev.huelin.pitwallguru`, team `P46W22T3X8`). Web client "Pitwall Guru Web (server)" `382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com`. The web client secret lives only in the console. |
-| 2026-12-10 | App Store Connect | App "Pitwall Guru", Apple ID 6845694287, SKU `pitwall-guru-ios`, en-US. 1.0 listing texts, URLs, subtitle and categories (Sports, Games → Sports) saved from `mobile/store/listing.json`. Age rating, App Privacy, content rights and privacy URL still empty. |
+| 2026-12-10 | App Store Connect | App "Pitwall Guru", Apple ID 6845694287, SKU `pitwall-guru-ios`, en-US. 1.0 listing texts, support and marketing URLs, subtitle and categories (Sports, Games → Sports) saved from `mobile/store/listing.json`. Age rating, App Privacy, content rights and privacy URL still empty. |
 | 2026-12-10 | Play Console (developer account Huelin.dev) | App "Pitwall Guru", package `dev.huelin.pitwallguru`, game, free. Default listing texts saved as draft, category Games → Sports, contact `support@pitwall.guru`, website `https://pitwall.guru`. Graphics, App content forms and privacy URL still to do. |
 
 ### Still to do before the first store build
@@ -82,8 +82,8 @@ and alerts on Telegram.
 - [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).
 - [ ] **Google sign-in audience**: the backend accepts one `GOOGLE_CLIENT_ID`, but ID tokens from iOS carry the iOS client ID and those from Android the Android client ID. The verifier must accept a list of client IDs.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
-- [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play App content (privacy policy, app access, ads, content rating, target audience, data safety). Fill them once bets, live entry and push ship in mobile (see `mobile/store/README.md`).
-- [ ] **Store graphics**: icon 512x512, Play feature graphic 1024x500, phone screenshots for both stores.
+- [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play App content (privacy policy, app access, ads, content rating, target audience, data safety). Fill them once the issues in the "Before submission" table of `mobile/store/README.md` have shipped in mobile (#180, #181, #208, #220, #221).
+- [ ] **Store graphics**: Play icon 512x512, App Store icon 1024x1024, Play feature graphic 1024x500, phone screenshots for both stores.
 - [ ] **Race admin**: put your user id (`GET /auth/me`) in `PITWALL_ADMINS` in the server `.env`, so you can rule a race half points or cancelled.
 - [ ] **Mailboxes**: `pitwall.guru` has no MX records yet. Turn on Cloudflare Email Routing for `support@`, `privacy@` and `reviewer@pitwall.guru` (forward to the owner's inbox). Apple's support URL and Play's deletion page both rely on them.
 - [ ] **Pages**: `pitwall.guru/privacy` and `/support` come from `dhuelin/pitwall-launch` (PR #26). Deploy workflow ran 2026-12-10, so they are live on `pitwall.huelin.dev`. Still needed: a production deploy here (it syncs `gh-pages` into `/opt/f1predict/web-static`). Check that `https://pitwall.guru/privacy#delete` returns 200 before entering the URLs in the consoles.

@@ -49,6 +49,7 @@ with fake players so leagues look like a real season. It only runs when the
 API answers `/sim/state` for the sim admin, so it cannot touch production.
 
 ```bash
+export PITWALL_API=http://localhost:8080                     # the default
 export PITWALL_EMAIL=you@example.com PITWALL_PASSWORD=...   # the sim admin
 export PITWALL_BOT_PASSWORD=...                              # shared by every bot account
 tools/sim/bots.py setup --bots 50 --leagues 4   # bot001..bot050 in "Sim League A".."D" (public)
@@ -62,7 +63,9 @@ choices are seeded, so a re-run makes the same ones. Instead of `season`, run
 `tools/sim/bots.py watch` next to `simctl.sh auto 600` to step at your own pace
 (bots predict whenever the clock moves), or `predict` for one weekend. A full
 season with 50 bots took under 3 minutes locally and ended with every session
-scored in all four leagues.
+scored in all four leagues. Bots sign up with addresses on the reserved
+`bots.pitwall.invalid` domain, so run the sim without real SMTP settings or
+expect one bounced verification mail per bot.
 
 ## Record another season
 

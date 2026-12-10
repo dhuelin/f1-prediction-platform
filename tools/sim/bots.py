@@ -40,21 +40,67 @@ class ApiError(Exception):
         self.status = status
 
 
-def call(method, path, token=None, body=None, query=None):
+class Account:
+    """Signed-in user. Access tokens last 15 minutes of real time, so call() logs in again on a 401."""
+
+    def __init__(self, email, password, username=None):
+        self.email, self.password, self.username = email, password, username
+        self.token = None
+        self.login()
+
+    def login(self):
+        try:
+            self.token = request("POST", "/auth/login", body={"email": self.email,
+                                                               "password": self.password})["accessToken"]
+        except ApiError as e:
+            if e.status != 401 or not self.username:
+                raise
+            try:                                   # a bot's first run: register it
+                self.token = request("POST", "/auth/register", body={
+                    "email": self.email, "username": self.username, "password": self.password})["accessToken"]
+            except ApiError as conflict:
+                if conflict.status == 409:
+                    sys.exit(f"{self.email} exists with another password: use the PITWALL_BOT_PASSWORD "
+                             "it was created with, or a fresh database")
+                raise
+
+
+def request(method, path, token=None, body=None, query=None):
+    """One HTTP call, retried with backoff on network errors, 429 and 5xx."""
     url = API + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method)
-    req.add_header("Accept", "application/json")
-    if data is not None:
-        req.add_header("Content-Type", "application/json")
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
+    for attempt in range(5):
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Accept", "application/json")
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        if token:
+            req.add_header("Authorization", f"Bearer {token}")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read().decode()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            if (e.code == 429 or e.code >= 500) and attempt < 4:
+                wait = e.headers.get("Retry-After")
+                time.sleep(float(wait) if wait and wait.isdigit() else 2 ** attempt)
+                continue
+            raise ApiError(e.code, e.read().decode(errors="replace")) from None
+        except urllib.error.URLError:
+            if attempt == 4:
+                raise
+            time.sleep(2 ** attempt)
+
+
+def call(method, path, account=None, body=None, query=None):
+    """An API call as an account, logging in again once if its token has expired."""
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode()
-            return json.loads(raw) if raw else None
-    except urllib.error.HTTPError as e:
-        raise ApiError(e.code, e.read().decode(errors="replace")) from None
+        return request(method, path, account.token if account else None, body, query)
+    except ApiError as e:
+        if e.status != 401 or account is None:
+            raise
+        account.login()
+        return request(method, path, account.token, body, query)
 
 
 def env(name):
@@ -64,9 +110,11 @@ def env(name):
     return value
 
 
-def admin_token():
-    return call("POST", "/auth/login", body={"email": env("PITWALL_EMAIL"),
-                                             "password": env("PITWALL_PASSWORD")})["accessToken"]
+def admin_account():
+    try:
+        return Account(env("PITWALL_EMAIL"), env("PITWALL_PASSWORD"))
+    except urllib.error.URLError as e:
+        sys.exit(f"cannot reach {API}: {e.reason}")
 
 
 def require_simulation(admin):
@@ -84,16 +132,9 @@ def bot_email(n):
 
 
 def bot_login(n):
-    """Log a bot in, registering it on first use. Returns (user id, token)."""
-    password = env("PITWALL_BOT_PASSWORD")
-    try:
-        token = call("POST", "/auth/login", body={"email": bot_email(n), "password": password})["accessToken"]
-    except ApiError as e:
-        if e.status not in (401, 404):
-            raise
-        token = call("POST", "/auth/register", body={"email": bot_email(n), "username": f"bot{n:03d}",
-                                                     "password": password})["accessToken"]
-    return call("GET", "/auth/me", token)["id"], token
+    """Log a bot in, registering it on first use. Returns (user id, account)."""
+    account = Account(bot_email(n), env("PITWALL_BOT_PASSWORD"), username=f"bot{n:03d}")
+    return call("GET", "/auth/me", account)["id"], account
 
 
 def bots(count):
@@ -103,19 +144,24 @@ def bots(count):
 # --- setup --------------------------------------------------------------------
 
 def setup(args):
-    admin = admin_token()
+    admin = admin_account()
     require_simulation(admin)
     players = bots(args.bots)
     public = {lg["name"]: lg for lg in call("GET", "/leagues", players[0][2])}
-    for i, (n, user_id, token) in enumerate(players):
+    for i, (n, user_id, account) in enumerate(players):
         name = f"{LEAGUE_PREFIX} {chr(ord('A') + i % args.leagues)}"
-        mine = {lg["name"] for lg in call("GET", "/leagues/mine", token)}
+        mine = {lg["name"] for lg in call("GET", "/leagues/mine", account)}
         if name in mine:
             continue
         if name not in public:
-            public[name] = call("POST", "/leagues", token, {"name": name, "visibility": "PUBLIC"})
+            try:
+                public[name] = call("POST", "/leagues", account, {"name": name, "visibility": "PUBLIC"})
+            except ApiError as e:
+                if e.status == 409:
+                    sys.exit(f'a private league is already called "{name}"; rename it or use a fresh database')
+                raise
         else:
-            call("POST", f"/leagues/{public[name]['id']}/join", token, {})
+            call("POST", f"/leagues/{public[name]['id']}/join", account, {})
     for name in sorted(n for n in public if n.startswith(LEAGUE_PREFIX)):
         league = call("GET", f"/leagues/{public[name]['id']}", players[0][2])
         print(f"{name}: {league['memberCount']} members  (join it in the app to play against the bots)")
@@ -128,14 +174,14 @@ def rng_for(*parts):
     return random.Random(hashlib.sha256("/".join(map(str, parts)).encode()).hexdigest())
 
 
-def form(token, race, drivers):
+def form(account, race, drivers):
     """Driver codes, best first: the last race's finishing order, then the rest of the grid."""
     order = []
     if race["round"] > 1:
-        calendar = call("GET", f"/f1/calendar/{race['season']}", token)["races"]
+        calendar = call("GET", f"/f1/calendar/{race['season']}", account)["races"]
         previous = next((r for r in calendar if r["round"] == race["round"] - 1), None)
         if previous:
-            results = call("GET", f"/f1/races/{previous['id']}/results", token, query={"sessionType": "RACE"})
+            results = call("GET", f"/f1/races/{previous['id']}/results", account, query={"sessionType": "RACE"})
             order = [r["driverCode"] for r in sorted(results, key=lambda r: r.get("position") or 99)
                      if r.get("driverCode")]
     return order + [d["code"] for d in drivers if d["code"] not in order]
@@ -149,14 +195,14 @@ def picks_for(n, race_id, session, base):
     return ranked[:PICKS]
 
 
-def maybe_bet(n, token, race_id, session, picks):
+def maybe_bet(n, account, race_id, session, picks):
     rng = rng_for(n, race_id, session, "bet")
     if rng.random() > 0.35:
         return
     bet_type, value = rng.choice([("FASTEST_LAP", picks[0]), ("DNF_DSQ_DNS", picks[-1]),
                                   ("SC_DEPLOYED", rng.choice(["true", "false"]))])
     try:
-        call("POST", f"/predictions/{race_id}/bets", token, {"betType": bet_type, "stake": rng.randint(1, 5),
+        call("POST", f"/predictions/{race_id}/bets", account, {"betType": bet_type, "stake": rng.randint(1, 5),
                                                              "betValue": value},
              query={"sessionType": session})
     except ApiError as e:
@@ -165,51 +211,51 @@ def maybe_bet(n, token, race_id, session, picks):
 
 def predict(players):
     """Every bot that has not yet predicted the next weekend does so (about 1 in 10 skips a weekend)."""
-    token = players[0][2]
+    account = players[0][2]
     try:
-        race = call("GET", "/f1/races/next", token)
+        race = call("GET", "/f1/races/next", account)
     except ApiError as e:
         if e.status == 404:
             return 0
         raise
-    drivers = call("GET", "/f1/drivers", token, query={"season": race["season"]})
+    drivers = call("GET", "/f1/drivers", account, query={"season": race["season"]})
     if not drivers:
         return 0
-    base = form(token, race, drivers)
+    base = form(account, race, drivers)
     sessions = ["SPRINT", "RACE"] if race.get("sprintWeekend") else ["RACE"]
     made = 0
-    for n, _, bot_token in players:
+    for n, _, bot in players:
         if rng_for(n, race["id"], "skip").random() < 0.1:
             continue
         for session in sessions:
             try:
-                call("GET", f"/predictions/{race['id']}", bot_token, query={"sessionType": session})
+                call("GET", f"/predictions/{race['id']}", bot, query={"sessionType": session})
                 continue                               # already predicted
             except ApiError as e:
                 if e.status != 404:
                     raise
             picks = picks_for(n, race["id"], session, base)
             try:
-                call("POST", f"/predictions/{race['id']}", bot_token,
+                call("POST", f"/predictions/{race['id']}", bot,
                      {"rankedDriverCodes": picks, "sessionType": session})
             except ApiError as e:
                 if e.status == 409:                    # closed (deadline passed)
                     continue
                 raise
             made += 1
-            maybe_bet(n, bot_token, race["id"], session, picks)
+            maybe_bet(n, bot, race["id"], session, picks)
     if made:
         print(f"{race['id']} {race['name']}: {made} predictions")
     return made
 
 
 def predict_once(args):
-    require_simulation(admin_token())
+    require_simulation(admin_account())
     predict(bots(args.bots))
 
 
 def season(args):
-    admin = admin_token()
+    admin = admin_account()
     state = require_simulation(admin)
     players = bots(args.bots)
     while state.get("next"):
@@ -222,7 +268,7 @@ def season(args):
 
 
 def watch(args):
-    admin = admin_token()
+    admin = admin_account()
     state = require_simulation(admin)
     players = bots(args.bots)
     last = None

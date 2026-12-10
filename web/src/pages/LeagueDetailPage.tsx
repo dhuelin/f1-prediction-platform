@@ -1,5 +1,7 @@
 import { inviteUrl, shareInvite } from '@/lib/invite'
-import { useEffect, useState } from 'react'
+import { prepareShareFile, raceLabel, shareFile, shareFileName, standingsRows } from '@/lib/shareImage'
+import * as f1Api from '@/api/f1data'
+import { useEffect, useRef, useState } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
@@ -122,6 +124,10 @@ export function LeagueDetailPage() {
   const [confirmTransferUserId, setConfirmTransferUserId] = useState<string | null>(null)
   const [shareNote, setShareNote] = useState<string | null>(null)
   const [transferring, setTransferring] = useState(false)
+  const [sharingStandings, setSharingStandings] = useState(false)
+  const [lastRace, setLastRace] = useState<string | null>(null)
+  const standingsFile = useRef<Promise<File> | null>(null)
+  const [standingsNote, setStandingsNote] = useState<string | null>(null)
 
   const [activeTab, setActiveTab] = useState(0)
 
@@ -192,6 +198,60 @@ export function LeagueDetailPage() {
     }
     setLeaving(false)
     setConfirmLeaveOpen(false)
+  }
+
+  // "after <race>" on the standings image: the latest finished race, if the calendar loads.
+  useEffect(() => {
+    let cancelled = false
+    f1Api
+      .getCalendar()
+      .then((calendar) => {
+        const last = calendar.races
+          .filter((r) => r.status === 'finished')
+          .sort((a, b) => b.raceDateTime.localeCompare(a.raceDateTime))[0]
+        if (!cancelled && last) setLastRace(raceLabel(last.name))
+      })
+      .catch(() => {
+        // The image works without the race name.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Draw the image ahead of the click, so the share sheet still counts as the user's action.
+  useEffect(() => {
+    if (!league || !standings || standings.length === 0) {
+      standingsFile.current = null
+      return
+    }
+    const nameById = new Map((members ?? []).map((m) => [m.userId, m.username]))
+    standingsFile.current = prepareShareFile(
+      {
+        eyebrow: league.name,
+        title: lastRace ? `Standings after ${lastRace}` : 'Standings',
+        rows: standingsRows(standings, (id) => nameById.get(id) ?? `User ${id.slice(0, 8)}`, user?.id),
+      },
+      shareFileName(league.name),
+    )
+    standingsFile.current.catch(() => {
+      // Reported when the user clicks Share.
+    })
+  }, [league, standings, members, user?.id, lastRace])
+
+  async function handleShareStandings() {
+    if (!league || !standingsFile.current) return
+    setSharingStandings(true)
+    setStandingsNote(null)
+    try {
+      const file = await standingsFile.current
+      const result = await shareFile(file, `${league.name} standings`, `${league.name} standings on Pitwall Guru`)
+      if (result === 'downloaded') setStandingsNote('Image saved. Share it from your downloads.')
+    } catch {
+      setStandingsNote('Couldn’t create the image. Try again.')
+    } finally {
+      setSharingStandings(false)
+    }
   }
 
   async function handleShare() {
@@ -322,15 +382,32 @@ export function LeagueDetailPage() {
             <div className="flex items-center justify-between">
               <span className="font-semibold text-text-primary">Leaderboard</span>
               {standings && standings.length > 0 && (
-                <span className="text-xs text-text-muted">
-                  {standings.length} ranked
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-text-muted">
+                    {standings.length} ranked
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={sharingStandings}
+                    onClick={() => void handleShareStandings()}
+                  >
+                    Share standings
+                  </Button>
+                </div>
               )}
             </div>
           }
           noPadding
         >
           <div className="p-3 space-y-1">
+            <p
+              className={cn('px-3 text-xs text-text-secondary', standingsNote && 'pb-2')}
+              role="status"
+              aria-live="polite"
+            >
+              {standingsNote}
+            </p>
             {standingsError ? (
               <ErrorState message="Couldn’t load the leaderboard." onRetry={() => setReload((n) => n + 1)} />
             ) : !standings || standings.length === 0 ? (

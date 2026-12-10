@@ -9,6 +9,7 @@ import { getPrediction, submitPrediction, updatePrediction } from '@/api/predict
 import { getConfig, getMyLeagues } from '@/api/leagues'
 import { spacing, typography, colors as rawColors } from '@/theme/tokens'
 import type { Driver, Race, League } from '@/api/types'
+import { raceLabel, useShareCard } from '@/share/ShareCard'
 
 interface DriverItem {
   key: string
@@ -28,6 +29,9 @@ export default function PredictScreen() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [existingPredictionId, setExistingPredictionId] = useState<string | null>(null)
+  /** The ranking as last saved on the server: what the share image shows. */
+  const [savedCodes, setSavedCodes] = useState<string[] | null>(null)
+  const { host: shareHost, share: shareCard, sharing } = useShareCard()
   // How many positions to predict. One prediction is scored in every league the
   // user is in and each league reads only its own top N, so the deepest league's
   // scoring config (GET /leagues/{id}/config) decides. 10 is the server default;
@@ -50,6 +54,7 @@ export default function PredictScreen() {
         if (existing) {
           setExistingPredictionId(existing.id)
           setIsLocked(existing.locked)
+          setSavedCodes(existing.rankedDriverCodes)
           const orderedItems = existing.rankedDriverCodes
             .map(code => items.find(i => i.code === code))
             .filter(Boolean) as DriverItem[]
@@ -77,12 +82,31 @@ export default function PredictScreen() {
       } else {
         await submitPrediction(race.id, codes)
       }
+      // A second save must update rather than submit again.
+      if (!existingPredictionId) setExistingPredictionId('saved')
+      setSavedCodes(codes)
       Alert.alert('Saved', 'Your prediction has been submitted!')
     } catch (e: any) {
       Alert.alert('Error', e?.response?.data?.message ?? 'Failed to save prediction')
     } finally {
       setSaving(false)
     }
+  }
+
+  const sharePrediction = () => {
+    if (!race || !savedCodes || savedCodes.length === 0) return
+    const raceTitle = raceLabel(race.name)
+    void shareCard(
+      () => ({
+        eyebrow: raceTitle,
+        title: `My top ${savedCodes.length}`,
+        rows: savedCodes.map((code, i) => {
+          const driver = ranked.find(d => d.code === code)
+          return { rank: i + 1, label: driver ? driver.name : code, value: code }
+        }),
+      }),
+      `My ${raceTitle} prediction`,
+    )
   }
 
   const renderItem = useCallback(({ item, drag, isActive }: RenderItemParams<DriverItem>) => {
@@ -148,6 +172,11 @@ export default function PredictScreen() {
         <Text style={[styles.headerTitle, { color: c.textPrimary }]}>
           {race ? race.name : 'No Upcoming Race'}
         </Text>
+        {savedCodes && savedCodes.length > 0 && (
+          <View style={styles.shareButton}>
+            <Button label="Share" variant="outline" onPress={sharePrediction} loading={sharing} />
+          </View>
+        )}
         {isLocked && <Badge label="LOCKED" variant="error" />}
         {isDeadlinePassed && !isLocked && <Badge label="DEADLINE PASSED" variant="warning" />}
       </View>
@@ -182,6 +211,7 @@ export default function PredictScreen() {
           )}
         </>
       )}
+      {shareHost}
     </View>
   )
 }
@@ -196,6 +226,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: { fontSize: typography.sizes.lg, fontWeight: '700', flex: 1 },
+  shareButton: { marginRight: spacing.sm },
   driverRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,5 +1,6 @@
 package com.f1predict.league.service;
 
+import com.f1predict.league.client.AuthClient;
 import com.f1predict.league.client.ScoringClient;
 import com.f1predict.league.dto.*;
 import com.f1predict.league.model.League;
@@ -14,7 +15,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
@@ -25,16 +28,19 @@ public class LeagueService {
     private final LeagueMemberRepository memberRepository;
     private final ScoringConfigRepository configRepository;
     private final ScoringClient scoringClient;
+    private final AuthClient authClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public LeagueService(LeagueRepository leagueRepository,
                          LeagueMemberRepository memberRepository,
                          ScoringConfigRepository configRepository,
-                         ScoringClient scoringClient) {
+                         ScoringClient scoringClient,
+                         AuthClient authClient) {
         this.leagueRepository = leagueRepository;
         this.memberRepository = memberRepository;
         this.configRepository = configRepository;
         this.scoringClient = scoringClient;
+        this.authClient = authClient;
     }
 
     @Transactional
@@ -119,6 +125,31 @@ public class LeagueService {
             .findTopByLeagueIdOrderByEffectiveFromRaceDesc(leagueId)
             .orElseThrow(() -> new NoSuchElementException("No scoring config found"));
         return toConfigResponse(config);
+    }
+
+    /** Members of a league, admin first, then by join date. Only members may see the list. */
+    @Transactional(readOnly = true)
+    public List<LeagueMemberResponse> getMembers(UUID leagueId, UUID requesterId) {
+        League league = leagueRepository.findById(leagueId)
+            .orElseThrow(() -> new NoSuchElementException("League not found"));
+        List<LeagueMember> members = memberRepository.findByLeagueId(leagueId);
+        boolean requesterIsMember = members.stream().anyMatch(m -> m.getUserId().equals(requesterId));
+        if (!requesterIsMember) {
+            throw new SecurityException("Only league members can see the member list");
+        }
+        Map<UUID, String> usernames = authClient.getUsernames(
+            members.stream().map(LeagueMember::getUserId).toList());
+        UUID adminId = league.getAdminUserId();
+        return members.stream()
+            .sorted(Comparator
+                .comparing((LeagueMember m) -> !m.getUserId().equals(adminId))
+                .thenComparing(LeagueMember::getJoinedAt))
+            .map(m -> new LeagueMemberResponse(
+                m.getUserId(),
+                usernames.get(m.getUserId()),
+                m.getUserId().equals(adminId),
+                m.getJoinedAt()))
+            .toList();
     }
 
     @Transactional(readOnly = true)

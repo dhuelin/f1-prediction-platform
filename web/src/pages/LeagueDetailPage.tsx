@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Loader } from '@/components/ui/Loader'
 import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
-import type { League, LeagueStandings, Standing } from '@/api/types'
+import type { League, LeagueMember, LeagueStandings, Standing } from '@/api/types'
 import { cn } from '@/lib/utils'
 
 // ---------------------------------------------------------------------------
@@ -45,6 +45,8 @@ const PLACEHOLDER_STANDINGS: LeagueStandings = {
   ],
   updatedAt: new Date().toISOString(),
 }
+
+const memberName = (m: LeagueMember) => m.username ?? 'Unknown player'
 
 // ---------------------------------------------------------------------------
 // Tabs
@@ -127,6 +129,8 @@ export function LeagueDetailPage() {
 
   const [league, setLeague] = useState<League | null>(null)
   const [standings, setStandings] = useState<LeagueStandings | null>(null)
+  const [members, setMembers] = useState<LeagueMember[] | null>(null)
+  const [membersError, setMembersError] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error] = useState<string | null>(null)
 
@@ -149,12 +153,19 @@ export function LeagueDetailPage() {
     async function load() {
       if (!leagueId) return
       try {
-        const [leagueData, standingsData] = await Promise.allSettled([
+        const [leagueData, standingsData, membersData] = await Promise.allSettled([
           leaguesApi.getLeague(leagueId),
           leaguesApi.getStandings(leagueId),
+          leaguesApi.getMembers(leagueId),
         ])
 
         if (cancelled) return
+
+        if (membersData.status === 'fulfilled') {
+          setMembers(membersData.value)
+        } else {
+          setMembersError(true)
+        }
 
         if (leagueData.status === 'fulfilled') {
           setLeague(leagueData.value)
@@ -208,6 +219,7 @@ export function LeagueDetailPage() {
             }
           : prev,
       )
+      setMembers((prev) => prev?.filter((m) => m.userId !== userId) ?? prev)
       setLeague((prev) => prev ? { ...prev, memberCount: prev.memberCount - 1 } : prev)
     } catch {
       // TODO: surface error
@@ -338,30 +350,36 @@ export function LeagueDetailPage() {
       {activeTab === (isAdmin ? 2 : -1) && isAdmin && (
         <Card header={<span className="font-semibold text-text-primary">Members</span>} noPadding>
           <div className="p-3 space-y-1">
-            {!standings || standings.standings.length === 0 ? (
+            {membersError ? (
+              <p className="py-6 text-center text-sm text-text-secondary">
+                Couldn&apos;t load members. Try again later.
+              </p>
+            ) : members === null ? (
+              <div className="py-6 flex justify-center"><Loader /></div>
+            ) : members.length === 0 ? (
               <p className="py-6 text-center text-sm text-text-secondary">No members.</p>
             ) : (
-              standings.standings.map((s) => (
+              members.map((m) => (
                 <div
-                  key={s.userId}
+                  key={m.userId}
                   className="flex items-center gap-3 rounded-md px-3 py-2.5 hover:bg-surface-raised transition-colors"
                 >
-                  <Avatar name={s.displayName} size="sm" />
+                  <Avatar name={memberName(m)} size="sm" />
                   <span className="flex-1 text-sm font-medium text-text-primary">
-                    {s.displayName}
-                    {s.userId === league.adminUserId && (
+                    {memberName(m)}
+                    {m.isAdmin && (
                       <span className="ml-2 text-xs text-text-muted">(admin)</span>
                     )}
-                    {s.userId === user?.id && (
+                    {m.userId === user?.id && (
                       <span className="ml-1 text-xs text-text-muted">(you)</span>
                     )}
                   </span>
-                  {s.userId !== league.adminUserId && s.userId !== user?.id && (
+                  {!m.isAdmin && m.userId !== user?.id && (
                     <Button
                       variant="danger"
                       size="sm"
-                      loading={removingId === s.userId}
-                      onClick={() => setConfirmRemoveUserId(s.userId)}
+                      loading={removingId === m.userId}
+                      onClick={() => setConfirmRemoveUserId(m.userId)}
                     >
                       Remove
                     </Button>
@@ -407,7 +425,10 @@ export function LeagueDetailPage() {
           <p className="text-sm text-text-secondary">
             Remove{' '}
             <strong className="text-text-primary">
-              {standings?.standings.find((s) => s.userId === confirmRemoveUserId)?.displayName ?? 'this member'}
+              {(() => {
+                const m = members?.find((x) => x.userId === confirmRemoveUserId)
+                return m ? memberName(m) : 'this member'
+              })()}
             </strong>{' '}
             from the league?
           </p>

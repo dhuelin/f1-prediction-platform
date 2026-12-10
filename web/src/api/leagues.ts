@@ -4,6 +4,7 @@ import type {
   CreateLeagueRequest,
   LeagueStandings,
   LeagueConfig,
+  LeagueMember,
 } from './types'
 
 export async function getLeagues(): Promise<League[]> {
@@ -41,6 +42,11 @@ export async function updateConfig(
     `/leagues/${leagueId}/config`,
     payload,
   )
+  return data
+}
+
+export async function getMembers(leagueId: string): Promise<LeagueMember[]> {
+  const { data } = await apiClient.get<LeagueMember[]>(`/leagues/${leagueId}/members`)
   return data
 }
 

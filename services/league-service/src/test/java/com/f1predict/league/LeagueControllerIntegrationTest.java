@@ -43,6 +43,9 @@ class LeagueControllerIntegrationTest {
     @MockBean
     RabbitTemplate rabbitTemplate;
 
+    @MockBean
+    com.f1predict.league.client.AuthClient authClient;
+
     @Autowired MockMvc mockMvc;
     @Autowired LeagueRepository leagueRepository;
     @Autowired LeagueMemberRepository memberRepository;
@@ -286,5 +289,51 @@ class LeagueControllerIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.effectiveFromRace").value(5))
             .andExpect(jsonPath("$.predictionDepth").value(5));
+    }
+
+    @Test
+    void getMembers_returnsAdminFirstWithUsernames() throws Exception {
+        String leagueId = createLeague("Members League");
+        mockMvc.perform(post("/leagues/" + leagueId + "/join")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", memberId))
+            .andExpect(status().isCreated());
+        org.mockito.Mockito.when(authClient.getUsernames(org.mockito.ArgumentMatchers.anyCollection()))
+            .thenReturn(java.util.Map.of(adminId, "boss", memberId, "rookie"));
+
+        mockMvc.perform(get("/leagues/" + leagueId + "/members").header("X-User-Id", memberId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].userId").value(adminId.toString()))
+            .andExpect(jsonPath("$[0].username").value("boss"))
+            .andExpect(jsonPath("$[0].isAdmin").value(true))
+            .andExpect(jsonPath("$[0].joinedAt").isNotEmpty())
+            .andExpect(jsonPath("$[1].username").value("rookie"))
+            .andExpect(jsonPath("$[1].isAdmin").value(false));
+    }
+
+    @Test
+    void getMembers_authUnavailable_stillReturnsMembersWithoutNames() throws Exception {
+        String leagueId = createLeague("Members No Auth League");
+        org.mockito.Mockito.when(authClient.getUsernames(org.mockito.ArgumentMatchers.anyCollection()))
+            .thenReturn(java.util.Map.of());
+
+        mockMvc.perform(get("/leagues/" + leagueId + "/members").header("X-User-Id", adminId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].userId").value(adminId.toString()))
+            .andExpect(jsonPath("$[0].username").doesNotExist());
+    }
+
+    @Test
+    void getMembers_nonMember_returns403() throws Exception {
+        String leagueId = createLeague("Members Private League");
+        mockMvc.perform(get("/leagues/" + leagueId + "/members").header("X-User-Id", UUID.randomUUID()))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void getMembers_unknownLeague_returns404() throws Exception {
+        mockMvc.perform(get("/leagues/" + UUID.randomUUID() + "/members").header("X-User-Id", adminId))
+            .andExpect(status().isNotFound());
     }
 }

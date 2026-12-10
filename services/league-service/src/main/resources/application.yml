@@ -24,3 +24,4 @@ spring:
 
 services:
   scoring-url: http://localhost:8084
+  auth-url: http://localhost:8081

@@ -140,6 +140,14 @@ export interface League {
   createdAt: string
 }
 
+export interface LeagueMember {
+  userId: string
+  /** null when the auth service could not be reached */
+  username: string | null
+  isAdmin: boolean
+  joinedAt: string
+}
+
 export interface CreateLeagueRequest {
   name: string
   config?: Partial<LeagueConfig>

@@ -367,4 +367,23 @@ class AuthControllerIntegrationTest {
         for (byte b : hash) sb.append(String.format("%02x", b));
         return sb.toString();
     }
+
+    @Test
+    void internalUsers_returnsUsernamesWithoutEmail_andSkipsUnknownIds() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"lookup@example.com","username":"lookupuser","password":"securepass123"}
+                    """))
+            .andExpect(status().isCreated());
+        java.util.UUID id = userRepository.findByUsername("lookupuser").orElseThrow().getId();
+
+        mockMvc.perform(get("/auth/internal/users")
+                .param("ids", id + "," + java.util.UUID.randomUUID()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(id.toString()))
+            .andExpect(jsonPath("$[0].username").value("lookupuser"))
+            .andExpect(jsonPath("$[0].email").doesNotExist());
+    }
 }

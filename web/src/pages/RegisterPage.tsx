@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
@@ -32,6 +33,7 @@ function validate(
 }
 
 export function RegisterPage() {
+  usePageTitle('Create account')
   const navigate = useNavigate()
   const { register, isLoading, error, clearError } = useAuthStore()
 

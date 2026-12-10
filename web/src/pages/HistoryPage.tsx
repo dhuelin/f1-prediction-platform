@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { useAuthStore } from '@/store/authStore'
@@ -210,6 +211,7 @@ function RaceAccordion({ detail, open, onToggle }: RaceAccordionProps) {
 // HistoryPage
 // ---------------------------------------------------------------------------
 export function HistoryPage() {
+  usePageTitle('History')
   const { user } = useAuthStore()
 
   const [details, setDetails] = useState<RaceDetail[]>([])

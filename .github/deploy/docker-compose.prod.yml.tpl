@@ -37,7 +37,10 @@ services:
     # so a plain "8080:8080" is reachable from the internet even with ufw
     # denying it. nginx on the host is the only thing that should reach this.
     ports:
-      - "127.0.0.1:8080:8080"
+      # deploy.yml overrides the bind with an unproxied port while it copies
+      # data from the old per-service databases, so no request can write to
+      # pitwall_db before the copy (see "Consolidate" in deploy.yml).
+      - "${PITWALL_API_BIND:-127.0.0.1:8080}:8080"
     environment:
       JWT_SECRET: "${JWT_SECRET}"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m -Xss512k"

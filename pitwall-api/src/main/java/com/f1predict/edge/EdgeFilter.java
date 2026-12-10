@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import javax.crypto.SecretKey;
 import java.io.IOException;
@@ -22,8 +23,9 @@ import java.util.List;
  *
  * <ol>
  *   <li><b>Authentication.</b> Requests under a protected prefix need a valid
- *       JWT (Authorization: Bearer, or ?token= on /ws, since a browser cannot
- *       set headers on a WebSocket upgrade). Missing or bad token: 401.</li>
+ *       access token (Authorization: Bearer, or ?token= on /ws, since a browser
+ *       cannot set headers on a WebSocket upgrade). Missing or bad token, or a
+ *       refresh token: 401. Paths are matched decoded and normalised.</li>
  *   <li><b>X-User-Id.</b> Controllers trust this header. Whatever the client
  *       sent is always removed, on every path, and replaced by the JWT's
  *       subject when there is one. Otherwise a client could name any user.</li>
@@ -46,7 +48,8 @@ public class EdgeFilter extends OncePerRequestFilter {
      * is covered and an unrelated /leaguesfoo is not.
      */
     static final List<String> PROTECTED_PREFIXES = List.of(
-        "/auth/me",           // current-user profile; the rest of /auth is pre-auth
+        "/auth/me",           // current-user profile and account deletion
+        "/auth/profile",      // profile edits; the rest of /auth is pre-auth
         "/f1",
         "/predictions",
         "/leagues",
@@ -76,7 +79,10 @@ public class EdgeFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // The decoded, normalised path, which is what Spring MVC routes on. The raw
+        // request URI would let /%70redictions/... or /leagues;x/... slip past
+        // the prefix checks while still reaching the /predictions controller.
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
 
         if (isInternal(path)) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -119,6 +125,12 @@ public class EdgeFilter extends OncePerRequestFilter {
         }
         try {
             Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            // Refresh tokens are signed with the same key but are only for
+            // POST /auth/refresh. Accepting one here would make it a 30-day
+            // access token that keeps working after logout.
+            if ("refresh".equals(claims.get("type", String.class))) {
+                return null;
+            }
             String subject = claims.getSubject();
             return subject == null || subject.isBlank() ? null : subject;
         } catch (JwtException | IllegalArgumentException e) {

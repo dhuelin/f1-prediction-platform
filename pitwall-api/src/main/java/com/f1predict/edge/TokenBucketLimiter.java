@@ -40,29 +40,36 @@ final class TokenBucketLimiter {
     /** True if the request may go ahead; takes its tokens if so. */
     boolean tryAcquire(String key) {
         long now = clock.millis();
-        Bucket b = buckets.computeIfAbsent(key, k -> new Bucket(capacity, now));
-        synchronized (b) {
-            double elapsed = Math.max(0, now - b.lastMillis) / 1000.0;
-            b.tokens = Math.min(capacity, b.tokens + elapsed * refillPerSecond);
-            b.lastMillis = now;
-            if (b.tokens < cost) {
-                return false;
+        boolean[] allowed = new boolean[1];
+        // compute() runs under the map's lock for this key, so an eviction
+        // cannot drop the bucket between reading and updating it.
+        buckets.compute(key, (k, b) -> {
+            if (b == null) b = new Bucket(capacity, now);
+            refill(b, now);
+            if (b.tokens >= cost) {
+                b.tokens -= cost;
+                allowed[0] = true;
             }
-            b.tokens -= cost;
-            return true;
-        }
+            return b;
+        });
+        return allowed[0];
+    }
+
+    private void refill(Bucket b, long now) {
+        double elapsed = Math.max(0, now - b.lastMillis) / 1000.0;
+        b.tokens = Math.min(capacity, b.tokens + elapsed * refillPerSecond);
+        b.lastMillis = now;
     }
 
     /** Drops buckets that have refilled completely: they hold no state worth keeping. */
     void evictFull() {
         long now = clock.millis();
-        buckets.entrySet().removeIf(e -> {
-            Bucket b = e.getValue();
-            synchronized (b) {
-                double elapsed = Math.max(0, now - b.lastMillis) / 1000.0;
-                return b.tokens + elapsed * refillPerSecond >= capacity;
-            }
-        });
+        for (String key : buckets.keySet()) {
+            buckets.computeIfPresent(key, (k, b) -> {
+                refill(b, now);
+                return b.tokens >= capacity ? null : b;
+            });
+        }
     }
 
     int size() {

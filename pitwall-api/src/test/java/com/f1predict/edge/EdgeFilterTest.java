@@ -122,4 +122,39 @@ class EdgeFilterTest {
         other.addHeader("Authorization", "Bearer " + token("another-user"));
         assertThat(run(other).status()).isEqualTo(200);
     }
+
+    @Test
+    void percentEncodedPathsAreStillProtected() throws Exception {
+        assertThat(run(new MockHttpServletRequest("GET", "/%70redictions/R1")).status()).isEqualTo(401);
+        assertThat(run(new MockHttpServletRequest("GET", "/%661/calendar/current")).status()).isEqualTo(401);
+        assertThat(run(new MockHttpServletRequest("GET", "/%77s")).status()).isEqualTo(401);
+    }
+
+    @Test
+    void percentEncodedInternalSegmentIsStill404() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/predictions/R1/%69nternal/all");
+        req.addHeader("Authorization", "Bearer " + token(USER));
+        assertThat(run(req).status()).isEqualTo(404);
+    }
+
+    @Test
+    void pathParametersDoNotHideAProtectedPrefix() throws Exception {
+        assertThat(run(new MockHttpServletRequest("GET", "/leagues;x/mine")).status()).isEqualTo(401);
+    }
+
+    @Test
+    void refreshTokenIsNotAnAccessToken() throws Exception {
+        String refresh = Jwts.builder().subject(USER).claim("type", "refresh")
+            .expiration(Date.from(Instant.now().plusSeconds(60)))
+            .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+            .compact();
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/leagues/mine");
+        req.addHeader("Authorization", "Bearer " + refresh);
+        assertThat(run(req).status()).isEqualTo(401);
+    }
+
+    @Test
+    void profileEditsNeedAToken() throws Exception {
+        assertThat(run(new MockHttpServletRequest("PATCH", "/auth/profile")).status()).isEqualTo(401);
+    }
 }

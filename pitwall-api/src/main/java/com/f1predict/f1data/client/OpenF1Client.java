@@ -6,6 +6,7 @@ import com.f1predict.f1data.dto.openf1.OpenF1RaceControlDto;
 import com.f1predict.f1data.dto.openf1.OpenF1SessionDto;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.util.Collections;
@@ -15,7 +16,11 @@ public class OpenF1Client {
     private final RestClient restClient;
 
     public OpenF1Client(String baseUrl) {
-        this.restClient = RestClient.builder().baseUrl(baseUrl).build();
+        // Bounded so a hanging upstream cannot pile up poller or request threads.
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3_000);
+        factory.setReadTimeout(10_000);
+        this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
     }
 
     public List<OpenF1SessionDto> fetchSessions(int year) {

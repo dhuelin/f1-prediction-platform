@@ -5,6 +5,7 @@ import com.f1predict.f1data.dto.jolpica.JolpicaResponseDto;
 import com.f1predict.f1data.dto.jolpica.JolpicaResultDto;
 import com.f1predict.f1data.dto.jolpica.JolpicaResultResponseDto;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.util.Collections;
@@ -14,7 +15,11 @@ public class JolpicaClient {
     private final RestClient restClient;
 
     public JolpicaClient(String baseUrl) {
-        this.restClient = RestClient.builder().baseUrl(baseUrl).build();
+        // Bounded so a hanging upstream cannot pile up poller or request threads.
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3_000);
+        factory.setReadTimeout(10_000);
+        this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
     }
 
     public List<JolpicaRaceDto> fetchCalendar(int season) {

@@ -36,6 +36,12 @@ public class LiveSessionService {
     private final SessionRepository sessionRepository;
     private final DriverRepository driverRepository;
 
+    // The last positions a poll broadcast, so requests (GET /f1/live/positions,
+    // projected scores) read memory instead of calling OpenF1 on a request thread.
+    private static final Duration POSITIONS_FRESH_FOR = Duration.ofSeconds(60);
+    private volatile List<DriverPositionDto> lastPositions = List.of();
+    private volatile Instant lastPositionsAt = Instant.EPOCH;
+
     private int cachedSessionKey = 0;
     private Instant cacheExpiresAt = Instant.EPOCH;
 
@@ -111,6 +117,8 @@ public class LiveSessionService {
 
         String raceId = resolveActiveRaceId(dbTypes);
         LivePositionEventDto event = new LivePositionEventDto(sessionKey, raceId, Instant.now(), positions);
+        lastPositions = positions;
+        lastPositionsAt = event.timestamp();
         String topicSuffix = raceId != null ? "race/" + raceId : String.valueOf(sessionKey);
         messagingTemplate.convertAndSend(LIVE_TOPIC + topicSuffix, event);
         log.debug("{} poll: broadcast {} positions to {}{}", logLabel, positions.size(), LIVE_TOPIC, topicSuffix);
@@ -146,10 +154,14 @@ public class LiveSessionService {
     }
 
     /**
-     * {@link #fetchCurrentPositions()} with driver codes, sorted by position.
+     * The current positions with driver codes, sorted by position: the last
+     * poll's broadcast when it is under a minute old, else a fetch from OpenF1.
      * Serves GET /f1/live/positions and the scoring domain's projected scores.
      */
     public List<DriverPositionDto> currentDriverPositions() {
+        if (Instant.now().isBefore(lastPositionsAt.plus(POSITIONS_FRESH_FOR))) {
+            return lastPositions;
+        }
         List<OpenF1PositionDto> raw = fetchCurrentPositions();
         if (raw.isEmpty()) return List.of();
 

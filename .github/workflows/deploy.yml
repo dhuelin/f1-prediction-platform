@@ -380,6 +380,17 @@ jobs:
             cd /opt/f1predict
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose -f docker-compose.yml -f docker-compose.prod.yml pull pitwall-api
+            # While old per-service databases are on the box, start pitwall-api
+            # on a port nginx does not proxy. Otherwise a sign-up or a push-token
+            # registration could land in pitwall_db before the copy, and the
+            # copy skips any table that already holds rows. The Consolidate
+            # step republishes it on 127.0.0.1:8080 once the data is in.
+            LEGACY=$(docker exec f1predict-postgres-1 psql -U f1predict -d postgres -tAc \
+              "SELECT count(*) FROM pg_database WHERE datname IN ('"'"'auth_db'"'"','"'"'f1data_db'"'"')")
+            if [ "${LEGACY:-0}" != "0" ]; then
+              echo "  old databases present: starting pitwall-api unpublished until consolidated"
+              export PITWALL_API_BIND=127.0.0.1:18080
+            fi
             docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans \
               postgres pitwall-api
             docker image prune -f
@@ -417,9 +428,11 @@ jobs:
 
             STACK_DIR=/opt/f1predict ./consolidate-databases.sh
 
-            # Restart so no request is served mid-copy against a half-populated
-            # database. Cheap -- one container, no image pull.
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml restart pitwall-api
+            # Publish pitwall-api on 127.0.0.1:8080 for nginx. If it was started
+            # unpublished for the copy, this recreates it with the real port (and
+            # a clean start against the full database); otherwise it is a no-op.
+            # Once the old databases are dropped, deploys skip the detour.
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d pitwall-api
           '
 
       - name: Install daily database backup cron
@@ -730,6 +743,12 @@ jobs:
             cd ~/f1predict-test
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml pull pitwall-api
+            # Unpublished until consolidated -- see the production job.
+            LEGACY=$(docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -tAc \
+              "SELECT count(*) FROM pg_database WHERE datname IN ('"'"'auth_db'"'"','"'"'f1data_db'"'"')")
+            if [ "${LEGACY:-0}" != "0" ]; then
+              export PITWALL_API_BIND=127.0.0.1:18090
+            fi
             docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml up -d --remove-orphans \
               postgres pitwall-api
             docker image prune -f
@@ -759,7 +778,7 @@ jobs:
               ./consolidate-databases.sh
 
             docker compose --project-name f1predict-test \
-              -f docker-compose.yml -f docker-compose.test.yml restart pitwall-api
+              -f docker-compose.yml -f docker-compose.test.yml up -d pitwall-api
           '
 
       - name: Check nginx config for test.pitwall.guru

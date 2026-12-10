@@ -48,18 +48,24 @@ public class F1DataClient {
      */
     public Instant getPredictionDeadline(String raceId, String sessionType) {
         if ("SPRINT".equals(sessionType)) {
-            try {
-                Instant shootout = sessionRepository
-                    .findByRaceIdAndSessionType(raceId, Session.SessionType.SPRINT_SHOOTOUT).stream()
-                    .map(Session::getScheduledAt)
-                    .min(Instant::compareTo)
-                    .orElse(null);
-                if (shootout != null) return shootout;
-            } catch (RuntimeException e) {
-                log.warn("F1 data unavailable for sprint deadline, using qualifying. raceId={}", raceId, e);
-            }
+            Instant shootout = sprintQualifyingStart(raceId);
+            if (shootout != null) return shootout;
         }
         return getQualifyingDeadline(raceId);
+    }
+
+    /** Start of sprint qualifying, or null when the race has none or F1 data cannot be read. */
+    private Instant sprintQualifyingStart(String raceId) {
+        try {
+            return sessionRepository
+                .findByRaceIdAndSessionType(raceId, Session.SessionType.SPRINT_SHOOTOUT).stream()
+                .map(Session::getScheduledAt)
+                .min(Instant::compareTo)
+                .orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for sprint deadline, using qualifying. raceId={}", raceId, e);
+            return null;
+        }
     }
 
     /**
@@ -78,7 +84,9 @@ public class F1DataClient {
 
     /**
      * Prediction deadlines (RACE, and SPRINT on sprint weekends) that fall
-     * between from and to, inclusive. Empty when F1 data cannot be read.
+     * between from and to, inclusive. A sprint without a sprint-qualifying
+     * session is left out: its deadline would be the RACE one. Empty when F1
+     * data cannot be read.
      */
     public List<PredictionDeadline> predictionDeadlinesBetween(Instant from, Instant to) {
         List<PredictionDeadline> deadlines = new ArrayList<>();
@@ -87,7 +95,7 @@ public class F1DataClient {
             for (Race race : raceRepository.findByRaceDateBetween(from, to.plus(Duration.ofDays(7)))) {
                 addIfBetween(deadlines, race, "RACE", race.getQualifyingDeadline(), from, to);
                 if (race.isSprintWeekend()) {
-                    addIfBetween(deadlines, race, "SPRINT", getPredictionDeadline(race.getId(), "SPRINT"), from, to);
+                    addIfBetween(deadlines, race, "SPRINT", sprintQualifyingStart(race.getId()), from, to);
                 }
             }
         } catch (RuntimeException e) {

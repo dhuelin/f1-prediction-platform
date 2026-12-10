@@ -22,7 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+// The scheduled reminder run is off; tests call PredictionReminderJob.run() themselves.
+@SpringBootTest(properties = "pitwall.reminders.scheduled=false")
 // The edge filter (JWT -> X-User-Id) runs in front of the app in production;
 // these tests call the controllers as it would, with X-User-Id already set.
 // EdgeFilterTest covers the filter itself.
@@ -50,6 +51,7 @@ class NotificationIntegrationTest {
     @Autowired com.f1predict.f1data.repository.RaceRepository raceRepository;
     @Autowired com.f1predict.prediction.repository.PredictionRepository predictionRepository;
     @Autowired org.springframework.context.ApplicationEventPublisher events;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private final UUID userId = UUID.randomUUID();
 
@@ -141,7 +143,8 @@ class NotificationIntegrationTest {
         prefs.update(false, true, true, true);
         preferencesRepository.save(prefs);
 
-        notificationService.sendPredictionReminder("2026-05", "Spanish GP", "RACE", java.util.Set.of());
+        notificationService.sendPredictionReminder(
+            notificationService.predictionReminderRecipients(java.util.Set.of()), "2026-05", "Test Race", "RACE");
 
         org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.never())
             .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
@@ -199,6 +202,7 @@ class NotificationIntegrationTest {
         } finally {
             predictionRepository.delete(prediction);
             raceRepository.delete(race);
+            jdbc.update("DELETE FROM prediction_reminders WHERE race_id = ?", raceId);
         }
     }
 

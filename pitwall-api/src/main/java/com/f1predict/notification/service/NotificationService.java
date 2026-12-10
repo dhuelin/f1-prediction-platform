@@ -34,15 +34,16 @@ public class NotificationService {
         this.pushDispatcher = pushDispatcher;
     }
 
-    /**
-     * "Predictions lock in 2 hours" for one race session, to players with the
-     * reminder on who have not predicted that session yet.
-     */
-    public void sendPredictionReminder(String raceId, String raceName, String sessionType,
-                                       Set<UUID> alreadyPredicted) {
-        List<DeviceToken> tokens = getTokensForPref(NotificationPreferences::isPredictionReminder).stream()
-            .filter(token -> !alreadyPredicted.contains(token.getUserId()))
+    /** Devices of players with the prediction reminder on, leaving out the given users. */
+    public List<DeviceToken> predictionReminderRecipients(Set<UUID> excludedUsers) {
+        return getTokensForPref(NotificationPreferences::isPredictionReminder).stream()
+            .filter(token -> !excludedUsers.contains(token.getUserId()))
             .toList();
+    }
+
+    /** "Predictions lock in 2 hours" for one race session. */
+    public void sendPredictionReminder(List<DeviceToken> tokens, String raceId, String raceName,
+                                       String sessionType) {
         if (tokens.isEmpty()) return;
         boolean sprint = "SPRINT".equals(sessionType);
         log.info("Sending pre-lock reminder for race {} session {} to {} token(s)", raceId, sessionType, tokens.size());

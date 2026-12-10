@@ -8,5 +8,6 @@ public record LeagueResponse(
     String visibility,
     String inviteCode,  // PRIVATE leagues only, and only for members
     UUID adminUserId,
-    long memberCount
+    long memberCount,
+    boolean founding    // created before the founding cutoff (#211)
 ) {}

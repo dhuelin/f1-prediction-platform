@@ -132,6 +132,8 @@ export interface League {
   inviteCode: string | null
   adminUserId: string
   memberCount: number
+  /** Created before the 2027 opener: shows the "Founding league" badge. */
+  founding: boolean
 }
 
 export type LeagueVisibility = 'PUBLIC' | 'PRIVATE'

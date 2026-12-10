@@ -2,7 +2,9 @@ package com.f1predict.sim;
 
 import com.f1predict.f1data.dto.jolpica.JolpicaRaceDto;
 import com.f1predict.f1data.model.Session;
+import com.f1predict.f1data.service.ResultAmendmentService;
 import com.f1predict.f1data.service.ResultIngestionService;
+import com.f1predict.f1data.service.SessionRulingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -37,11 +39,17 @@ public class SimulationService {
     /** A moment worth stopping at: a session starting, or its results coming out. */
     public record Milestone(Instant at, String raceId, String raceName, Session.SessionType session, String what) {}
 
+    static final String AMENDED = "amended";
+    /** "ruling HALF_POINTS" / "ruling CANCELLED": the owner's switch, as in F1AdminController. */
+    static final String RULING_PREFIX = "ruling ";
+
     public record State(Instant now, int season, Milestone next, int autoAdvanceSeconds, int remainingMilestones) {}
 
     private final SimulationClock clock;
     private final ReplaySeason season;
     private final ResultIngestionService ingestion;
+    private final ResultAmendmentService amendments;
+    private final SessionRulingService rulings;
     private final SimStateRepository stateRepository;
     private final TaskScheduler scheduler;
     private final List<Milestone> milestones;
@@ -52,11 +60,14 @@ public class SimulationService {
     private long autoGeneration;
 
     public SimulationService(SimulationClock clock, ReplaySeason season, ResultIngestionService ingestion,
+                             ResultAmendmentService amendments, SessionRulingService rulings,
                              SimStateRepository stateRepository,
                              @Qualifier("taskScheduler") TaskScheduler scheduler) {
         this.clock = clock;
         this.season = season;
         this.ingestion = ingestion;
+        this.amendments = amendments;
+        this.rulings = rulings;
         this.stateRepository = stateRepository;
         this.scheduler = scheduler;
         this.milestones = milestones(season);
@@ -76,8 +87,20 @@ public class SimulationService {
                     out.add(new Milestone(start.plus(ResultIngestionService.SHOOTOUT_CLOSE_AFTER).plusSeconds(60),
                         raceId, race.raceName(), type, "closed"));
                 } else {
-                    out.add(new Milestone(start.plus(ReplayF1Feed.publicationDelay(type)).plusSeconds(60),
-                        raceId, race.raceName(), type, "results"));
+                    int round = Integer.parseInt(race.round());
+                    if (!season.cancelled(round, type)) {
+                        out.add(new Milestone(season.resultsAt(round, type).plusSeconds(60),
+                            raceId, race.raceName(), type, "results"));
+                    }
+                    Instant ruled = season.ruledAt(round, type);
+                    if (ruled != null) {
+                        out.add(new Milestone(ruled, raceId, race.raceName(), type,
+                            RULING_PREFIX + season.ruling(round, type).name()));
+                    }
+                    Instant amended = season.amendedAt(round, type);
+                    if (amended != null) {
+                        out.add(new Milestone(amended.plusSeconds(60), raceId, race.raceName(), type, AMENDED));
+                    }
                 }
             }
         }
@@ -126,10 +149,18 @@ public class SimulationService {
         int closed = 0;
         Instant lastStop = null;
         for (Milestone m : milestones) {
-            if (m.at().isAfter(now) && !m.at().isAfter(at) && !m.at().equals(lastStop)) {
-                clock.setTo(m.at());
-                closed += ingestion.closeFinishedSessions();
-                lastStop = m.at();
+            if (m.at().isAfter(now) && !m.at().isAfter(at)) {
+                if (!m.at().equals(lastStop)) {
+                    clock.setTo(m.at());
+                    closed += ingestion.closeFinishedSessions();
+                    lastStop = m.at();
+                }
+                // The live check runs hourly; in a replay it runs when the amendment is out.
+                if (AMENDED.equals(m.what())) amendments.checkForAmendments();
+                if (m.what().startsWith(RULING_PREFIX)) {
+                    rulings.rule(m.raceId(), m.session(),
+                        Session.Ruling.valueOf(m.what().substring(RULING_PREFIX.length())));
+                }
             }
         }
         if (!at.equals(lastStop)) {

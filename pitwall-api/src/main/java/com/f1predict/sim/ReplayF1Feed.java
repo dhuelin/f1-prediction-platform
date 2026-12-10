@@ -48,11 +48,12 @@ public class ReplayF1Feed implements F1Feed {
 
     @Override
     public List<JolpicaResultDto> fetchSessionResults(int year, int round, Session.SessionType type) {
-        if (year != season.season()) return List.of();
-        Instant start = sessionStart(season.race(round), type);
-        if (start == null || clock.instant().isBefore(start.plus(publicationDelay(type)))) {
-            return List.of();
-        }
+        if (year != season.season() || season.cancelled(round, type)) return List.of();
+        Instant now = clock.instant();
+        Instant out = season.resultsAt(round, type);
+        if (out == null || now.isBefore(out)) return List.of();
+        Instant amendedAt = season.amendedAt(round, type);
+        if (amendedAt != null && !now.isBefore(amendedAt)) return season.edit(round, type).amended();
         return season.resultsOf(round, type);
     }
 

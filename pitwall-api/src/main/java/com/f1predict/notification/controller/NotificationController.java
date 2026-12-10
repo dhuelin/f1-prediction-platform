@@ -35,6 +35,8 @@ public class NotificationController {
     public void registerToken(
             @RequestHeader("X-User-Id") UUID userId,
             @Valid @RequestBody RegisterTokenRequest req) {
+        // The device now belongs to this user: stop pushing earlier accounts' news to it.
+        tokenRepository.deleteByTokenAndUserIdNot(req.token(), userId);
         tokenRepository.findByUserIdAndToken(userId, req.token()).ifPresentOrElse(
             existing -> {},
             () -> tokenRepository.save(

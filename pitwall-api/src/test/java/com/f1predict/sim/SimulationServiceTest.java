@@ -28,6 +28,8 @@ class SimulationServiceTest {
     static ReplaySeason season;
 
     @Mock ResultIngestionService ingestion;
+    @Mock com.f1predict.f1data.service.ResultAmendmentService amendments;
+    @Mock com.f1predict.f1data.service.SessionRulingService rulings;
     @Mock SimStateRepository stateRepository;
     @Mock TaskScheduler scheduler;
 
@@ -42,7 +44,7 @@ class SimulationServiceTest {
     @BeforeEach
     void setUp() {
         clock = new SimulationClock(Clock.systemUTC(), season.defaultStart());
-        service = new SimulationService(clock, season, ingestion, stateRepository, scheduler);
+        service = new SimulationService(clock, season, ingestion, amendments, rulings, stateRepository, scheduler);
         lenient().when(stateRepository.findById(SimState.ID)).thenReturn(Optional.empty());
     }
 
@@ -53,7 +55,14 @@ class SimulationServiceTest {
         // Every round: qualifying and race start + results; sprint weekends add the sprint
         // (start + results) and sprint qualifying (start + close).
         long sprintWeekends = season.races().stream().filter(r -> r.isSprintWeekend()).count();
-        assertThat(all).hasSize((int) (season.races().size() * 4 + sprintWeekends * 4));
+        // Plus one for each amendment in sim/2026-edits.json.
+        // Edits in sim/2026-edits.json: two amendments, two rulings, and the cancelled
+        // race has no results milestone.
+        long amendments = all.stream().filter(m -> m.what().equals(SimulationService.AMENDED)).count();
+        long rulings = all.stream().filter(m -> m.what().startsWith(SimulationService.RULING_PREFIX)).count();
+        assertThat(amendments).isEqualTo(2);
+        assertThat(rulings).isEqualTo(2);
+        assertThat(all).hasSize((int) (season.races().size() * 4 + sprintWeekends * 4 + amendments + rulings - 1));
         assertThat(all.get(0).raceId()).isEqualTo("2026-01");
         assertThat(all.get(0).session()).isEqualTo(Session.SessionType.QUALIFYING);
     }
@@ -106,6 +115,28 @@ class SimulationServiceTest {
         assertThat(between).isGreaterThan(8);
         verify(ingestion, times((int) between + 1)).closeFinishedSessions();
         assertThat(clock.instant()).isAfterOrEqualTo(target);
+    }
+
+    @Test
+    void moveTo_pastAnAmendment_checksForAmendments() {
+        Instant amended = season.amendedAt(3, Session.SessionType.RACE);
+        service.moveTo(amended.plusSeconds(120));
+        verify(amendments).checkForAmendments();
+    }
+
+    @Test
+    void moveTo_pastARuling_appliesIt() {
+        Instant ruled = season.ruledAt(14, Session.SessionType.RACE);
+        service.moveTo(ruled.plusSeconds(1));
+        verify(rulings).rule("2026-06", Session.SessionType.RACE, Session.Ruling.CANCELLED);
+        verify(rulings).rule("2026-14", Session.SessionType.RACE, Session.Ruling.HALF_POINTS);
+    }
+
+    @Test
+    void lateResults_shiftTheResultsMilestone() {
+        Instant usual = ReplayF1Feed.sessionStart(season.race(8), Session.SessionType.RACE)
+            .plus(ReplayF1Feed.publicationDelay(Session.SessionType.RACE));
+        assertThat(season.resultsAt(8, Session.SessionType.RACE)).isEqualTo(usual.plusSeconds(1200 * 60));
     }
 
     @Test

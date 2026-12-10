@@ -36,6 +36,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   clearAuth: async () => {
+    if (useAuthStore.getState().accessToken) {
+      const { unregisterPushNotifications } = await import('@/notifications/push')
+      await unregisterPushNotifications()
+    }
     await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)
     set({ user: null, accessToken: null })
@@ -50,6 +54,8 @@ export const useAuthStore = create<AuthState>((set) => ({
         const { getMe } = await import('@/api/auth')
         const user = await getMe()
         set({ accessToken: token, user, isLoading: false })
+        // Re-register on every start: the token may have rotated while the app was closed.
+        import('@/notifications/push').then(m => m.registerForPushNotifications()).catch(console.warn)
       } catch {
         await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
         await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)

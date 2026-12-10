@@ -55,6 +55,8 @@ services:
       APNS_AUTH_KEY: "${APNS_AUTH_KEY}"
       APNS_PRODUCTION: "true"
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
+      # Owner user ids allowed to rule a race half points or cancelled (#192); empty = nobody.
+      PITWALL_ADMINS: "${PITWALL_ADMINS:-}"
       # Password-reset and verification emails (#177). Any SMTP relay; blank host = no mail.
       SPRING_MAIL_HOST: "${SPRING_MAIL_HOST}"
       SPRING_MAIL_PORT: "${SPRING_MAIL_PORT:-587}"

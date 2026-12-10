@@ -21,4 +21,14 @@ public interface SessionRepository extends JpaRepository<Session, UUID> {
         @org.springframework.data.repository.query.Param("type") Session.SessionType type,
         @org.springframework.data.repository.query.Param("from") Instant from,
         @org.springframework.data.repository.query.Param("to") Instant to);
+
+    /**
+     * Sets the owner's ruling (#192) in one statement. The ruling column is not
+     * updatable through the entity, so ingestion saving a session it loaded
+     * earlier can never put an older ruling back.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("UPDATE Session s SET s.ruling = :ruling WHERE s.id = :id")
+    int updateRuling(@org.springframework.data.repository.query.Param("id") UUID id,
+                     @org.springframework.data.repository.query.Param("ruling") Session.Ruling ruling);
 }

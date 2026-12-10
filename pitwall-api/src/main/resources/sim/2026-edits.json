@@ -1,0 +1,522 @@
+{
+ "edits": {
+  "3": {
+   "race": {
+    "note": "Stewards after the race: PIA 10 s penalty (P2 to P6), GAS disqualified (P7). Everyone behind moves up; scoring must re-score the whole order.",
+    "amendedAfterHours": 3,
+    "amended": [
+     {
+      "position": "1",
+      "Driver": {
+       "code": "ANT"
+      },
+      "positionText": "1",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "1"
+      }
+     },
+     {
+      "position": "2",
+      "Driver": {
+       "code": "LEC"
+      },
+      "positionText": "2",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "3"
+      }
+     },
+     {
+      "position": "3",
+      "Driver": {
+       "code": "RUS"
+      },
+      "positionText": "3",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "2"
+      }
+     },
+     {
+      "position": "4",
+      "Driver": {
+       "code": "NOR"
+      },
+      "positionText": "4",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "6"
+      }
+     },
+     {
+      "position": "5",
+      "Driver": {
+       "code": "HAM"
+      },
+      "positionText": "5",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "4"
+      }
+     },
+     {
+      "position": "6",
+      "Driver": {
+       "code": "PIA"
+      },
+      "positionText": "6",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "5"
+      }
+     },
+     {
+      "position": "7",
+      "Driver": {
+       "code": "VER"
+      },
+      "positionText": "7",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "8"
+      }
+     },
+     {
+      "position": "8",
+      "Driver": {
+       "code": "LAW"
+      },
+      "positionText": "8",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "13"
+      }
+     },
+     {
+      "position": "9",
+      "Driver": {
+       "code": "OCO"
+      },
+      "positionText": "9",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "14"
+      }
+     },
+     {
+      "position": "10",
+      "Driver": {
+       "code": "HUL"
+      },
+      "positionText": "10",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "10"
+      }
+     },
+     {
+      "position": "11",
+      "Driver": {
+       "code": "HAD"
+      },
+      "positionText": "11",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "11"
+      }
+     },
+     {
+      "position": "12",
+      "Driver": {
+       "code": "BOR"
+      },
+      "positionText": "12",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "12"
+      }
+     },
+     {
+      "position": "13",
+      "Driver": {
+       "code": "LIN"
+      },
+      "positionText": "13",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "15"
+      }
+     },
+     {
+      "position": "14",
+      "Driver": {
+       "code": "SAI"
+      },
+      "positionText": "14",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "17"
+      }
+     },
+     {
+      "position": "15",
+      "Driver": {
+       "code": "COL"
+      },
+      "positionText": "15",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "16"
+      }
+     },
+     {
+      "position": "16",
+      "Driver": {
+       "code": "PER"
+      },
+      "positionText": "16",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "19"
+      }
+     },
+     {
+      "position": "17",
+      "Driver": {
+       "code": "ALO"
+      },
+      "positionText": "17",
+      "status": "Lapped",
+      "FastestLap": {
+       "rank": "20"
+      }
+     },
+     {
+      "position": "18",
+      "Driver": {
+       "code": "BOT"
+      },
+      "positionText": "18",
+      "status": "Lapped",
+      "FastestLap": {
+       "rank": "21"
+      }
+     },
+     {
+      "position": "19",
+      "Driver": {
+       "code": "ALB"
+      },
+      "positionText": "19",
+      "status": "Lapped",
+      "FastestLap": {
+       "rank": "7"
+      }
+     },
+     {
+      "position": "20",
+      "Driver": {
+       "code": "STR"
+      },
+      "positionText": "R",
+      "status": "Retired",
+      "FastestLap": {
+       "rank": "22"
+      }
+     },
+     {
+      "position": "21",
+      "Driver": {
+       "code": "BEA"
+      },
+      "positionText": "R",
+      "status": "Retired",
+      "FastestLap": {
+       "rank": "18"
+      }
+     },
+     {
+      "position": "22",
+      "Driver": {
+       "code": "GAS"
+      },
+      "positionText": "D",
+      "status": "Disqualified",
+      "FastestLap": {
+       "rank": "9"
+      }
+     }
+    ]
+   }
+  },
+  "6": {
+   "race": {
+    "note": "Race cancelled on the day (e.g. weather or flooding). The owner rules it CANCELLED 30 minutes after the scheduled start; predictions are kept and scored 0, marked cancelled.",
+    "ruling": "CANCELLED"
+   }
+  },
+  "8": {
+   "race": {
+    "note": "Results published 20 hours late (e.g. a feed outage); ingestion keeps polling and scores them then.",
+    "lateMinutes": 1200
+   }
+  },
+  "9": {
+   "sprint": {
+    "note": "Sprint amended: HAM disqualified (P2) two hours after the results.",
+    "amendedAfterHours": 2,
+    "amended": [
+     {
+      "position": "1",
+      "Driver": {
+       "code": "ANT"
+      },
+      "positionText": "1",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "1"
+      }
+     },
+     {
+      "position": "2",
+      "Driver": {
+       "code": "NOR"
+      },
+      "positionText": "2",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "5"
+      }
+     },
+     {
+      "position": "3",
+      "Driver": {
+       "code": "RUS"
+      },
+      "positionText": "3",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "3"
+      }
+     },
+     {
+      "position": "4",
+      "Driver": {
+       "code": "LEC"
+      },
+      "positionText": "4",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "4"
+      }
+     },
+     {
+      "position": "5",
+      "Driver": {
+       "code": "VER"
+      },
+      "positionText": "5",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "7"
+      }
+     },
+     {
+      "position": "6",
+      "Driver": {
+       "code": "PIA"
+      },
+      "positionText": "6",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "6"
+      }
+     },
+     {
+      "position": "7",
+      "Driver": {
+       "code": "LAW"
+      },
+      "positionText": "7",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "9"
+      }
+     },
+     {
+      "position": "8",
+      "Driver": {
+       "code": "HAD"
+      },
+      "positionText": "8",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "8"
+      }
+     },
+     {
+      "position": "9",
+      "Driver": {
+       "code": "LIN"
+      },
+      "positionText": "9",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "13"
+      }
+     },
+     {
+      "position": "10",
+      "Driver": {
+       "code": "GAS"
+      },
+      "positionText": "10",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "15"
+      }
+     },
+     {
+      "position": "11",
+      "Driver": {
+       "code": "COL"
+      },
+      "positionText": "11",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "12"
+      }
+     },
+     {
+      "position": "12",
+      "Driver": {
+       "code": "BOR"
+      },
+      "positionText": "12",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "11"
+      }
+     },
+     {
+      "position": "13",
+      "Driver": {
+       "code": "BEA"
+      },
+      "positionText": "13",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "14"
+      }
+     },
+     {
+      "position": "14",
+      "Driver": {
+       "code": "HUL"
+      },
+      "positionText": "14",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "10"
+      }
+     },
+     {
+      "position": "15",
+      "Driver": {
+       "code": "OCO"
+      },
+      "positionText": "15",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "18"
+      }
+     },
+     {
+      "position": "16",
+      "Driver": {
+       "code": "SAI"
+      },
+      "positionText": "16",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "17"
+      }
+     },
+     {
+      "position": "17",
+      "Driver": {
+       "code": "ALB"
+      },
+      "positionText": "17",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "16"
+      }
+     },
+     {
+      "position": "18",
+      "Driver": {
+       "code": "BOT"
+      },
+      "positionText": "18",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "21"
+      }
+     },
+     {
+      "position": "19",
+      "Driver": {
+       "code": "ALO"
+      },
+      "positionText": "19",
+      "status": "Finished",
+      "FastestLap": {
+       "rank": "22"
+      }
+     },
+     {
+      "position": "20",
+      "Driver": {
+       "code": "STR"
+      },
+      "positionText": "20",
+      "status": "Lapped",
+      "FastestLap": {
+       "rank": "20"
+      }
+     },
+     {
+      "position": "21",
+      "Driver": {
+       "code": "PER"
+      },
+      "positionText": "21",
+      "status": "Lapped",
+      "FastestLap": {
+       "rank": "19"
+      }
+     },
+     {
+      "position": "22",
+      "Driver": {
+       "code": "HAM"
+      },
+      "positionText": "D",
+      "status": "Disqualified",
+      "FastestLap": {
+       "rank": "2"
+      }
+     }
+    ]
+   }
+  },
+  "14": {
+   "race": {
+    "note": "Race red-flagged and not restarted, ending before 75% distance. The owner rules it HALF_POINTS 30 minutes after the results; every score for it is halved.",
+    "ruling": "HALF_POINTS"
+   }
+  }
+ }
+}

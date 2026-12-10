@@ -3,6 +3,7 @@ import { usePageTitle } from '@/lib/usePageTitle'
 import { Link, useNavigate } from 'react-router-dom'
 import { inviteUrl, shareInvite } from '@/lib/invite'
 import { Button } from '@/components/ui/Button'
+import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
@@ -71,6 +72,7 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
           >
             {league.name}
           </Link>
+          {league.founding && <Badge variant="primary" size="sm">Founding league</Badge>}
         </div>
         <p className="mt-0.5 text-sm text-text-muted">
           {league.memberCount} member{league.memberCount !== 1 ? 's' : ''}

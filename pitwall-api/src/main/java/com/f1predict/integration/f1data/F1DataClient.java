@@ -9,7 +9,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -46,18 +48,24 @@ public class F1DataClient {
      */
     public Instant getPredictionDeadline(String raceId, String sessionType) {
         if ("SPRINT".equals(sessionType)) {
-            try {
-                Instant shootout = sessionRepository
-                    .findByRaceIdAndSessionType(raceId, Session.SessionType.SPRINT_SHOOTOUT).stream()
-                    .map(Session::getScheduledAt)
-                    .min(Instant::compareTo)
-                    .orElse(null);
-                if (shootout != null) return shootout;
-            } catch (RuntimeException e) {
-                log.warn("F1 data unavailable for sprint deadline, using qualifying. raceId={}", raceId, e);
-            }
+            Instant shootout = sprintQualifyingStart(raceId);
+            if (shootout != null) return shootout;
         }
         return getQualifyingDeadline(raceId);
+    }
+
+    /** Start of sprint qualifying, or null when the race has none or F1 data cannot be read. */
+    private Instant sprintQualifyingStart(String raceId) {
+        try {
+            return sessionRepository
+                .findByRaceIdAndSessionType(raceId, Session.SessionType.SPRINT_SHOOTOUT).stream()
+                .map(Session::getScheduledAt)
+                .min(Instant::compareTo)
+                .orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for sprint deadline, using qualifying. raceId={}", raceId, e);
+            return null;
+        }
     }
 
     /**
@@ -71,6 +79,49 @@ public class F1DataClient {
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for deadline check, failing open. raceId={}", raceId, e);
             return null;
+        }
+    }
+
+    /**
+     * The owner's ruling on a race or sprint (#192): NORMAL, HALF_POINTS or
+     * CANCELLED. NORMAL when unknown or unreadable (fail open: score in full).
+     */
+    public Session.Ruling getRuling(String raceId, String sessionType) {
+        try {
+            return sessionRepository.findByRaceIdAndSessionType(raceId, Session.SessionType.valueOf(sessionType))
+                .stream().map(Session::getRuling).findFirst().orElse(Session.Ruling.NORMAL);
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for ruling, scoring in full. raceId={}", raceId, e);
+            return Session.Ruling.NORMAL;
+        }
+    }
+
+    /**
+     * Prediction deadlines (RACE, and SPRINT on sprint weekends) that fall
+     * between from and to, inclusive. A sprint without a sprint-qualifying
+     * session is left out: its deadline would be the RACE one. Empty when F1
+     * data cannot be read.
+     */
+    public List<PredictionDeadline> predictionDeadlinesBetween(Instant from, Instant to) {
+        List<PredictionDeadline> deadlines = new ArrayList<>();
+        try {
+            // Deadlines are at most a few days before the race (sprint qualifying on Friday).
+            for (Race race : raceRepository.findByRaceDateBetween(from, to.plus(Duration.ofDays(7)))) {
+                addIfBetween(deadlines, race, "RACE", race.getQualifyingDeadline(), from, to);
+                if (race.isSprintWeekend()) {
+                    addIfBetween(deadlines, race, "SPRINT", sprintQualifyingStart(race.getId()), from, to);
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for upcoming deadlines", e);
+        }
+        return deadlines;
+    }
+
+    private static void addIfBetween(List<PredictionDeadline> out, Race race, String sessionType,
+                                     Instant deadline, Instant from, Instant to) {
+        if (deadline != null && !deadline.isBefore(from) && !deadline.isAfter(to)) {
+            out.add(new PredictionDeadline(race.getId(), race.getRaceName(), sessionType, deadline));
         }
     }
 

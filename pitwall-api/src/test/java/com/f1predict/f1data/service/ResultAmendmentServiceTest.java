@@ -3,7 +3,8 @@ package com.f1predict.f1data.service;
 import com.f1predict.common.events.RaceResultFinalEvent;
 import com.f1predict.common.events.ResultAmendedEvent;
 import com.f1predict.common.events.SessionCompleteEvent;
-import com.f1predict.f1data.client.JolpicaClient;
+import com.f1predict.f1data.client.F1ApiException;
+import com.f1predict.f1data.client.F1Feed;
 import com.f1predict.f1data.dto.jolpica.JolpicaResultDto;
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.RaceResult;
@@ -17,220 +18,162 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ResultAmendmentServiceTest {
 
-    @Mock
-    private JolpicaClient jolpicaClient;
+    private static final Instant NOW = Instant.parse("2026-03-08T12:00:00Z");
 
-    @Mock
-    private RaceRepository raceRepository;
+    @Mock private F1Feed feed;
+    @Mock private RaceRepository raceRepository;
+    @Mock private RaceResultRepository raceResultRepository;
+    @Mock private F1EventPublisher eventPublisher;
+    @Mock private PlatformTransactionManager transactionManager;
 
-    @Mock
-    private RaceResultRepository raceResultRepository;
-
-    @Mock
-    private F1EventPublisher eventPublisher;
-
-    private ResultAmendmentService resultAmendmentService;
+    private ResultAmendmentService service;
 
     @BeforeEach
     void setUp() {
-        resultAmendmentService = new ResultAmendmentService(
-            jolpicaClient, raceRepository, raceResultRepository, eventPublisher, Clock.systemUTC());
+        service = new ResultAmendmentService(feed, raceRepository, raceResultRepository, eventPublisher,
+            Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
+        lenient().when(feed.fetchSessionResults(anyInt(), anyInt(), any())).thenReturn(List.of());
     }
 
-    @Test
-    void checkForAmendments_publishesAmendedEvent_whenPositionChanged() {
-        // Arrange: a race completed within the last 48h
+    private static Race race(String id, int round) {
         Race race = new Race();
-        race.setId("2025-01");
-        race.setSeason(2025);
-        race.setRound(1);
-        race.setRaceName("Bahrain Grand Prix");
-        race.setCircuitName("Bahrain International Circuit");
-        race.setCountry("Bahrain");
-        race.setRaceDate(Instant.now().minusSeconds(3600)); // 1 hour ago
+        race.setId(id);
+        race.setSeason(2026);
+        race.setRound(round);
+        race.setRaceDate(NOW.minusSeconds(3600));
+        return race;
+    }
 
-        when(raceRepository.findByRaceDateBetween(any(Instant.class), any(Instant.class)))
-            .thenReturn(List.of(race));
+    private static RaceResult stored(String code, int position, boolean fastestLap) {
+        RaceResult row = new RaceResult();
+        row.setDriverCode(code);
+        row.setFinishPosition(position);
+        row.setStatus(RaceResult.DriverStatus.CLASSIFIED);
+        row.setSessionType(Session.SessionType.RACE);
+        row.setFastestLap(fastestLap);
+        return row;
+    }
 
-        // Stored result: VER in P1, CLASSIFIED
-        RaceResult storedResult = new RaceResult();
-        storedResult.setDriverCode("VER");
-        storedResult.setFinishPosition(1);
-        storedResult.setStatus(RaceResult.DriverStatus.CLASSIFIED);
-        storedResult.setSessionType(Session.SessionType.RACE);
+    private static JolpicaResultDto feedRow(String code, int position, String positionText, boolean fastestLap) {
+        return new JolpicaResultDto(String.valueOf(position), new JolpicaResultDto.Driver(code), "Finished",
+            fastestLap ? new JolpicaResultDto.FastestLap("1") : null, positionText);
+    }
 
-        when(raceResultRepository.findByRaceIdAndSessionType("2025-01", Session.SessionType.RACE))
-            .thenReturn(List.of(storedResult));
-
-        // Jolpica returns VER in P3 (time penalty applied)
-        JolpicaResultDto verDto = new JolpicaResultDto(
-            "3",
-            new JolpicaResultDto.Driver("VER"),
-            "Finished",
-            null
-        );
-        when(jolpicaClient.fetchRaceResults(2025, 1)).thenReturn(List.of(verDto));
-
-        // Act
-        resultAmendmentService.checkForAmendments();
-
-        // Assert: publishResultAmended called once with correct payload
+    private ResultAmendedEvent published() {
         ArgumentCaptor<ResultAmendedEvent> captor = ArgumentCaptor.forClass(ResultAmendedEvent.class);
-        verify(eventPublisher, times(1)).publishResultAmended(captor.capture());
-
-        ResultAmendedEvent published = captor.getValue();
-        assertThat(published.raceId()).isEqualTo("2025-01");
-        assertThat(published.sessionType()).isEqualTo(SessionCompleteEvent.SessionType.RACE);
-        assertThat(published.amendmentReason()).isEqualTo("POST_RACE_TIME_PENALTY");
-        assertThat(published.amendedResults()).hasSize(1);
-
-        RaceResultFinalEvent.DriverResult driverResult = published.amendedResults().get(0);
-        assertThat(driverResult.driverCode()).isEqualTo("VER");
-        assertThat(driverResult.finishPosition()).isEqualTo(3);
-        assertThat(driverResult.status()).isEqualTo(RaceResultFinalEvent.DriverStatus.CLASSIFIED);
+        verify(eventPublisher).publishResultAmended(captor.capture());
+        return captor.getValue();
     }
 
     @Test
-    void checkForAmendments_publishesDsqEvent_whenStatusBecomesDisqualified() {
-        Race race = new Race();
-        race.setId("2025-01");
-        race.setSeason(2025);
-        race.setRound(1);
-        race.setRaceName("Bahrain Grand Prix");
-        race.setCircuitName("Bahrain International Circuit");
-        race.setCountry("Bahrain");
-        race.setRaceDate(Instant.now().minusSeconds(3600));
+    void timePenalty_republishesTheWholeClassification() {
+        when(raceRepository.findByRaceDateBetween(any(), any())).thenReturn(List.of(race("2026-01", 1)));
+        when(raceResultRepository.findByRaceIdAndSessionType("2026-01", Session.SessionType.RACE))
+            .thenReturn(new ArrayList<>(List.of(stored("RUS", 1, false), stored("ANT", 2, true), stored("LEC", 3, false))));
+        // ANT gets a penalty and drops behind LEC, who moves up.
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE)).thenReturn(List.of(
+            feedRow("RUS", 1, "1", false), feedRow("LEC", 2, "2", false), feedRow("ANT", 3, "3", true)));
 
-        when(raceRepository.findByRaceDateBetween(any(Instant.class), any(Instant.class)))
-            .thenReturn(List.of(race));
+        assertThat(service.checkForAmendments()).isEqualTo(1);
 
-        RaceResult storedResult = new RaceResult();
-        storedResult.setDriverCode("VER");
-        storedResult.setFinishPosition(1);
-        storedResult.setStatus(RaceResult.DriverStatus.CLASSIFIED);
-        storedResult.setSessionType(Session.SessionType.RACE);
-
-        when(raceResultRepository.findByRaceIdAndSessionType("2025-01", Session.SessionType.RACE))
-            .thenReturn(List.of(storedResult));
-
-        JolpicaResultDto verDto = new JolpicaResultDto(
-            "1",
-            new JolpicaResultDto.Driver("VER"),
-            "Disqualified",
-            null
-        );
-        when(jolpicaClient.fetchRaceResults(2025, 1)).thenReturn(List.of(verDto));
-
-        resultAmendmentService.checkForAmendments();
-
-        ArgumentCaptor<ResultAmendedEvent> captor = ArgumentCaptor.forClass(ResultAmendedEvent.class);
-        verify(eventPublisher, times(1)).publishResultAmended(captor.capture());
-
-        ResultAmendedEvent published = captor.getValue();
-        assertThat(published.amendmentReason()).isEqualTo("POST_RACE_DSQ");
-        assertThat(published.amendedResults().get(0).status())
-            .isEqualTo(RaceResultFinalEvent.DriverStatus.DSQ);
+        ResultAmendedEvent event = published();
+        assertThat(event.raceId()).isEqualTo("2026-01");
+        assertThat(event.sessionType()).isEqualTo(SessionCompleteEvent.SessionType.RACE);
+        assertThat(event.amendmentReason()).isEqualTo("POST_RACE_TIME_PENALTY");
+        assertThat(event.fastestLapDriver()).isEqualTo("ANT");
+        assertThat(event.amendedResults()).extracting(RaceResultFinalEvent.DriverResult::driverCode)
+            .containsExactlyInAnyOrder("RUS", "ANT", "LEC");
+        assertThat(event.amendedResults()).filteredOn(r -> r.driverCode().equals("LEC"))
+            .extracting(RaceResultFinalEvent.DriverResult::finishPosition).containsExactly(2);
     }
 
     @Test
-    void checkForAmendments_doesNotPublish_whenNothingChanged() {
-        Race race = new Race();
-        race.setId("2025-01");
-        race.setSeason(2025);
-        race.setRound(1);
-        race.setRaceName("Bahrain Grand Prix");
-        race.setCircuitName("Bahrain International Circuit");
-        race.setCountry("Bahrain");
-        race.setRaceDate(Instant.now().minusSeconds(3600));
+    void disqualification_isReportedAsDsq() {
+        when(raceRepository.findByRaceDateBetween(any(), any())).thenReturn(List.of(race("2026-01", 1)));
+        when(raceResultRepository.findByRaceIdAndSessionType("2026-01", Session.SessionType.RACE))
+            .thenReturn(List.of(stored("RUS", 1, false), stored("ANT", 2, false)));
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE)).thenReturn(List.of(
+            feedRow("ANT", 1, "1", false), feedRow("RUS", 2, "D", false)));
 
-        when(raceRepository.findByRaceDateBetween(any(Instant.class), any(Instant.class)))
-            .thenReturn(List.of(race));
+        service.checkForAmendments();
 
-        RaceResult storedResult = new RaceResult();
-        storedResult.setDriverCode("VER");
-        storedResult.setFinishPosition(1);
-        storedResult.setStatus(RaceResult.DriverStatus.CLASSIFIED);
-        storedResult.setSessionType(Session.SessionType.RACE);
+        ResultAmendedEvent event = published();
+        assertThat(event.amendmentReason()).isEqualTo("POST_RACE_DSQ");
+        assertThat(event.amendedResults()).filteredOn(r -> r.driverCode().equals("RUS"))
+            .extracting(RaceResultFinalEvent.DriverResult::status)
+            .containsExactly(RaceResultFinalEvent.DriverStatus.DSQ);
+    }
 
-        when(raceResultRepository.findByRaceIdAndSessionType("2025-01", Session.SessionType.RACE))
-            .thenReturn(List.of(storedResult));
+    @Test
+    void sprintAmendments_areCheckedToo() {
+        when(raceRepository.findByRaceDateBetween(any(), any())).thenReturn(List.of(race("2026-02", 2)));
+        when(raceResultRepository.findByRaceIdAndSessionType("2026-02", Session.SessionType.SPRINT))
+            .thenReturn(List.of(stored("NOR", 1, false), stored("PIA", 2, false)));
+        when(feed.fetchSessionResults(2026, 2, Session.SessionType.SPRINT)).thenReturn(List.of(
+            feedRow("PIA", 1, "1", false), feedRow("NOR", 2, "2", false)));
 
-        // Same position and status as stored
-        JolpicaResultDto verDto = new JolpicaResultDto(
-            "1",
-            new JolpicaResultDto.Driver("VER"),
-            "Finished",
-            null
-        );
-        when(jolpicaClient.fetchRaceResults(2025, 1)).thenReturn(List.of(verDto));
+        service.checkForAmendments();
 
-        resultAmendmentService.checkForAmendments();
+        assertThat(published().sessionType()).isEqualTo(SessionCompleteEvent.SessionType.SPRINT);
+    }
 
+    @Test
+    void fastestLapCorrection_isAnAmendment() {
+        when(raceRepository.findByRaceDateBetween(any(), any())).thenReturn(List.of(race("2026-01", 1)));
+        when(raceResultRepository.findByRaceIdAndSessionType("2026-01", Session.SessionType.RACE))
+            .thenReturn(List.of(stored("RUS", 1, true), stored("ANT", 2, false)));
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE)).thenReturn(List.of(
+            feedRow("RUS", 1, "1", false), feedRow("ANT", 2, "2", true)));
+
+        service.checkForAmendments();
+
+        ResultAmendedEvent event = published();
+        assertThat(event.amendmentReason()).isEqualTo("FASTEST_LAP_AMENDED");
+        assertThat(event.fastestLapDriver()).isEqualTo("ANT");
+    }
+
+    @Test
+    void nothingChanged_publishesNothing() {
+        when(raceRepository.findByRaceDateBetween(any(), any())).thenReturn(List.of(race("2026-01", 1)));
+        when(raceResultRepository.findByRaceIdAndSessionType("2026-01", Session.SessionType.RACE))
+            .thenReturn(List.of(stored("RUS", 1, false)));
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE))
+            .thenReturn(List.of(feedRow("RUS", 1, "1", false)));
+
+        assertThat(service.checkForAmendments()).isZero();
         verify(eventPublisher, never()).publishResultAmended(any());
+        verify(raceResultRepository, never()).save(any());
     }
 
     @Test
-    void checkForAmendments_continuesProcessing_whenJolpicaThrows() {
-        Race race1 = new Race();
-        race1.setId("2025-01");
-        race1.setSeason(2025);
-        race1.setRound(1);
-        race1.setRaceName("Bahrain Grand Prix");
-        race1.setCircuitName("Bahrain International Circuit");
-        race1.setCountry("Bahrain");
-        race1.setRaceDate(Instant.now().minusSeconds(3600));
+    void feedFailure_onOneRace_doesNotStopTheOthers() {
+        when(raceRepository.findByRaceDateBetween(any(), any()))
+            .thenReturn(List.of(race("2026-01", 1), race("2026-02", 2)));
+        when(feed.fetchSessionResults(eq(2026), eq(1), any())).thenThrow(new F1ApiException("down", null));
+        when(raceResultRepository.findByRaceIdAndSessionType("2026-02", Session.SessionType.RACE))
+            .thenReturn(List.of(stored("RUS", 1, false), stored("ANT", 2, false)));
+        when(feed.fetchSessionResults(2026, 2, Session.SessionType.RACE)).thenReturn(List.of(
+            feedRow("ANT", 1, "1", false), feedRow("RUS", 2, "2", false)));
 
-        Race race2 = new Race();
-        race2.setId("2025-02");
-        race2.setSeason(2025);
-        race2.setRound(2);
-        race2.setRaceName("Saudi Arabian Grand Prix");
-        race2.setCircuitName("Jeddah Corniche Circuit");
-        race2.setCountry("Saudi Arabia");
-        race2.setRaceDate(Instant.now().minusSeconds(7200));
+        service.checkForAmendments();
 
-        when(raceRepository.findByRaceDateBetween(any(Instant.class), any(Instant.class)))
-            .thenReturn(List.of(race1, race2));
-
-        // First race throws F1ApiException
-        when(jolpicaClient.fetchRaceResults(2025, 1))
-            .thenThrow(new com.f1predict.f1data.client.F1ApiException("API error", null));
-
-        RaceResult storedResult2 = new RaceResult();
-        storedResult2.setDriverCode("VER");
-        storedResult2.setFinishPosition(1);
-        storedResult2.setStatus(RaceResult.DriverStatus.CLASSIFIED);
-        storedResult2.setSessionType(Session.SessionType.RACE);
-
-        when(raceResultRepository.findByRaceIdAndSessionType("2025-02", Session.SessionType.RACE))
-            .thenReturn(List.of(storedResult2));
-
-        JolpicaResultDto verDto = new JolpicaResultDto(
-            "3",
-            new JolpicaResultDto.Driver("VER"),
-            "Finished",
-            null
-        );
-        when(jolpicaClient.fetchRaceResults(2025, 2)).thenReturn(List.of(verDto));
-
-        // Should not throw; second race should still be processed
-        resultAmendmentService.checkForAmendments();
-
-        ArgumentCaptor<ResultAmendedEvent> captor = ArgumentCaptor.forClass(ResultAmendedEvent.class);
-        verify(eventPublisher, times(1)).publishResultAmended(captor.capture());
-        ResultAmendedEvent capturedEvent = captor.getValue();
-        assertThat(capturedEvent.raceId()).isEqualTo("2025-02");
+        assertThat(published().raceId()).isEqualTo("2026-02");
     }
 }

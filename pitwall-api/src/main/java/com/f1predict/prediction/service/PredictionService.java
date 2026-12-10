@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -145,6 +146,12 @@ public class PredictionService implements PredictionDirectory {
                 .map(b -> new BonusBetResponse(b.getId(), b.getBetType(), b.getStake(), b.getBetValue()))
                 .toList())
             .orElse(List.of());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> usersWithPrediction(String raceId, String sessionType) {
+        return Set.copyOf(predictionRepository.findUserIdsByRaceIdAndSessionType(raceId, sessionType));
     }
 
     @Override

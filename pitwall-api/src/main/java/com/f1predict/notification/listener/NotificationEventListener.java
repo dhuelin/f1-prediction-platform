@@ -19,13 +19,6 @@ public class NotificationEventListener {
         this.notificationService = notificationService;
     }
 
-    // In-process event since prediction and notification share a process
-    @EventListener
-    public void onPredictionLocked(PredictionLockedEvent event) {
-        log.info("PredictionLocked: race={} session={}", event.raceId(), event.sessionType());
-        notificationService.sendPredictionReminder(event.raceId());
-    }
-
     @Async
     @EventListener
     public void onSessionComplete(SessionCompleteEvent event) {

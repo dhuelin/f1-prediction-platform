@@ -18,7 +18,7 @@ BACKUP_DIR="${BACKUP_DIR:-$STACK_DIR/backups}"
 CONTAINER="${POSTGRES_CONTAINER:-f1predict-postgres-1}"
 PGUSER="${PGUSER:-f1predict}"
 RETENTION_DAYS="${RETENTION_DAYS:-7}"
-DATABASES="${DATABASES:-pitwall_db f1data_db}"
+DATABASES="${DATABASES:-pitwall_db}"
 
 mkdir -p "$BACKUP_DIR"
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)

@@ -4,7 +4,6 @@ import com.f1predict.notification.repository.DeviceTokenRepository;
 import com.f1predict.notification.repository.NotificationPreferencesRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,7 +23,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
-@AutoConfigureMockMvc
+// The edge filter (JWT -> X-User-Id) runs in front of the app in production;
+// these tests call the controllers as it would, with X-User-Id already set.
+// EdgeFilterTest covers the filter itself.
+@AutoConfigureMockMvc(addFilters = false)
 @Testcontainers
 class NotificationIntegrationTest {
 
@@ -36,13 +38,8 @@ class NotificationIntegrationTest {
         r.add("spring.datasource.url", postgres::getJdbcUrl);
         r.add("spring.datasource.username", postgres::getUsername);
         r.add("spring.datasource.password", postgres::getPassword);
-        r.add("spring.rabbitmq.host", () -> "localhost");
-        r.add("spring.rabbitmq.port", () -> "5672");
         // Disable listener containers — tests call service methods directly, no broker needed
-        r.add("spring.rabbitmq.listener.simple.auto-startup", () -> "false");
     }
-
-    @MockBean RabbitTemplate rabbitTemplate;
 
     @Autowired MockMvc mockMvc;
     @Autowired DeviceTokenRepository tokenRepository;

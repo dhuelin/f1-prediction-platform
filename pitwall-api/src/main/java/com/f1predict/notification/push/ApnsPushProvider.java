@@ -22,9 +22,9 @@ public class ApnsPushProvider implements PushProvider {
 
     @Override
     public void send(List<String> tokens, PushPayload payload) {
-        SimpleApnsPayloadBuilder builder = new SimpleApnsPayloadBuilder()
-            .setAlertTitle(payload.title())
-            .setAlertBody(payload.body());
+        SimpleApnsPayloadBuilder builder = new SimpleApnsPayloadBuilder();
+        builder.setAlertTitle(payload.title());
+        builder.setAlertBody(payload.body());
         // type, raceId, leagueId: the app routes a tapped notification by them.
         payload.data().forEach(builder::addCustomProperty);
         String apnsPayload = builder.build();

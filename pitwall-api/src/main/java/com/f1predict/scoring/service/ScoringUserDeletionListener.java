@@ -1,6 +1,7 @@
 package com.f1predict.scoring.service;
 
 import com.f1predict.auth.api.UserDeletedEvent;
+import com.f1predict.league.api.LeagueMemberRemovedEvent;
 import com.f1predict.scoring.model.LeagueStanding;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
@@ -42,6 +43,17 @@ public class ScoringUserDeletionListener {
         for (UUID leagueId : leagueIds) {
             rerank(standingRepository.findByLeagueIdOrderByRankAsc(leagueId));
         }
+    }
+
+    /** A member left or was removed: drop their scores and standing in that league only. */
+    @EventListener
+    public void onMemberRemoved(LeagueMemberRemovedEvent event) {
+        raceScoreRepository.deleteAll(
+            raceScoreRepository.findByUserIdAndLeagueId(event.userId(), event.leagueId()));
+        standingRepository.findByUserIdAndLeagueId(event.userId(), event.leagueId())
+            .ifPresent(standingRepository::delete);
+        standingRepository.flush();
+        rerank(standingRepository.findByLeagueIdOrderByRankAsc(event.leagueId()));
     }
 
     /** Same rule as StandingsService: by points descending, ties share a rank. */

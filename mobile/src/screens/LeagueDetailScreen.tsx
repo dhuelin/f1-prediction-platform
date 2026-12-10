@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react'
-import { FlatList, StyleSheet, Text, View } from 'react-native'
-import { RouteProp, useRoute } from '@react-navigation/native'
+import { Alert, FlatList, StyleSheet, Text, View } from 'react-native'
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Avatar, Loader } from '@/components/ui'
+import { Avatar, Button, Loader } from '@/components/ui'
+import { useAuthStore } from '@/store/authStore'
 import { useTheme } from '@/hooks/useTheme'
-import { getLeague, getMembers, getStandings } from '@/api/leagues'
+import { getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
 import type { League, LeagueMember, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
@@ -19,6 +21,9 @@ export default function LeagueDetailScreen() {
   // Standings carry user ids only; usernames come from the members endpoint.
   const [members, setMembers] = useState<LeagueMember[]>([])
   const [loading, setLoading] = useState(true)
+  const [leaving, setLeaving] = useState(false)
+  const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList>>()
+  const userId = useAuthStore(s => s.user?.id)
 
   useEffect(() => {
     const load = async () => {
@@ -36,6 +41,52 @@ export default function LeagueDetailScreen() {
     }
     load()
   }, [params.leagueId])
+
+  const isAdmin = !!league && league.adminUserId === userId
+  const ADMIN_FIRST = 'You’re the admin. Make another member admin (Members tab on the web app), then you can leave.'
+
+  const backToLeagues = () => {
+    // Opened from a notification there may be nothing behind this screen.
+    if (navigation.canGoBack()) navigation.goBack()
+    else navigation.navigate('Leagues')
+  }
+
+  const doLeave = async () => {
+    setLeaving(true)
+    try {
+      await leaveLeague(params.leagueId)
+      backToLeagues()
+    } catch (e: any) {
+      setLeaving(false)
+      const status = e?.response?.status
+      if (status === 404) {
+        Alert.alert('Leave league', 'This league no longer exists.')
+        backToLeagues()
+        return
+      }
+      Alert.alert('Leave league', status === 409 ? ADMIN_FIRST : 'Couldn’t leave the league. Please try again.')
+    }
+  }
+
+  // The member count may be stale, so the server has the final say (409 for an
+  // admin who isn't the last member).
+  const confirmLeave = () => {
+    const lastMember = (league?.memberCount ?? 0) <= 1
+    Alert.alert(
+      'Leave league?',
+      isAdmin
+        ? lastMember
+          ? 'You’re the last member, so the league will be deleted.'
+          : ADMIN_FIRST
+        : 'Your points in this league are removed. Your predictions still count in your other leagues.',
+      isAdmin && !lastMember
+        ? [{ text: 'OK' }]
+        : [
+            { text: 'Cancel', style: 'cancel' },
+            { text: isAdmin ? 'Delete league' : 'Leave', style: 'destructive', onPress: doLeave },
+          ],
+    )
+  }
 
   if (loading) return <Loader />
 
@@ -81,12 +132,20 @@ export default function LeagueDetailScreen() {
         ListEmptyComponent={
           <Text style={[styles.empty, { color: c.textMuted }]}>No standings yet.</Text>
         }
+        ListFooterComponent={
+          league ? (
+            <View style={styles.footer}>
+              <Button label="Leave league" variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
+            </View>
+          ) : null
+        }
       />
     </ScreenWrapper>
   )
 }
 
 const styles = StyleSheet.create({
+  footer: { marginTop: spacing.xl },
   header: { padding: spacing.md, borderBottomWidth: 1, marginBottom: spacing.sm },
   leagueName: { fontSize: typography.sizes.xl, fontWeight: '700' },
   leagueMeta: { fontSize: typography.sizes.sm, marginTop: 4 },

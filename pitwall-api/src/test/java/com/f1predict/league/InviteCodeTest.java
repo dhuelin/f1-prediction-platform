@@ -56,7 +56,8 @@ class InviteCodeTest {
 
     @BeforeEach
     void setUp() {
-        service = new LeagueService(leagueRepository, memberRepository, configRepository, scoring, auth);
+        service = new LeagueService(leagueRepository, memberRepository, configRepository, scoring, auth,
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
         when(leagueRepository.findByName(any())).thenReturn(Optional.empty());
         when(leagueRepository.findByInviteCode(any())).thenReturn(Optional.empty());
         when(leagueRepository.save(any())).thenAnswer(inv -> {

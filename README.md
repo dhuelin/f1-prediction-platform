@@ -218,7 +218,7 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 
 | Workflow | Trigger | Jobs |
 |----------|---------|------|
-| `ci.yml` | Push / PR on any branch | Gradle tests, Docker smoke test (all services), mobile TypeScript check |
+| `ci.yml` | PRs; pushes to `dev` and `main` | Gradle tests, Docker smoke test (all services), mobile TypeScript check |
 | `deploy.yml` | Push to `main` | Build + push all images to `ghcr.io`, SSH deploy, post-deploy smoke test |
 | `mobile-release.yml` | Push tag `v*.*.*` | EAS Build + EAS Submit for iOS and Android |
 
@@ -239,7 +239,7 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 
 ### Production server sizing
 
-The VPS runs **two stacks side by side**: production (`~/f1predict`, api-gateway on
+The VPS runs **two stacks side by side**: production (`/opt/f1predict`, api-gateway on
 8080) and test (`~/f1predict-test`, project name `f1predict-test`, api-gateway on
 8090).
 

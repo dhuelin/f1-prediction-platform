@@ -26,7 +26,7 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
 
 - Host: one VPS (sized for 4 vCPU / 8 GB today, Hetzner per the README),
   Docker Compose, host nginx (`.github/deploy/nginx-pitwall.conf`).
-  Production in `~/f1predict`, test in `~/f1predict-test`.
+  Production in `/opt/f1predict`, test in `~/f1predict-test`.
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.

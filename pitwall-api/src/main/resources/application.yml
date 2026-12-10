@@ -2,6 +2,13 @@ server:
   port: 8081
 
 spring:
+  # JavaMail waits forever by default; a hung relay must not pin a thread.
+  mail:
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
   application:
     name: pitwall-api
   datasource:

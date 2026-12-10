@@ -258,6 +258,8 @@ public class AuthService {
         User user = token.getUser();
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
+        // A reset usually means the old password leaked: end every existing session.
+        refreshTokenRepository.deleteAllByUserId(user.getId());
     }
 
     @Transactional

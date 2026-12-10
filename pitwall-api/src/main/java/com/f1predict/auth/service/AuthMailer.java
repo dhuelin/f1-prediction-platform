@@ -9,8 +9,18 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Sends the password-reset and email-verification links.
@@ -21,7 +31,11 @@ import java.nio.charset.StandardCharsets;
  * local development and tests need no mail server.
  *
  * Failures are logged, never thrown: "forgot password" must answer the same whether
- * or not the address exists or the mail relay is up.
+ * or not the address exists or the mail relay is up. Mail goes out on a background
+ * thread after the surrounding transaction commits, so a slow relay neither holds a
+ * DB connection nor reveals (by response time) whether an account exists, and a
+ * rolled-back token is never mailed. One mail per address per minute stops anyone
+ * from flooding a victim's inbox or burning the SMTP quota.
  */
 @Component
 public class AuthMailer {
@@ -32,6 +46,13 @@ public class AuthMailer {
     private final String webBaseUrl;
     private final String from;
     private final boolean configured;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "auth-mailer");
+        t.setDaemon(true);
+        return t;
+    });
+    static final Duration COOLDOWN = Duration.ofSeconds(60);
+    private final Map<String, Instant> lastSent = new ConcurrentHashMap<>();
 
     public AuthMailer(ObjectProvider<JavaMailSender> mailSender,
                       @Value("${app.web-base-url}") String webBaseUrl,
@@ -74,6 +95,28 @@ public class AuthMailer {
             log.warn("No mail server configured (SPRING_MAIL_HOST); skipped '{}'", subject);
             return;
         }
+        String key = to.toLowerCase(Locale.ROOT);
+        Instant now = Instant.now();
+        Instant previous = lastSent.get(key);
+        if (previous != null && previous.plus(COOLDOWN).isAfter(now)) {
+            log.info("Skipped '{}': another mail went to this address under {}s ago", subject, COOLDOWN.toSeconds());
+            return;
+        }
+        lastSent.put(key, now);
+        Runnable task = () -> deliver(sender, to, subject, body);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    executor.execute(task);
+                }
+            });
+        } else {
+            executor.execute(task);
+        }
+    }
+
+    private void deliver(JavaMailSender sender, String to, String subject, String body) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(to);

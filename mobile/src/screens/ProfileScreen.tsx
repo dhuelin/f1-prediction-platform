@@ -107,10 +107,16 @@ export default function ProfileScreen() {
             setDeleting(true)
             try {
               await deleteAccount()
-              await clearAuth()
             } catch {
               setDeleting(false)
               Alert.alert('Delete account', 'Couldn’t delete your account. Please try again.')
+              return
+            }
+            Alert.alert('Account deleted', 'Your account and data have been erased.')
+            try {
+              await clearAuth()
+            } catch {
+              // Account is already gone server-side; local sign-out failures are harmless.
             }
           },
         },
@@ -150,8 +156,14 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <TouchableOpacity onPress={startEditName} accessibilityRole="button" accessibilityHint="Edit display name">
-            <Text style={[styles.displayName, { color: c.textPrimary }]}>{profile?.username} ✎</Text>
+          <TouchableOpacity
+            onPress={startEditName}
+            accessibilityRole="button"
+            accessibilityLabel={`Display name, ${profile?.username ?? ''}`}
+            accessibilityHint="Edit display name"
+          >
+            <Text style={[styles.displayName, { color: c.textPrimary }]}>{profile?.username}</Text>
+            <Text style={[styles.link, { color: c.primary, textAlign: 'center' }]}>Edit name</Text>
           </TouchableOpacity>
         )}
         <Text style={[styles.email, { color: c.textMuted }]}>{profile?.email}</Text>

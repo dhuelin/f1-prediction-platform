@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -60,7 +60,7 @@ export function ForgotPasswordPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setFieldError('Enter a valid email address.')
       return
     }
@@ -110,9 +110,21 @@ export function ForgotPasswordPage() {
 // ---------------------------------------------------------------------------
 // /reset-password?token=…
 // ---------------------------------------------------------------------------
-export function ResetPasswordPage() {
+/**
+ * Reads ?token= once, then removes it from the address bar and history so the
+ * single-use credential isn't left in browser history or sent as a Referer.
+ */
+function useOneTimeToken(): string {
   const [params] = useSearchParams()
-  const token = params.get('token') ?? ''
+  const [token] = useState(() => params.get('token') ?? '')
+  useEffect(() => {
+    if (token) window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [token])
+  return token
+}
+
+export function ResetPasswordPage() {
+  const token = useOneTimeToken()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [fieldErrors, setFieldErrors] = useState<{ password?: string; confirm?: string }>({})
@@ -199,24 +211,23 @@ export function ResetPasswordPage() {
 // /verify-email?token=…
 // ---------------------------------------------------------------------------
 export function VerifyEmailPage() {
-  const [params] = useSearchParams()
-  const token = params.get('token') ?? ''
+  const token = useOneTimeToken()
+  const started = useRef(false)
   const [state, setState] = useState<'verifying' | 'done' | 'error'>(token ? 'verifying' : 'error')
   const [message, setMessage] = useState('This confirmation link is incomplete.')
 
   useEffect(() => { document.title = 'Confirm email · Pitwall Guru' }, [])
 
   useEffect(() => {
-    if (!token) return
-    let cancelled = false
+    // The token is single-use: never send it twice (React StrictMode runs effects twice).
+    if (!token || started.current) return
+    started.current = true
     authApi.verifyEmail(token)
-      .then(() => { if (!cancelled) setState('done') })
+      .then(() => setState('done'))
       .catch((err: unknown) => {
-        if (cancelled) return
         setMessage(errorMessage(err, { 401: 'This confirmation link has expired or was already used.' }))
         setState('error')
       })
-    return () => { cancelled = true }
   }, [token])
 
   return (

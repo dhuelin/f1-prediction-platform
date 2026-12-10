@@ -26,7 +26,7 @@ class AuthMailerTest {
         JavaMailSender sender = mock(JavaMailSender.class);
         mailer(sender).sendPasswordReset("a@example.com", "tok en");
         ArgumentCaptor<SimpleMailMessage> msg = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(sender).send(msg.capture());
+        verify(sender, timeout(2000)).send(msg.capture());
         assertThat(msg.getValue().getTo()).containsExactly("a@example.com");
         assertThat(msg.getValue().getText()).contains("https://pitwall.guru/reset-password?token=tok+en");
     }
@@ -51,5 +51,15 @@ class AuthMailerTest {
         JavaMailSender sender = mock(JavaMailSender.class);
         doThrow(new MailSendException("down")).when(sender).send(any(SimpleMailMessage.class));
         mailer(sender).sendPasswordReset("a@example.com", "t");
+    }
+
+    @Test
+    void secondMailToSameAddressWithinCooldown_isSkipped() {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        AuthMailer m = mailer(sender);
+        m.sendPasswordReset("Same@Example.com", "t1");
+        m.sendPasswordReset("same@example.com", "t2");
+        verify(sender, timeout(2000).times(1)).send(any(SimpleMailMessage.class));
+        verify(sender, after(300).times(1)).send(any(SimpleMailMessage.class));
     }
 }

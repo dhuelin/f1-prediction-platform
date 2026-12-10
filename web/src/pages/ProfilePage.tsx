@@ -499,6 +499,10 @@ export function ProfilePage() {
             This can’t be undone. Your predictions, scores and league memberships are erased
             immediately. Type <strong className="font-mono text-text-primary">DELETE</strong> to confirm.
           </p>
+          <form
+            id="delete-account-form"
+            onSubmit={(e) => { e.preventDefault(); if (deleteConfirm === 'DELETE' && !deleting) void handleDeleteAccount() }}
+          >
           <input
             value={deleteConfirm}
             onChange={(e) => setDeleteConfirm(e.target.value)}
@@ -506,6 +510,7 @@ export function ProfilePage() {
             autoComplete="off"
             className="w-full rounded-md border border-border bg-surface px-3 py-2 font-mono text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-f1-red"
           />
+          </form>
           {deleteError && <p role="alert" className="text-sm text-red-400">{deleteError}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" disabled={deleting} onClick={() => setDeleteOpen(false)}>

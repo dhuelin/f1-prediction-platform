@@ -44,9 +44,11 @@ public class LeagueUserDeletionListener {
     private void handOver(League league, LeagueMember leaving) {
         List<LeagueMember> others = memberRepository.findByLeagueId(league.getId()).stream()
             .filter(m -> !m.getId().equals(leaving.getId()))
-            .sorted(Comparator.comparing(LeagueMember::getJoinedAt))
+            .sorted(Comparator.comparing(LeagueMember::getJoinedAt).thenComparing(LeagueMember::getUserId))
             .toList();
         if (others.isEmpty()) {
+            // The DB cascade removes the league's members and configs; flushing here lets
+            // the caller's existsById see that the (now stale) membership is gone.
             leagueRepository.delete(league);
             memberRepository.flush();
         } else {

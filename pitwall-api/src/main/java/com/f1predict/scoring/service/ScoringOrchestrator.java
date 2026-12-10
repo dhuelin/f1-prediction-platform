@@ -84,6 +84,9 @@ public class ScoringOrchestrator {
         // Collect distinct league IDs from: (a) all known standings, (b) prior scores for this race
         Set<UUID> leagueIds = new LinkedHashSet<>(standingRepository.findDistinctLeagueIds());
         leagueIds.addAll(raceScoreRepository.findDistinctLeagueIdsByRaceId(raceId));
+        // (c) leagues of everyone who predicted: a new league has no standings until its first scored race.
+        leagueIds.addAll(leagueLookup.leaguesOf(
+            predictions.stream().map(PredictionData::userId).collect(java.util.stream.Collectors.toSet())));
 
         for (UUID leagueId : leagueIds) {
             scoreLeague(leagueId, raceId, sessionType, sessionTypeStr,

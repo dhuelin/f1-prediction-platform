@@ -42,6 +42,11 @@ public class LeagueLookup {
             .toList();
     }
 
+    /** Leagues any of these users belong to, so a league is scored from its first race on. */
+    public java.util.Set<UUID> leaguesOf(java.util.Collection<UUID> userIds) {
+        return userIds.isEmpty() ? java.util.Set.of() : leagues.getLeagueIdsOfUsers(userIds);
+    }
+
     public ScoringConfigData getConfig(UUID leagueId, int raceNumber) {
         return leagues.getEffectiveConfig(leagueId, raceNumber)
             .map(this::toScoringConfig)

@@ -2,13 +2,14 @@ package com.f1predict.f1data.scheduler;
 
 import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.repository.SessionRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
@@ -23,8 +24,12 @@ class RaceWeekendDetectorTest {
     @Mock
     SessionRepository sessionRepository;
 
-    @InjectMocks
     RaceWeekendDetector detector;
+
+    @BeforeEach
+    void setUp() {
+        detector = new RaceWeekendDetector(sessionRepository, Clock.systemUTC());
+    }
 
     @Test
     void isRaceWeekend_returnsFalse_whenNoSessionsInNext5Days() {

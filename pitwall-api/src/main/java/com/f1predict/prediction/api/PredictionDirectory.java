@@ -14,4 +14,12 @@ public interface PredictionDirectory {
 
     /** All locked predictions for a race and session type ("RACE" or "SPRINT"). */
     List<InternalPredictionResponse> getLockedPredictions(String raceId, String sessionType);
+
+    /**
+     * Locks every prediction still open for a race and session type and returns how
+     * many it locked. Scoring calls it first: once a session has results its
+     * predictions are final, even if the lock at qualifying was missed (no
+     * qualifying results, or both events handled at the same time).
+     */
+    int lockRemaining(String raceId, String sessionType);
 }

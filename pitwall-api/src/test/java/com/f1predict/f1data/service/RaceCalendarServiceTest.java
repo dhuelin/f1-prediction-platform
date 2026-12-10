@@ -155,4 +155,32 @@ class RaceCalendarServiceTest {
         var sessions = sessionRepository.findByRaceId(races.get(0).getId());
         assertThat(sessions).hasSize(1);
     }
+
+    @Test
+    void syncCalendar_setsDeadlineAndQualifyingSessions() {
+        var circuit = new JolpicaRaceDto.Circuit(
+            "Shanghai International Circuit",
+            new JolpicaRaceDto.Circuit.Location("Shanghai", "China")
+        );
+        var raceDto = new JolpicaRaceDto(
+            "2", "Chinese Grand Prix", circuit, "2026-03-15", "07:00:00Z",
+            new JolpicaRaceDto.SprintInfo("2026-03-14", "03:00:00Z"),
+            new JolpicaRaceDto.SprintInfo("2026-03-14", "07:00:00Z"),
+            new JolpicaRaceDto.SprintInfo("2026-03-13", "07:30:00Z"),
+            null
+        );
+        when(jolpicaClient.fetchCalendar(2026)).thenReturn(List.of(raceDto));
+
+        raceCalendarService.syncCalendar(2026);
+
+        var race = raceRepository.findBySeason(2026).get(0);
+        assertThat(race.getQualifyingDeadline()).isEqualTo(Instant.parse("2026-03-14T07:00:00Z"));
+        assertThat(race.getCity()).isEqualTo("Shanghai");
+        var sessions = sessionRepository.findByRaceId(race.getId());
+        assertThat(sessions).extracting(Session::getSessionType).containsExactlyInAnyOrder(
+            Session.SessionType.RACE, Session.SessionType.QUALIFYING,
+            Session.SessionType.SPRINT, Session.SessionType.SPRINT_SHOOTOUT);
+        assertThat(sessions).filteredOn(x -> x.getSessionType() == Session.SessionType.SPRINT_SHOOTOUT)
+            .extracting(Session::getScheduledAt).containsExactly(Instant.parse("2026-03-13T07:30:00Z"));
+    }
 }

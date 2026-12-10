@@ -350,6 +350,14 @@ public class LeagueService implements LeagueDirectory {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public java.util.Set<UUID> getLeagueIdsOfUsers(java.util.Collection<UUID> userIds) {
+        return memberRepository.findByUserIdIn(userIds).stream()
+            .map(LeagueMember::getLeagueId)
+            .collect(Collectors.toSet());
+    }
+
+    @Override
     public Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int raceNumber) {
         return configRepository
             .findTopByLeagueIdAndEffectiveFromRaceLessThanEqualOrderByEffectiveFromRaceDesc(leagueId, raceNumber)

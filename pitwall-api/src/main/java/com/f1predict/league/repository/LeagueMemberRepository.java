@@ -10,5 +10,6 @@ public interface LeagueMemberRepository extends JpaRepository<LeagueMember, UUID
     Optional<LeagueMember> findByLeagueIdAndUserId(UUID leagueId, UUID userId);
     List<LeagueMember> findByLeagueId(UUID leagueId);
     List<LeagueMember> findByUserId(UUID userId);
+    List<LeagueMember> findByUserIdIn(java.util.Collection<UUID> userIds);
     long countByLeagueId(UUID leagueId);
 }

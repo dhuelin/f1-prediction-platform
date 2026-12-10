@@ -2,7 +2,7 @@ package com.f1predict.f1data.service;
 
 import com.f1predict.common.events.*;
 import com.f1predict.f1data.client.F1ApiException;
-import com.f1predict.f1data.client.JolpicaClient;
+import com.f1predict.f1data.client.F1Feed;
 import com.f1predict.f1data.dto.jolpica.JolpicaResultDto;
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.RaceResult;
@@ -16,6 +16,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -25,16 +26,19 @@ public class ResultAmendmentService {
 
     private static final Logger log = LoggerFactory.getLogger(ResultAmendmentService.class);
 
-    private final JolpicaClient jolpicaClient;
+    private final F1Feed feed;
+    private final Clock clock;
     private final RaceRepository raceRepository;
     private final RaceResultRepository raceResultRepository;
     private final F1EventPublisher eventPublisher;
 
-    public ResultAmendmentService(JolpicaClient jolpicaClient,
+    public ResultAmendmentService(F1Feed feed,
                                    RaceRepository raceRepository,
                                    RaceResultRepository raceResultRepository,
-                                   F1EventPublisher eventPublisher) {
-        this.jolpicaClient = jolpicaClient;
+                                   F1EventPublisher eventPublisher,
+                                   Clock clock) {
+        this.feed = feed;
+        this.clock = clock;
         this.raceRepository = raceRepository;
         this.raceResultRepository = raceResultRepository;
         this.eventPublisher = eventPublisher;
@@ -42,7 +46,7 @@ public class ResultAmendmentService {
 
     @Scheduled(cron = "0 0 * * * *")
     public void checkForAmendments() {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Instant cutoff = now.minus(48, ChronoUnit.HOURS);
         List<Race> recentRaces = raceRepository.findByRaceDateBetween(cutoff, now);
 
@@ -57,7 +61,7 @@ public class ResultAmendmentService {
 
     @Transactional
     private void checkRaceForAmendments(Race race) {
-        List<JolpicaResultDto> latest = jolpicaClient.fetchRaceResults(race.getSeason(), race.getRound());
+        List<JolpicaResultDto> latest = feed.fetchRaceResults(race.getSeason(), race.getRound());
         if (latest.isEmpty()) return;
 
         List<RaceResult> stored = raceResultRepository.findByRaceIdAndSessionType(
@@ -70,8 +74,8 @@ public class ResultAmendmentService {
 
         for (JolpicaResultDto dto : latest) {
             String code = dto.driver().code();
-            Integer newPosition = parsePosition(dto.position());
-            RaceResult.DriverStatus newStatus = mapStatus(dto.status());
+            Integer newPosition = ResultStatus.position(dto.position());
+            RaceResult.DriverStatus newStatus = ResultStatus.of(dto.status());
 
             RaceResult stored_ = storedByDriver.get(code);
             if (stored_ == null) continue;
@@ -82,7 +86,7 @@ public class ResultAmendmentService {
             if (positionChanged || statusChanged) {
                 stored_.setFinishPosition(newPosition);
                 stored_.setStatus(newStatus);
-                stored_.setAmendedAt(Instant.now());
+                stored_.setAmendedAt(clock.instant());
                 raceResultRepository.save(stored_);
 
                 String reason = (newStatus == RaceResult.DriverStatus.DSQ)
@@ -105,20 +109,5 @@ public class ResultAmendmentService {
                 null,   // fastestLapDriver unknown at amendment time; scoring service handles null
                 0));    // safetyCarsDeployed not applicable for post-race amendments
         }
-    }
-
-    private Integer parsePosition(String position) {
-        if (position == null) return null;
-        try { return Integer.parseInt(position); } catch (NumberFormatException e) { return null; }
-    }
-
-    private RaceResult.DriverStatus mapStatus(String status) {
-        if (status == null) return RaceResult.DriverStatus.DNF;
-        return switch (status.toUpperCase()) {
-            case "DISQUALIFIED" -> RaceResult.DriverStatus.DSQ;
-            case "WITHDRAWN" -> RaceResult.DriverStatus.DNS;
-            case "FINISHED" -> RaceResult.DriverStatus.CLASSIFIED;
-            default -> RaceResult.DriverStatus.DNF;
-        };
     }
 }

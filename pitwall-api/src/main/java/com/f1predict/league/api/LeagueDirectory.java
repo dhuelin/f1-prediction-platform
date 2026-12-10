@@ -1,7 +1,9 @@
 package com.f1predict.league.api;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -26,4 +28,7 @@ public interface LeagueDirectory {
      * empty only when the league has no config rows at all.
      */
     Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int raceNumber);
+
+    /** Every league that at least one of these users is a member of. */
+    Set<UUID> getLeagueIdsOfUsers(Collection<UUID> userIds);
 }

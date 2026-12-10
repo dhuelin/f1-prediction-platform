@@ -11,13 +11,14 @@ import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.publisher.F1EventPublisher;
 import com.f1predict.f1data.repository.RaceRepository;
 import com.f1predict.f1data.repository.RaceResultRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 
@@ -40,8 +41,13 @@ class ResultAmendmentServiceTest {
     @Mock
     private F1EventPublisher eventPublisher;
 
-    @InjectMocks
     private ResultAmendmentService resultAmendmentService;
+
+    @BeforeEach
+    void setUp() {
+        resultAmendmentService = new ResultAmendmentService(
+            jolpicaClient, raceRepository, raceResultRepository, eventPublisher, Clock.systemUTC());
+    }
 
     @Test
     void checkForAmendments_publishesAmendedEvent_whenPositionChanged() {

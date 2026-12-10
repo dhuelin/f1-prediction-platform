@@ -1,6 +1,7 @@
 package com.f1predict.f1data.client;
 
 import com.f1predict.f1data.client.F1ApiException;
+import com.f1predict.f1data.model.Session;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import org.junit.jupiter.api.*;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
@@ -113,5 +114,68 @@ class JolpicaClientTest {
         assertThat(results.get(0).driver().code()).isEqualTo("VER");
         assertThat(results.get(0).isFastestLap()).isTrue();
         assertThat(results.get(1).isFastestLap()).isFalse();
+    }
+
+    @Test
+    void fetchCalendar_readsQualifyingAndSprintQualifyingTimes() {
+        wireMock.stubFor(get(urlEqualTo("/ergast/f1/2026.json"))
+            .willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"MRData":{"RaceTable":{"season":"2026","Races":[
+                      {"round":"2","raceName":"Chinese Grand Prix",
+                       "Circuit":{"circuitName":"Shanghai International Circuit","Location":{"locality":"Shanghai","country":"China"}},
+                       "date":"2026-03-15","time":"07:00:00Z",
+                       "Qualifying":{"date":"2026-03-14","time":"07:00:00Z"},
+                       "Sprint":{"date":"2026-03-14","time":"03:00:00Z"},
+                       "SprintQualifying":{"date":"2026-03-13","time":"07:30:00Z"}}
+                    ]}}}
+                    """)));
+
+        var race = client.fetchCalendar(2026).get(0);
+        assertThat(race.circuit().location().locality()).isEqualTo("Shanghai");
+        assertThat(race.qualifying().date()).isEqualTo("2026-03-14");
+        assertThat(race.sprintShootoutSession().time()).isEqualTo("07:30:00Z");
+    }
+
+    @Test
+    void fetchSessionResults_readsQualifyingAndSprint() {
+        wireMock.stubFor(get(urlEqualTo("/ergast/f1/2026/2/qualifying.json"))
+            .willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"MRData":{"RaceTable":{"Races":[{"QualifyingResults":[
+                        {"position":"1","Driver":{"code":"RUS"}}]}]}}}
+                    """)));
+        wireMock.stubFor(get(urlEqualTo("/ergast/f1/2026/2/sprint.json"))
+            .willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"MRData":{"RaceTable":{"Races":[{"SprintResults":[
+                        {"position":"1","Driver":{"code":"ANT"},"status":"Finished"}]}]}}}
+                    """)));
+
+        assertThat(client.fetchSessionResults(2026, 2, Session.SessionType.QUALIFYING))
+            .extracting(r -> r.driver().code()).containsExactly("RUS");
+        assertThat(client.fetchSessionResults(2026, 2, Session.SessionType.SPRINT))
+            .extracting(r -> r.driver().code()).containsExactly("ANT");
+        assertThat(client.fetchSessionResults(2026, 2, Session.SessionType.SPRINT_SHOOTOUT)).isEmpty();
+    }
+
+    @Test
+    void fetchDrivers_parsesTheEntryList() {
+        wireMock.stubFor(get(urlEqualTo("/ergast/f1/2026/drivers.json?limit=100"))
+            .willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"MRData":{"DriverTable":{"season":"2026","Drivers":[
+                        {"driverId":"russell","permanentNumber":"63","code":"RUS",
+                         "givenName":"George","familyName":"Russell","nationality":"British"}]}}}
+                    """)));
+
+        var drivers = client.fetchDrivers(2026);
+        assertThat(drivers).hasSize(1);
+        assertThat(drivers.get(0).code()).isEqualTo("RUS");
+        assertThat(drivers.get(0).permanentNumber()).isEqualTo("63");
     }
 }

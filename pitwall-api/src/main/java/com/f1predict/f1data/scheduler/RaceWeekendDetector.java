@@ -3,6 +3,7 @@ package com.f1predict.f1data.scheduler;
 import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.repository.SessionRepository;
 import org.springframework.stereotype.Component;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
@@ -12,14 +13,16 @@ public class RaceWeekendDetector {
     private static final long POST_SESSION_BUFFER_HOURS = 3;
 
     private final SessionRepository sessionRepository;
+    private final Clock clock;
 
-    public RaceWeekendDetector(SessionRepository sessionRepository) {
+    public RaceWeekendDetector(SessionRepository sessionRepository, Clock clock) {
         this.sessionRepository = sessionRepository;
+        this.clock = clock;
     }
 
     /** True if any session for the current round is within the next 5 days */
     public boolean isRaceWeekend() {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         return sessionRepository.existsByScheduledAtBetweenAndCompletedFalse(
             now, now.plus(5, ChronoUnit.DAYS));
     }
@@ -45,7 +48,7 @@ public class RaceWeekendDetector {
     }
 
     private boolean isSessionTypeActive(Session.SessionType type) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Instant windowStart = now.minus(POST_SESSION_BUFFER_HOURS, ChronoUnit.HOURS);
         Instant windowEnd = now.plus(PRE_SESSION_BUFFER_MINUTES, ChronoUnit.MINUTES);
         return sessionRepository.existsBySessionTypeAndScheduledAtBetweenAndCompletedFalse(

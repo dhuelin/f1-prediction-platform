@@ -16,6 +16,7 @@ import com.f1predict.prediction.repository.PredictionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -30,20 +31,23 @@ public class PredictionService implements PredictionDirectory {
     private final BonusBetRepository bonusBetRepository;
     private final ScoringDirectory scoring;
     private final F1DataClient f1DataClient;
+    private final Clock clock;
 
     public PredictionService(PredictionRepository predictionRepository,
                              BonusBetRepository bonusBetRepository,
                              ScoringDirectory scoring,
-                             F1DataClient f1DataClient) {
+                             F1DataClient f1DataClient,
+                             Clock clock) {
         this.predictionRepository = predictionRepository;
         this.bonusBetRepository = bonusBetRepository;
         this.scoring = scoring;
         this.f1DataClient = f1DataClient;
+        this.clock = clock;
     }
 
     private void checkDeadline(String raceId) {
         Instant deadline = f1DataClient.getQualifyingDeadline(raceId);
-        if (deadline != null && Instant.now().isAfter(deadline)) {
+        if (deadline != null && clock.instant().isAfter(deadline)) {
             throw new IllegalStateException("Prediction deadline has passed");
         }
     }
@@ -62,6 +66,10 @@ public class PredictionService implements PredictionDirectory {
         prediction.setRaceId(raceId);
         prediction.setSessionType(sessionType);
         prediction.setLocked(false);
+        // Scoring drops predictions updated after the deadline, so stamp them with the app clock.
+        Instant now = clock.instant();
+        prediction.setSubmittedAt(now);
+        prediction.setUpdatedAt(now);
 
         List<PredictionEntry> entries = buildEntries(req.rankedDriverCodes(), prediction);
         prediction.setEntries(entries);
@@ -87,7 +95,7 @@ public class PredictionService implements PredictionDirectory {
         prediction.getEntries().clear();
         List<PredictionEntry> entries = buildEntries(req.rankedDriverCodes(), prediction);
         prediction.getEntries().addAll(entries);
-        prediction.setUpdatedAt(Instant.now());
+        prediction.setUpdatedAt(clock.instant());
 
         Prediction saved = predictionRepository.save(prediction);
         return toResponse(saved);
@@ -115,6 +123,7 @@ public class PredictionService implements PredictionDirectory {
         bet.setBetType(req.betType());
         bet.setStake(req.stake());
         bet.setBetValue(req.betValue());
+        bet.setCreatedAt(clock.instant());
         BonusBet saved = bonusBetRepository.save(bet);
         return new BonusBetResponse(saved.getId(), saved.getBetType(), saved.getStake(), saved.getBetValue());
     }
@@ -132,6 +141,17 @@ public class PredictionService implements PredictionDirectory {
                 .map(b -> new BonusBetResponse(b.getId(), b.getBetType(), b.getStake(), b.getBetValue()))
                 .toList())
             .orElse(List.of());
+    }
+
+    @Override
+    @Transactional
+    public int lockRemaining(String raceId, String sessionType) {
+        List<Prediction> open = predictionRepository.findByRaceIdAndSessionType(raceId, sessionType).stream()
+            .filter(p -> !p.isLocked())
+            .toList();
+        open.forEach(p -> p.setLocked(true));
+        predictionRepository.saveAll(open);
+        return open.size();
     }
 
     @Override

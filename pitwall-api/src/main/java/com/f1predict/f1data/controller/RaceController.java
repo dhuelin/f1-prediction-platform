@@ -12,9 +12,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 
@@ -24,10 +24,12 @@ public class RaceController {
 
     private final RaceRepository raceRepository;
     private final RaceResultRepository raceResultRepository;
+    private final Clock clock;
 
-    public RaceController(RaceRepository raceRepository, RaceResultRepository raceResultRepository) {
+    public RaceController(RaceRepository raceRepository, RaceResultRepository raceResultRepository, Clock clock) {
         this.raceRepository = raceRepository;
         this.raceResultRepository = raceResultRepository;
+        this.clock = clock;
     }
 
     // --- DTOs ---
@@ -61,9 +63,8 @@ public class RaceController {
 
     // --- Helpers ---
 
-    private static String computeStatus(Race race) {
+    private static String computeStatus(Race race, Instant now) {
         if (race.getRaceDate() == null) return "upcoming";
-        Instant now = Instant.now();
         // Live window: qualifying deadline passed but race is within ~4 hours ago
         if (race.getQualifyingDeadline() != null && race.getQualifyingDeadline().isAfter(now)) {
             return "upcoming";
@@ -79,7 +80,7 @@ public class RaceController {
         return "live";
     }
 
-    private static RaceResponse toResponse(Race race) {
+    private static RaceResponse toResponse(Race race, Instant now) {
         return new RaceResponse(
             race.getId(),
             race.getRaceName(),
@@ -90,7 +91,7 @@ public class RaceController {
             race.getQualifyingDeadline() != null ? race.getQualifyingDeadline().toString() : null,
             race.getRound(),
             race.getSeason(),
-            computeStatus(race),
+            computeStatus(race, now),
             race.isSprintWeekend()
         );
     }
@@ -108,12 +109,12 @@ public class RaceController {
     /** GET /f1/races/next — upcoming race closest to now */
     @GetMapping("/next")
     public ResponseEntity<RaceResponse> getNextRace() {
-        int season = LocalDate.now(ZoneOffset.UTC).getYear();
-        Instant now = Instant.now();
+        int season = LocalDate.now(clock).getYear();
+        Instant now = clock.instant();
         return raceRepository.findBySeason(season).stream()
             .filter(r -> r.getRaceDate() == null || r.getRaceDate().isAfter(now))
             .min(Comparator.comparing(r -> r.getRaceDate() != null ? r.getRaceDate() : Instant.MAX))
-            .map(race -> ResponseEntity.ok(toResponse(race)))
+            .map(race -> ResponseEntity.ok(toResponse(race, now)))
             .orElse(ResponseEntity.notFound().build());
     }
 

@@ -96,7 +96,7 @@ export default function LeaguesScreen() {
           <TouchableOpacity onPress={() => navigation.navigate('LeagueDetail', { leagueId: item.id, leagueName: item.name })}>
             <Card style={styles.leagueCard}>
               <Text style={[styles.leagueName, { color: c.textPrimary }]}>{item.name}</Text>
-              {item.founding && <Badge label="Founding league" variant="primary" />}
+              {item.founding && <View style={{ marginBottom: 4 }}><Badge label="Founding league" variant="primary" /></View>}
               <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{item.memberCount} members · Code: {item.inviteCode}</Text>
             </Card>
           </TouchableOpacity>

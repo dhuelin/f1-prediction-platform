@@ -116,7 +116,7 @@ export default function LeagueDetailScreen() {
     <ScreenWrapper>
       <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
         <Text style={[styles.leagueName, { color: c.textPrimary }]}>{league?.name}</Text>
-        {league?.founding && <Badge label="Founding league" variant="primary" />}
+        {league?.founding && <View style={{ marginTop: 4 }}><Badge label="Founding league" variant="primary" /></View>}
         <Text style={[styles.leagueMeta, { color: c.textMuted }]}>
           {league?.memberCount} members · Invite: {league?.inviteCode}
         </Text>

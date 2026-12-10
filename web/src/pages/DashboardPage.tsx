@@ -11,7 +11,7 @@ export function DashboardPage() {
         <h1 className="text-2xl font-bold text-text-primary">
           Welcome back, {user?.displayName ?? 'Driver'}
         </h1>
-        <p className="mt-1 text-text-secondary">2026 Formula 1 Season</p>
+        <p className="mt-1 text-text-secondary">Race predictions with friends</p>
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -17,7 +17,7 @@ Notifications.setNotificationHandler({
 
 // ---- Deep link config (maps notification payloads to routes) ----
 export const linking = {
-  prefixes: [Linking.createURL('/'), 'f1predict://'],
+  prefixes: [Linking.createURL('/'), 'pitwallguru://'],
   config: {
     screens: {
       LeaguesTab: {
@@ -65,7 +65,7 @@ export async function registerForPushNotifications(): Promise<void> {
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'F1 Predict',
+      name: 'Pitwall Guru',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#E10600',

@@ -25,7 +25,7 @@ public class PushConfig {
 
     @Value("${apns.team-id:}") private String apnsTeamId;
     @Value("${apns.key-id:}") private String apnsKeyId;
-    @Value("${apns.bundle-id:com.f1predict.app}") private String apnsBundleId;
+    @Value("${apns.bundle-id:dev.huelin.pitwallguru}") private String apnsBundleId;
     @Value("${apns.auth-key:}") private String apnsAuthKey;
     @Value("${apns.production:false}") private boolean apnsProduction;
     @Value("${fcm.credentials-json:}") private String fcmCredentialsJson;

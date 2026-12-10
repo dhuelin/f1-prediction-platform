@@ -1,13 +1,13 @@
-# Google Play Metadata — F1 Predict (Android)
+# Google Play Metadata — Pitwall Guru (Android)
 
 ## App Name
-F1 Predict
+Pitwall Guru: Race Predictions
 
 ## Short Description (80 chars max)
-Predict F1 race results and compete in friends leagues.
+Call the top 10, back your bets and beat your friends every race weekend.
 
 ## Full Description (4000 chars max)
-F1 Predict lets you compete with friends by predicting Formula 1 race outcomes.
+Pitwall Guru lets you compete with friends by predicting race outcomes.
 
 **How it works:**
 Predict the top 10 finishing order before each qualifying session closes. The closer your predictions, the more points you score. Exact position = 10 points. One position off = 7 points. Two positions off = 2 points.
@@ -22,26 +22,28 @@ Create a private league with friends and customise the scoring to your group's p
 During the race, watch live positions update in real-time. See your projected score if the race ended right now. An orange highlight shows any driver within 2 positions of your predicted slot — a live battle that could change your score.
 
 **Supports:**
-- Full 2025 F1 calendar including sprint race weekends
-- Real-time race positions via the official OpenF1 API
+- The full season calendar, including sprint weekends
+- Real-time race positions via the community OpenF1 API
 - Push notifications for race reminders and results
 - Dark and light mode
+
+Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies.
 
 ## Category
 Sports
 
 ## Content Rating
-Everyone (PEGI 3 / Everyone)
-No violence, no gambling (no real money), no user-generated content moderation issues.
+Answer the IARC questionnaire with simulated gambling: yes (bonus bets stake points, never money). Expect PEGI 12 / Teen.
+No violence, no real-money gambling, no user-generated content moderation issues.
 
 ## Tags
-F1, Formula 1, racing, fantasy sports, predictions, sports league
+racing, motorsport, predictions, fantasy sports, sports league, friends
 
 ## Contact Email
-support@f1predict.app
+support@pitwall.guru
 
 ## Privacy Policy URL
-https://f1predict.app/privacy
+https://pitwall.guru/privacy
 
 ## Screenshots Required
 - Phone: 1080×1920 minimum, up to 8 screenshots
@@ -60,4 +62,4 @@ https://f1predict.app/privacy
 - Data collected: Name, Email Address, App interactions, App activity
 - Data shared: None
 - All data encrypted in transit: Yes
-- User can request deletion: Yes — via privacy@f1predict.app
+- User can request deletion: Yes — via privacy@pitwall.guru

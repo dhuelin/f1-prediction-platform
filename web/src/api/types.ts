@@ -1,5 +1,5 @@
 // ============================================================
-// Shared TypeScript interfaces for the F1 Prediction Platform
+// Shared TypeScript interfaces for the Pitwall Guru
 // ============================================================
 
 // --- Auth ---

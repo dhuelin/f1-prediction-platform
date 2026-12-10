@@ -5,6 +5,7 @@ import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.service.ResultIngestionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
@@ -50,7 +51,8 @@ public class SimulationService {
     private int autoAdvanceSeconds;
 
     public SimulationService(SimulationClock clock, ReplaySeason season, ResultIngestionService ingestion,
-                             SimStateRepository stateRepository, TaskScheduler scheduler) {
+                             SimStateRepository stateRepository,
+                             @Qualifier("taskScheduler") TaskScheduler scheduler) {
         this.clock = clock;
         this.season = season;
         this.ingestion = ingestion;

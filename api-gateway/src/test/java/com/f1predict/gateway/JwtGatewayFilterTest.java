@@ -193,7 +193,7 @@ class JwtGatewayFilterTest {
     void internalPath_isRefusedEvenWithValidJwt(String path) {
         String token = Jwts.builder().subject("user-1").signWith(testKey).compact();
         MockServerWebExchange exchange = MockServerWebExchange.from(
-            MockServerHttpRequest.get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).build());
+            MockServerHttpRequest.get(java.net.URI.create(path)).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).build());
         boolean[] routed = {false};
         GatewayFilterChain chain = ex -> { routed[0] = true; return Mono.empty(); };
 

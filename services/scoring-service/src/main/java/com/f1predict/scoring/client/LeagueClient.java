@@ -81,7 +81,7 @@ public class LeagueClient {
                 node.path("activeBets").path("scDeployed").asBoolean(true),
                 node.path("activeBets").path("scCount").asBoolean(true),
                 node.path("sprintScoringEnabled").asBoolean(true),
-                node.path("maxStakePerBet").isNull() ? null : node.path("maxStakePerBet").asInt()
+                node.hasNonNull("maxStakePerBet") ? node.path("maxStakePerBet").asInt() : null
             );
         } catch (Exception e) {
             log.warn("Failed to parse scoring config — using defaults", e);

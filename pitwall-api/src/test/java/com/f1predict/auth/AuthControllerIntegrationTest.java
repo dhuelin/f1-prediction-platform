@@ -23,7 +23,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
-@AutoConfigureMockMvc
+// The edge filter (JWT -> X-User-Id) runs in front of the app in production;
+// these tests call the controllers as it would, with X-User-Id already set.
+// EdgeFilterTest covers the filter itself.
+@AutoConfigureMockMvc(addFilters = false)
 @Testcontainers
 class AuthControllerIntegrationTest {
 
@@ -33,9 +36,6 @@ class AuthControllerIntegrationTest {
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        // auth-service had no RabbitMQ listeners; the consolidated app has eight,
-        // and no test drives them through the broker.
-        registry.add("spring.rabbitmq.listener.simple.auto-startup", () -> "false");
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
     }

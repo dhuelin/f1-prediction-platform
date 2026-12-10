@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: 8080
 
 spring:
   application:
@@ -12,17 +12,16 @@ spring:
     hibernate:
       ddl-auto: validate
     show-sql: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
   flyway:
     locations: classpath:db/migration
-  rabbitmq:
-    host: localhost
-    port: 5672
-    username: f1predict
-    password: f1predict  # dev default — override via env var in production
   # NOTE: SecurityAutoConfiguration is deliberately NOT excluded here. The auth
   # domain needs Spring Security for BCryptPasswordEncoder, and its SecurityConfig
-  # sets anyRequest().permitAll() — the api-gateway remains the authentication
-  # boundary, exactly as before consolidation.
+  # sets anyRequest().permitAll(). Authentication is com.f1predict.edge.EdgeFilter,
+  # which took over from the api-gateway.
 
 auth:
   # Writes email-verification and password-reset tokens to the log so the flows can
@@ -55,8 +54,13 @@ apns:
 fcm:
   credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
 
-services:
-  # f1-data-service remains a separate deployable, so this stays an HTTP hop.
-  # The former scoring-url / prediction-url / league-url settings are gone —
-  # those are direct method calls now.
-  f1data-url: ${SERVICES_F1DATA_URL:http://localhost:8085}
+f1:
+  jolpica:
+    base-url: https://api.jolpi.ca
+  openf1:
+    base-url: https://api.openf1.org
+
+cors:
+  # Browser origins allowed to call the API with credentials. Comma-separated
+  # in CORS_ALLOWED_ORIGINS to override.
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:https://app.pitwall.guru,https://app.test.pitwall.guru,http://localhost:3000,http://localhost:5173}

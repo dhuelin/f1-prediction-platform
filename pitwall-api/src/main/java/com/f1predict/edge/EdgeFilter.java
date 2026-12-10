@@ -1,0 +1,128 @@
+package com.f1predict.edge;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import javax.crypto.SecretKey;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * What the api-gateway used to do in front of the app, now done in it.
+ *
+ * <ol>
+ *   <li><b>Authentication.</b> Requests under a protected prefix need a valid
+ *       JWT (Authorization: Bearer, or ?token= on /ws, since a browser cannot
+ *       set headers on a WebSocket upgrade). Missing or bad token: 401.</li>
+ *   <li><b>X-User-Id.</b> Controllers trust this header. Whatever the client
+ *       sent is always removed, on every path, and replaced by the JWT's
+ *       subject when there is one. Otherwise a client could name any user.</li>
+ *   <li><b>No internal endpoints.</b> Any path with an "internal" segment is a
+ *       404 from outside: those endpoints were for service-to-service calls
+ *       that are now in-process.</li>
+ *   <li><b>Rate limit on joining a league.</b> POST /leagues/join is the one
+ *       place a code alone grants access to a private league, so each user
+ *       gets 6 attempts back-to-back, then one every 10 seconds.</li>
+ * </ol>
+ *
+ * The per-client limit on /auth is enforced by nginx at the edge
+ * (.github/deploy/nginx-pitwall.conf), where the client address is reliable.
+ */
+public class EdgeFilter extends OncePerRequestFilter {
+
+    /**
+     * API path prefixes that require a valid JWT. Matched as "equals the prefix,
+     * or the prefix followed by /", so a collection root such as POST /leagues
+     * is covered and an unrelated /leaguesfoo is not.
+     */
+    static final List<String> PROTECTED_PREFIXES = List.of(
+        "/auth/me",           // current-user profile; the rest of /auth is pre-auth
+        "/f1",
+        "/predictions",
+        "/leagues",
+        "/scores",
+        "/notifications",
+        "/analytics",
+        "/ws"
+    );
+
+    private final SecretKey key;
+    private final TokenBucketLimiter joinLimiter;
+
+    public EdgeFilter(String jwtSecret, TokenBucketLimiter joinLimiter) {
+        this.key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        this.joinLimiter = joinLimiter;
+    }
+
+    static boolean requiresAuth(String path) {
+        return PROTECTED_PREFIXES.stream()
+            .anyMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/"));
+    }
+
+    static boolean isInternal(String path) {
+        return Arrays.stream(path.split("/")).anyMatch("internal"::equalsIgnoreCase);
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                    FilterChain chain) throws ServletException, IOException {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+
+        if (isInternal(path)) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+
+        // CORS preflights carry no credentials; the CORS filter ahead of this one answers them.
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || !requiresAuth(path)) {
+            chain.doFilter(new UserIdRequest(request, null), response);
+            return;
+        }
+
+        String userId = verifiedUserId(request, path);
+        if (userId == null) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
+
+        if ("POST".equalsIgnoreCase(request.getMethod()) && path.equals("/leagues/join")
+                && !joinLimiter.tryAcquire(userId)) {
+            response.setHeader(HttpHeaders.RETRY_AFTER, "10");
+            response.sendError(429);
+            return;
+        }
+
+        chain.doFilter(new UserIdRequest(request, userId), response);
+    }
+
+    /** The JWT subject, or null if there is no valid token. */
+    private String verifiedUserId(HttpServletRequest request, String path) {
+        String token = null;
+        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            token = authHeader.substring(7);
+        } else if (path.equals("/ws") || path.startsWith("/ws/")) {
+            token = request.getParameter("token");
+        }
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        try {
+            Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            String subject = claims.getSubject();
+            return subject == null || subject.isBlank() ? null : subject;
+        } catch (JwtException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+}

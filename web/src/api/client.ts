@@ -56,10 +56,18 @@ apiClient.interceptors.response.use(
     }
 
     // Only attempt refresh on 401 and not on the refresh endpoint itself
+    // Only a request that carried a session can have an expired session. Logged-out
+    // calls (login, reset-password with a stale link, verify-email…) must surface their
+    // own 401 instead of bouncing the user to the login page.
+    const hadSession = Boolean(originalRequest.headers?.Authorization)
     const isAuthEndpoint =
+      !hadSession ||
       originalRequest.url?.includes('/auth/login') ||
       originalRequest.url?.includes('/auth/register') ||
-      originalRequest.url?.includes('/auth/refresh')
+      originalRequest.url?.includes('/auth/refresh') ||
+      originalRequest.url?.includes('/auth/forgot-password') ||
+      originalRequest.url?.includes('/auth/reset-password') ||
+      originalRequest.url?.includes('/auth/verify-email')
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       if (isRefreshing) {

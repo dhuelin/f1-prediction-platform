@@ -40,9 +40,10 @@ export function AppLayout({ children }: AppLayoutProps) {
           {/* Logo */}
           <Link
             to="/"
-            className="text-lg font-bold tracking-tight text-text-primary hover:opacity-80 transition-opacity"
+            className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-text-primary hover:opacity-80 transition-opacity"
           >
-            Pitwall <span className="text-f1-red">Guru</span>
+            <img src="/favicon.svg" alt="" width={26} height={26} className="rounded-md" />
+            <span>Pitwall <span className="text-f1-red">Guru</span></span>
           </Link>
 
           {/* Desktop nav links */}

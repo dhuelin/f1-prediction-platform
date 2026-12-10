@@ -54,7 +54,9 @@ class AuthLogoutTest {
             refreshTokenRepository, passwordResetTokenRepository,
             emailVerificationTokenRepository,
             900L, 2592000L,
-            false);
+            false,
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
+            org.mockito.Mockito.mock(com.f1predict.auth.service.AuthMailer.class));
     }
 
     /** Mirrors AuthService's private hashToken (SHA-256, lower-case hex). */

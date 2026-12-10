@@ -1,6 +1,6 @@
-# F1 Prediction Platform
+# Pitwall Guru
 
-A social Formula 1 race prediction platform where friends compete in private leagues by predicting race outcomes and earning points. Supports top-10 finishing order predictions, bonus bets, a live race dashboard, and push notifications.
+Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction platform where friends compete in private leagues by predicting race outcomes and earning points. Supports top-10 finishing order predictions, bonus bets, a live race dashboard, and push notifications.
 
 ## Tech Stack
 
@@ -16,6 +16,8 @@ A social Formula 1 race prediction platform where friends compete in private lea
 | Notifications | APNs (Pushy) + FCM (Firebase Admin SDK) |
 | CI/CD | GitHub Actions — build, test, Docker image push, SSH deploy |
 | Mobile release | EAS Build + EAS Submit (App Store + Google Play) |
+
+> Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies. Never use F1, Formula 1, Formula One or Grand Prix in the app name, logo, store keywords or domain.
 
 ---
 

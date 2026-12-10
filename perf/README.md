@@ -1,6 +1,6 @@
 # Performance Tests
 
-Load tests for the F1 Prediction Platform using [k6](https://k6.io/).
+Load tests for the Pitwall Guru using [k6](https://k6.io/).
 
 ## Prerequisites
 
@@ -34,7 +34,7 @@ k6 run perf/scripts/auth.js && k6 run perf/scripts/predictions.js && k6 run perf
 Set `BASE_URL` to override the default `http://localhost:8080`:
 
 ```bash
-k6 run -e BASE_URL=https://api.staging.f1predict.app perf/scripts/auth.js
+k6 run -e BASE_URL=https://test.pitwall.guru perf/scripts/auth.js
 ```
 
 ## Thresholds

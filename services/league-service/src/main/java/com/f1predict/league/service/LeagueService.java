@@ -8,6 +8,9 @@ import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
 import com.f1predict.league.repository.ScoringConfigRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +25,7 @@ public class LeagueService {
     private final LeagueMemberRepository memberRepository;
     private final ScoringConfigRepository configRepository;
     private final ScoringClient scoringClient;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public LeagueService(LeagueRepository leagueRepository,
                          LeagueMemberRepository memberRepository,
@@ -117,6 +121,43 @@ public class LeagueService {
         return toConfigResponse(config);
     }
 
+    @Transactional(readOnly = true)
+    public List<InternalMemberResponse> getInternalMembers(UUID leagueId) {
+        requireLeague(leagueId);
+        return memberRepository.findByLeagueId(leagueId).stream()
+            .map(m -> new InternalMemberResponse(m.getUserId(), m.getCatchUpPoints()))
+            .toList();
+    }
+
+    /**
+     * Config in force for the given race: the latest version whose effectiveFromRace is
+     * at or before raceNumber. If every version starts later (e.g. a config created
+     * mid-season), the earliest version applies.
+     */
+    @Transactional(readOnly = true)
+    public InternalScoringConfigResponse getConfigForRace(UUID leagueId, int raceNumber) {
+        requireLeague(leagueId);
+        List<ScoringConfig> versions = configRepository.findByLeagueIdOrderByEffectiveFromRaceDesc(leagueId);
+        if (versions.isEmpty()) {
+            throw new NoSuchElementException("No scoring config found");
+        }
+        ScoringConfig c = versions.stream()
+            .filter(v -> v.getEffectiveFromRace() <= raceNumber)
+            .findFirst()
+            .orElse(versions.get(versions.size() - 1));
+        return new InternalScoringConfigResponse(
+            c.getEffectiveFromRace(),
+            c.getPredictionDepth(),
+            c.getExactPositionPoints(),
+            parseJson(c.getOffsetTiers()),
+            c.getInRangePoints(),
+            c.getBetMultiplier(),
+            parseJson(c.getActiveBets()),
+            c.isSprintScoringEnabled(),
+            c.getMaxStakePerBet()
+        );
+    }
+
     @Transactional
     public ScoringConfigResponse updateConfig(UUID leagueId, UUID adminUserId, UpdateScoringConfigRequest req, int nextRaceNumber) {
         League league = leagueRepository.findById(leagueId)
@@ -205,6 +246,20 @@ public class LeagueService {
             c.isSprintScoringEnabled(),
             c.getMaxStakePerBet()
         );
+    }
+
+    private void requireLeague(UUID leagueId) {
+        if (!leagueRepository.existsById(leagueId)) {
+            throw new NoSuchElementException("League not found");
+        }
+    }
+
+    private JsonNode parseJson(String json) {
+        try {
+            return json == null ? null : objectMapper.readTree(json);
+        } catch (JsonProcessingException e) {
+            throw new java.io.UncheckedIOException("Stored scoring config is not valid JSON", e);
+        }
     }
 
     private String generateInviteCode() {

@@ -36,6 +36,14 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
         "/ws/"
     );
 
+    /**
+     * Matches an "internal" path segment, e.g. /leagues/{id}/internal/members.
+     * Service-to-service endpoints use this segment and must never be reachable
+     * from outside the Docker network.
+     */
+    private static final java.util.regex.Pattern INTERNAL_SEGMENT =
+        java.util.regex.Pattern.compile("(^|/)internal(/|;|$)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
     private final SecretKey key;
 
     public JwtGatewayFilter(@Value("${jwt.secret}") String secret) {
@@ -45,6 +53,11 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getPath().value();
+
+        if (isInternalPath(path)) {
+            exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
+            return exchange.getResponse().setComplete();
+        }
 
         // Only apply JWT validation to known protected API prefixes.
         // /auth/** and all static web assets pass through without a token.
@@ -85,6 +98,23 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
             exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
             return exchange.getResponse().setComplete();
         }
+    }
+
+
+    public static boolean isInternalPath(String rawPath) {
+        String decoded = rawPath;
+        // Decode repeatedly so double-encoded segments (%2569nternal) are caught too.
+        for (int i = 0; i < 3; i++) {
+            String next;
+            try {
+                next = java.net.URLDecoder.decode(decoded.replace("+", "%2B"), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                return true; // malformed encoding: refuse rather than guess
+            }
+            if (next.equals(decoded)) break;
+            decoded = next;
+        }
+        return INTERNAL_SEGMENT.matcher(decoded.replace('\\', '/')).find();
     }
 
     // WebSocket clients cannot send Authorization headers during the HTTP upgrade handshake,

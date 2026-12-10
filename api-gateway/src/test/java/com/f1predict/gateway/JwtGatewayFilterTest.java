@@ -180,4 +180,31 @@ class JwtGatewayFilterTest {
 
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "/predictions/BAHRAIN_2027/internal/all",
+        "/leagues/00000000-0000-0000-0000-000000000000/internal/members",
+        "/leagues/x/INTERNAL/config",
+        "/leagues/x/%69nternal/members",
+        "/leagues/x/%2569nternal/members",
+        "/leagues/x/internal;jsessionid=1/members"
+    })
+    void internalPath_isRefusedEvenWithValidJwt(String path) {
+        String token = Jwts.builder().subject("user-1").signWith(testKey).compact();
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).build());
+        boolean[] routed = {false};
+        GatewayFilterChain chain = ex -> { routed[0] = true; return Mono.empty(); };
+
+        filter.filter(exchange, chain).block();
+
+        assertThat(routed[0]).isFalse();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void pathMerelyContainingInternalWord_isNotRefused() {
+        assertThat(JwtGatewayFilter.isInternalPath("/leagues/internationals")).isFalse();
+    }
 }

@@ -228,4 +228,63 @@ class LeagueControllerIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.adminUserId").value(memberId.toString()));
     }
+
+    private String createLeague(String name) throws Exception {
+        String response = mockMvc.perform(post("/leagues")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", adminId)
+                .content("{\"name\":\"" + name + "\"}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        return response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+    }
+
+    @Test
+    void internalMembers_listsEveryMemberWithCatchUpPoints() throws Exception {
+        String leagueId = createLeague("Internal Members League");
+        mockMvc.perform(post("/leagues/" + leagueId + "/join")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", memberId))
+            .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/leagues/" + leagueId + "/internal/members"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[*].userId", org.hamcrest.Matchers.containsInAnyOrder(
+                adminId.toString(), memberId.toString())))
+            .andExpect(jsonPath("$[0].catchUpPoints").isNumber());
+    }
+
+    @Test
+    void internalMembers_unknownLeague_returns404() throws Exception {
+        mockMvc.perform(get("/leagues/" + UUID.randomUUID() + "/internal/members"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void internalConfig_returnsStructuredJsonAndVersionForRace() throws Exception {
+        String leagueId = createLeague("Internal Config League");
+        mockMvc.perform(put("/leagues/" + leagueId + "/config?nextRace=5")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", adminId)
+                .content("""
+                    {"predictionDepth":5}
+                    """))
+            .andExpect(status().isOk());
+
+        // Race 3 still uses the original config
+        mockMvc.perform(get("/leagues/" + leagueId + "/internal/config?raceNumber=3"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.effectiveFromRace").value(1))
+            .andExpect(jsonPath("$.predictionDepth").value(10))
+            .andExpect(jsonPath("$.offsetTiers[0].offset").value(1))
+            .andExpect(jsonPath("$.offsetTiers[0].points").value(7))
+            .andExpect(jsonPath("$.activeBets.fastestLap").value(true));
+
+        // From race 5 the new config applies
+        mockMvc.perform(get("/leagues/" + leagueId + "/internal/config?raceNumber=5"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.effectiveFromRace").value(5))
+            .andExpect(jsonPath("$.predictionDepth").value(5));
+    }
 }

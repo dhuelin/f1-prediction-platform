@@ -1,4 +1,6 @@
 import { inviteUrl, shareInvite } from '@/lib/invite'
+import { shareCardImage, shareFileName, standingsRows } from '@/lib/shareImage'
+import * as f1Api from '@/api/f1data'
 import { useEffect, useState } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -122,6 +124,8 @@ export function LeagueDetailPage() {
   const [confirmTransferUserId, setConfirmTransferUserId] = useState<string | null>(null)
   const [shareNote, setShareNote] = useState<string | null>(null)
   const [transferring, setTransferring] = useState(false)
+  const [sharingStandings, setSharingStandings] = useState(false)
+  const [standingsNote, setStandingsNote] = useState<string | null>(null)
 
   const [activeTab, setActiveTab] = useState(0)
 
@@ -192,6 +196,39 @@ export function LeagueDetailPage() {
     }
     setLeaving(false)
     setConfirmLeaveOpen(false)
+  }
+
+  async function handleShareStandings() {
+    if (!league || !standings || standings.length === 0) return
+    setSharingStandings(true)
+    setStandingsNote(null)
+    try {
+      // "after <race>": the latest finished race. Leave it out if the calendar fails.
+      let after = ''
+      try {
+        const calendar = await f1Api.getCalendar()
+        const last = calendar.races
+          .filter((r) => r.status === 'finished')
+          .sort((a, b) => b.raceDateTime.localeCompare(a.raceDateTime))[0]
+        if (last) after = `after ${last.name}`
+      } catch {
+        // The image still works without the race name.
+      }
+      const result = await shareCardImage(
+        {
+          eyebrow: league.name,
+          title: after ? `Standings ${after}` : 'Standings',
+          rows: standingsRows(standings, usernameFor, user?.id),
+        },
+        shareFileName(league.name),
+        `${league.name} standings on Pitwall Guru`,
+      )
+      if (result === 'downloaded') setStandingsNote('Image saved. Share it from your downloads.')
+    } catch {
+      setStandingsNote('Couldn’t create the image. Try again.')
+    } finally {
+      setSharingStandings(false)
+    }
   }
 
   async function handleShare() {
@@ -322,15 +359,30 @@ export function LeagueDetailPage() {
             <div className="flex items-center justify-between">
               <span className="font-semibold text-text-primary">Leaderboard</span>
               {standings && standings.length > 0 && (
-                <span className="text-xs text-text-muted">
-                  {standings.length} ranked
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-text-muted">
+                    {standings.length} ranked
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={sharingStandings}
+                    onClick={() => void handleShareStandings()}
+                  >
+                    Share standings
+                  </Button>
+                </div>
               )}
             </div>
           }
           noPadding
         >
           <div className="p-3 space-y-1">
+            {standingsNote && (
+              <p className="px-3 pb-2 text-xs text-text-secondary" role="status" aria-live="polite">
+                {standingsNote}
+              </p>
+            )}
             {standingsError ? (
               <ErrorState message="Couldn’t load the leaderboard." onRetry={() => setReload((n) => n + 1)} />
             ) : !standings || standings.length === 0 ? (

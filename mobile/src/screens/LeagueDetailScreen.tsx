@@ -8,6 +8,8 @@ import { useAuthStore } from '@/store/authStore'
 import { useTheme } from '@/hooks/useTheme'
 import { getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
+import { getCurrentSeasonCalendar } from '@/api/f1data'
+import { standingsRows, useShareCard } from '@/share/ShareCard'
 import type { League, LeagueMember, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
@@ -27,6 +29,7 @@ export default function LeagueDetailScreen() {
   const [leaving, setLeaving] = useState(false)
   const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList>>()
   const userId = useAuthStore(s => s.user?.id)
+  const { host: shareHost, share: shareCard, sharing } = useShareCard()
 
   useEffect(() => {
     const load = async () => {
@@ -110,6 +113,27 @@ export default function LeagueDetailScreen() {
   const usernameFor = (userId: string) =>
     usernameById.get(userId) ?? `User ${userId.slice(0, 8)}`
 
+  const shareStandings = async () => {
+    if (!league || standings.length === 0) return
+    // "after <race>": the latest finished race. Leave it out if the calendar fails.
+    let after = ''
+    try {
+      const calendar = await getCurrentSeasonCalendar()
+      const last = calendar.races
+        .filter(r => r.status === 'finished')
+        .sort((a, b) => b.raceDateTime.localeCompare(a.raceDateTime))[0]
+      if (last) after = `after ${last.name}`
+    } catch { /* the image works without it */ }
+    await shareCard(
+      {
+        eyebrow: league.name,
+        title: after ? `Standings ${after}` : 'Standings',
+        rows: standingsRows(standings, usernameFor, userId),
+      },
+      `${league.name} standings`,
+    )
+  }
+
   const renderStanding = ({ item, index }: { item: Standing; index: number }) => {
     const username = usernameFor(item.userId)
     const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : null
@@ -148,7 +172,12 @@ export default function LeagueDetailScreen() {
         keyExtractor={s => s.userId}
         renderItem={renderStanding}
         ListHeaderComponent={
-          <Text style={[styles.sectionTitle, { color: c.textMuted }]}>STANDINGS</Text>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: c.textMuted }]}>STANDINGS</Text>
+            {standings.length > 0 && (
+              <Button label="Share standings" variant="outline" onPress={() => void shareStandings()} loading={sharing} />
+            )}
+          </View>
         }
         contentContainerStyle={styles.list}
         ListEmptyComponent={
@@ -162,6 +191,7 @@ export default function LeagueDetailScreen() {
           ) : null
         }
       />
+      {shareHost}
     </ScreenWrapper>
   )
 }
@@ -172,7 +202,8 @@ const styles = StyleSheet.create({
   header: { padding: spacing.md, borderBottomWidth: 1, marginBottom: spacing.sm },
   leagueName: { fontSize: typography.sizes.xl, fontWeight: '700' },
   leagueMeta: { fontSize: typography.sizes.sm, marginTop: 4 },
-  sectionTitle: { fontSize: typography.sizes.xs, fontWeight: '700', letterSpacing: 1.5, marginBottom: spacing.sm, paddingHorizontal: spacing.md },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md, marginBottom: spacing.sm },
+  sectionTitle: { fontSize: typography.sizes.xs, fontWeight: '700', letterSpacing: 1.5 },
   list: { paddingBottom: 40 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderBottomWidth: 1, gap: spacing.sm },
   rank: { width: 28, fontSize: typography.sizes.base, fontWeight: '700', textAlign: 'center' },

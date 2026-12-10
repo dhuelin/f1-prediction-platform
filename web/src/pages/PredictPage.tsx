@@ -19,6 +19,7 @@ import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import type { BetType, Driver, Prediction, Race } from '@/api/types'
 import { cn } from '@/lib/utils'
+import { shareCardImage, shareFileName } from '@/lib/shareImage'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -127,6 +128,9 @@ export function PredictPage() {
   const [existingPrediction, setExistingPrediction] = useState<Prediction | null>(null)
   const [isUpdateMode, setIsUpdateMode] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
+  /** The ranking as last saved on the server: what the share image shows. */
+  const [savedCodes, setSavedCodes] = useState<string[] | null>(null)
+  const [sharing, setSharing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
@@ -208,6 +212,7 @@ export function PredictPage() {
           const p = await predictionsApi.getPrediction(raceId)
           if (cancelled) return
           setExistingPrediction(p)
+          setSavedCodes(p ? p.rankedDriverCodes : null)
           if (p && p.locked) {
             setIsLocked(true)
           } else if (p) {
@@ -355,6 +360,7 @@ export function PredictPage() {
         ),
       )
 
+      setSavedCodes(positions)
       showToast(isUpdateMode ? 'Prediction updated!' : 'Prediction submitted!', 'success')
       setIsUpdateMode(true)
     } catch (err: unknown) {
@@ -367,6 +373,31 @@ export function PredictPage() {
       }
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function handleSharePrediction() {
+    if (!savedCodes || savedCodes.length === 0) return
+    setSharing(true)
+    try {
+      const raceName = race?.name ?? 'This race'
+      const result = await shareCardImage(
+        {
+          eyebrow: raceName,
+          title: `My top ${savedCodes.length}`,
+          rows: savedCodes.map((code, i) => {
+            const driver = driverMap.get(code)
+            return { rank: i + 1, label: driver ? driver.name : code, value: driver?.code }
+          }),
+        },
+        shareFileName(`${raceName} prediction`),
+        `My ${raceName} prediction on Pitwall Guru. Can you beat it?`,
+      )
+      if (result === 'downloaded') showToast('Image saved. Share it from your downloads.', 'success')
+    } catch {
+      showToast('Couldn’t create the image. Try again.', 'error')
+    } finally {
+      setSharing(false)
     }
   }
 
@@ -427,22 +458,29 @@ export function PredictPage() {
             </p>
           )}
         </div>
-        <div
-          className={cn(
-            'text-sm font-medium tabular-nums',
-            deadlineUrgent ? 'text-red-400' : 'text-text-secondary',
+        <div className="flex items-center gap-3">
+          {savedCodes && savedCodes.length > 0 && (
+            <Button size="sm" variant="secondary" loading={sharing} onClick={() => void handleSharePrediction()}>
+              Share prediction
+            </Button>
           )}
-        >
-          {deadlineExpired ? (
-            'Predictions closed'
-          ) : (
-            <>
-              Closes in{' '}
-              {secsLeft >= 3600
-                ? `${Math.floor(secsLeft / 3600)}h ${Math.floor((secsLeft % 3600) / 60)}m`
-                : `${Math.floor(secsLeft / 60)}m ${secsLeft % 60}s`}
-            </>
-          )}
+          <div
+            className={cn(
+              'text-sm font-medium tabular-nums',
+              deadlineUrgent ? 'text-red-400' : 'text-text-secondary',
+            )}
+          >
+            {deadlineExpired ? (
+              'Predictions closed'
+            ) : (
+              <>
+                Closes in{' '}
+                {secsLeft >= 3600
+                  ? `${Math.floor(secsLeft / 3600)}h ${Math.floor((secsLeft % 3600) / 60)}m`
+                  : `${Math.floor(secsLeft / 60)}m ${secsLeft % 60}s`}
+              </>
+            )}
+          </div>
         </div>
       </div>
 

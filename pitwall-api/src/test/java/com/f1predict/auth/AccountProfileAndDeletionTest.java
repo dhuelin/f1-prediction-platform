@@ -37,7 +37,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** #177 — PATCH /auth/profile and DELETE /auth/me (erases data in every domain). */
 @SpringBootTest
-@AutoConfigureMockMvc
+// Calls the controllers as the edge filter would, with X-User-Id already set;
+// EdgeFilterTest covers the filter itself.
+@AutoConfigureMockMvc(addFilters = false)
 @Testcontainers
 class AccountProfileAndDeletionTest {
 

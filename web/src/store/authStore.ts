@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { User } from '@/api/types'
 import * as authApi from '@/api/auth'
+import { errorMessage } from '@/lib/errors'
 
 interface AuthState {
   user: User | null
@@ -36,8 +37,7 @@ export const useAuthStore = create<AuthStore>()(
           const response = await authApi.login(email, password)
           set({ user: response.user, isAuthenticated: true, isLoading: false })
         } catch (err: unknown) {
-          const message =
-            err instanceof Error ? err.message : 'Login failed. Please try again.'
+          const message = errorMessage(err, { 401: 'Email or password is incorrect.' })
           set({ isLoading: false, error: message, isAuthenticated: false, user: null })
           throw err
         }
@@ -49,8 +49,7 @@ export const useAuthStore = create<AuthStore>()(
           const response = await authApi.register(email, password, displayName)
           set({ user: response.user, isAuthenticated: true, isLoading: false })
         } catch (err: unknown) {
-          const message =
-            err instanceof Error ? err.message : 'Registration failed. Please try again.'
+          const message = errorMessage(err)
           set({ isLoading: false, error: message, isAuthenticated: false, user: null })
           throw err
         }

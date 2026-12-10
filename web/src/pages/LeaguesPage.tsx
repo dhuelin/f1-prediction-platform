@@ -5,33 +5,13 @@ import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { Loader } from '@/components/ui/Loader'
+import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
+import { errorMessage } from '@/lib/errors'
 import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
 import type { League } from '@/api/types'
 import { cn } from '@/lib/utils'
-
-// ---------------------------------------------------------------------------
-// Placeholder data
-// ---------------------------------------------------------------------------
-const PLACEHOLDER_LEAGUES: League[] = [
-  {
-    id: 'league-1',
-    name: 'Paddock Pundits',
-    adminUserId: 'user-1',
-    inviteCode: 'PUNDITS42',
-    memberCount: 12,
-    visibility: 'PRIVATE',
-  },
-  {
-    id: 'league-2',
-    name: 'F1 Fanatics Global',
-    adminUserId: 'user-2',
-    inviteCode: 'FANATICS',
-    memberCount: 48,
-    visibility: 'PUBLIC',
-  },
-]
 
 // ---------------------------------------------------------------------------
 // Tab component
@@ -131,7 +111,8 @@ export function LeaguesPage() {
   const [publicLeagues, setPublicLeagues] = useState<League[]>([])
   const [balances, setBalances] = useState<Map<string, number>>(new Map())
   const [loading, setLoading] = useState(true)
-  const [error] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   // Join by code modal
   const [joinModalOpen, setJoinModalOpen] = useState(false)
@@ -151,35 +132,32 @@ export function LeaguesPage() {
   const [joiningId, setJoiningId] = useState<string | null>(null)
 
   async function fetchLeagues() {
+    setLoading(true)
+    setLoadError(null)
     try {
       // "My Leagues" and "Browse" are different lists: /leagues returns public
-      // leagues only, so filling both from it hid the user's own private leagues
-      // and showed leagues they had not joined under "mine".
-      const [mineResult, publicResult] = await Promise.allSettled([
+      // leagues only, /leagues/mine the caller's own (public and private).
+      const [mine, browse] = await Promise.all([
         leaguesApi.getMyLeagues(),
         leaguesApi.getLeagues(),
       ])
-      const mine = mineResult.status === 'fulfilled' ? mineResult.value : []
-      const browse = publicResult.status === 'fulfilled' ? publicResult.value : []
-
-      setMyLeagues(mine.length > 0 ? mine : PLACEHOLDER_LEAGUES.slice(0, 1))
-      setPublicLeagues(browse.length > 0 ? browse : PLACEHOLDER_LEAGUES)
+      const mineIds = new Set(mine.map((l) => l.id))
+      setMyLeagues(mine)
+      // Browse offers only leagues the user can still join.
+      setPublicLeagues(browse.filter((l) => !mineIds.has(l.id)))
 
       if (user) {
-        // Balances only make sense for leagues the user is actually in.
-        const list = mine
         const entries = await Promise.allSettled(
-          list.map((l) => scoringApi.getBalance(user.id, l.id)),
+          mine.map((l) => scoringApi.getBalance(user.id, l.id)),
         )
         const map = new Map<string, number>()
         entries.forEach((r, i) => {
-          if (r.status === 'fulfilled') map.set(list[i].id, r.value)
+          if (r.status === 'fulfilled') map.set(mine[i].id, r.value)
         })
         setBalances(map)
       }
-    } catch {
-      setMyLeagues(PLACEHOLDER_LEAGUES.slice(0, 1))
-      setPublicLeagues(PLACEHOLDER_LEAGUES)
+    } catch (err: unknown) {
+      setLoadError(errorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -198,15 +176,17 @@ export function LeaguesPage() {
     setJoining(true)
     setJoinError(null)
     try {
-      // Find league by code — we attempt joining the first matching league
-      // The API joinLeague expects (leagueId, code). We use code as a stand-in
-      // for league ID when no ID is known; real implementation would search first.
-      await leaguesApi.joinLeague(code, code)
+      await leaguesApi.joinByCode(code)
       setJoinModalOpen(false)
       setJoinCode('')
+      setActiveTab(0)
       void fetchLeagues()
-    } catch {
-      setJoinError('Invalid invite code or league not found.')
+    } catch (err: unknown) {
+      setJoinError(errorMessage(err, {
+        404: 'No league has that invite code.',
+        409: 'You’re already in this league.',
+        422: 'That invite code isn’t valid.',
+      }))
     } finally {
       setJoining(false)
     }
@@ -214,11 +194,12 @@ export function LeaguesPage() {
 
   async function handleJoinLeague(league: League) {
     setJoiningId(league.id)
+    setActionError(null)
     try {
       await leaguesApi.joinLeague(league.id, league.inviteCode)
       void fetchLeagues()
-    } catch {
-      // silently fail — show in UI later
+    } catch (err: unknown) {
+      setActionError(`Couldn’t join ${league.name}. ${errorMessage(err, { 409: 'You’re already a member.' })}`)
     } finally {
       setJoiningId(null)
     }
@@ -241,19 +222,11 @@ export function LeaguesPage() {
       setCreateDesc('')
       setCreatePublic(true)
       void fetchLeagues()
-    } catch {
-      setCreateError('Failed to create league. Please try again.')
+    } catch (err: unknown) {
+      setCreateError(errorMessage(err, { 409: 'A league with that name already exists.' }))
     } finally {
       setCreating(false)
     }
-  }
-
-  if (error) {
-    return (
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-red-400">{error}</p>
-      </div>
-    )
   }
 
   return (
@@ -276,21 +249,34 @@ export function LeaguesPage() {
         <Tabs tabs={['My Leagues', 'Browse']} active={activeTab} onChange={setActiveTab} />
       </div>
 
+      {actionError && (
+        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          {actionError}
+        </div>
+      )}
+
       {loading ? (
         <div className="flex justify-center py-12">
           <Loader size="lg" label="Loading leagues…" />
         </div>
+      ) : loadError ? (
+        <Card>
+          <ErrorState message={`Couldn’t load leagues. ${loadError}`} onRetry={() => void fetchLeagues()} />
+        </Card>
       ) : activeTab === 0 ? (
         /* My Leagues */
         <div className="space-y-3">
           {myLeagues.length === 0 ? (
             <Card>
-              <div className="py-6 text-center">
-                <p className="text-text-secondary mb-4">You haven&apos;t joined any leagues yet.</p>
-                <Button variant="primary" size="sm" onClick={() => setActiveTab(1)}>
-                  Browse Leagues
-                </Button>
-              </div>
+              <EmptyState
+                title="You haven’t joined any leagues yet"
+                description="Browse public leagues, join one with an invite code, or create your own."
+                action={
+                  <Button variant="primary" size="sm" onClick={() => setActiveTab(1)}>
+                    Browse Leagues
+                  </Button>
+                }
+              />
             </Card>
           ) : (
             myLeagues.map((league) => (
@@ -308,7 +294,15 @@ export function LeaguesPage() {
         <div className="space-y-3">
           {publicLeagues.length === 0 ? (
             <Card>
-              <p className="text-text-secondary text-center py-6">No public leagues found.</p>
+              <EmptyState
+                title="No public leagues to join"
+                description="Create one and invite your friends."
+                action={
+                  <Button variant="primary" size="sm" onClick={() => setCreateModalOpen(true)}>
+                    Create League
+                  </Button>
+                }
+              />
             </Card>
           ) : (
             publicLeagues.map((league) => (

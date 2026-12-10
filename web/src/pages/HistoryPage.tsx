@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
+import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
+import { errorMessage } from '@/lib/errors'
 import { useAuthStore } from '@/store/authStore'
 import * as f1dataApi from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
@@ -10,55 +12,6 @@ import type { Race, RaceResult, Prediction } from '@/api/types'
 import { cn } from '@/lib/utils'
 
 // ---------------------------------------------------------------------------
-// Placeholder data
-// ---------------------------------------------------------------------------
-const PLACEHOLDER_RACES: Race[] = [
-  {
-    id: 'race-1',
-    name: 'Bahrain Grand Prix',
-    circuitName: 'Bahrain International Circuit',
-    country: 'Bahrain',
-    city: 'Sakhir',
-    raceDateTime: '2026-03-01T15:00:00Z',
-    qualifyingDateTime: '2026-02-28T15:00:00Z',
-    round: 1,
-    season: 2026,
-    status: 'finished',
-  },
-  {
-    id: 'race-2',
-    name: 'Saudi Arabian Grand Prix',
-    circuitName: 'Jeddah Corniche Circuit',
-    country: 'Saudi Arabia',
-    city: 'Jeddah',
-    raceDateTime: '2026-03-08T17:00:00Z',
-    qualifyingDateTime: '2026-03-07T17:00:00Z',
-    round: 2,
-    season: 2026,
-    status: 'finished',
-  },
-  {
-    id: 'race-3',
-    name: 'Australian Grand Prix',
-    circuitName: 'Albert Park Circuit',
-    country: 'Australia',
-    city: 'Melbourne',
-    raceDateTime: '2026-03-22T05:00:00Z',
-    qualifyingDateTime: '2026-03-21T05:00:00Z',
-    round: 3,
-    season: 2026,
-    status: 'finished',
-  },
-]
-
-const PLACEHOLDER_RESULTS: RaceResult[] = [
-  { raceId: 'race-1', position: 1, driverId: 'd-ver', driverCode: 'VER', timeOrStatus: '1:31:44.742', fastestLap: false },
-  { raceId: 'race-1', position: 2, driverId: 'd-nor', driverCode: 'NOR', timeOrStatus: '+2.513s', fastestLap: true },
-  { raceId: 'race-1', position: 3, driverId: 'd-lec', driverCode: 'LEC', timeOrStatus: '+4.101s', fastestLap: false },
-  { raceId: 'race-1', position: 4, driverId: 'd-ham', driverCode: 'HAM', timeOrStatus: '+8.241s', fastestLap: false },
-  { raceId: 'race-1', position: 5, driverId: 'd-pia', driverCode: 'PIA', timeOrStatus: '+12.553s', fastestLap: false },
-]
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -215,18 +168,19 @@ export function HistoryPage() {
   const [details, setDetails] = useState<RaceDetail[]>([])
   const [totalPoints, setTotalPoints] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
   const [openRaceId, setOpenRaceId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
     async function load() {
+      setLoading(true)
+      setError(null)
       try {
         // 1. Calendar — filter finished races
-        const calendarResult = await f1dataApi.getCalendar().catch(() => ({
-          season: 2026,
-          races: PLACEHOLDER_RACES,
-        }))
+        const calendarResult = await f1dataApi.getCalendar()
 
         const finishedRaces = calendarResult.races.filter((r) => r.status === 'finished')
 
@@ -267,11 +221,7 @@ export function HistoryPage() {
 
             const prediction = predResult.status === 'fulfilled' ? predResult.value : null
             const results =
-              resultsResult.status === 'fulfilled'
-                ? resultsResult.value
-                : race.id === 'race-1'
-                ? PLACEHOLDER_RESULTS
-                : []
+              resultsResult.status === 'fulfilled' ? resultsResult.value : []
             return { race, prediction, results, balance: leagueBalance }
           }),
         )
@@ -283,18 +233,8 @@ export function HistoryPage() {
         // returned, so it summed nothing.
         setDetails(raceDetails)
         setTotalPoints(leagueBalance && leagueBalance > 0 ? leagueBalance : null)
-      } catch {
-        if (!cancelled) {
-          // Fall back to placeholder data
-          setDetails(
-            PLACEHOLDER_RACES.map((race) => ({
-              race,
-              prediction: null,
-              results: race.id === 'race-1' ? PLACEHOLDER_RESULTS : [],
-              balance: null,
-            })),
-          )
-        }
+      } catch (err: unknown) {
+        if (!cancelled) setError(errorMessage(err))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -302,7 +242,7 @@ export function HistoryPage() {
 
     void load()
     return () => { cancelled = true }
-  }, [user])
+  }, [user, reload])
 
   function toggleRace(raceId: string) {
     setOpenRaceId((prev) => (prev === raceId ? null : raceId))
@@ -330,14 +270,16 @@ export function HistoryPage() {
             <SkeletonRow key={n} />
           ))}
         </div>
+      ) : error ? (
+        <Card>
+          <ErrorState message={`Couldn’t load your history. ${error}`} onRetry={() => setReload((n) => n + 1)} />
+        </Card>
       ) : details.length === 0 ? (
         <Card>
-          <div className="py-12 text-center">
-            <p className="text-lg font-medium text-text-secondary">No completed races yet.</p>
-            <p className="mt-1 text-sm text-text-muted">
-              Race history will appear here once results are posted.
-            </p>
-          </div>
+          <EmptyState
+            title="No completed races yet"
+            description="Your predictions and points appear here once race results are posted."
+          />
         </Card>
       ) : (
         <div className="space-y-3">

@@ -36,6 +36,12 @@ export async function joinLeague(id: string, inviteCode: string | null): Promise
 }
 
 /** Member list with usernames. Private-league rosters are members-only. */
+/** Join a league knowing only its invite code; the server resolves the league. */
+export async function joinByCode(inviteCode: string): Promise<League> {
+  const { data } = await apiClient.post<League>('/leagues/join', { inviteCode })
+  return data
+}
+
 export async function getMembers(leagueId: string): Promise<LeagueMember[]> {
   const { data } = await apiClient.get<LeagueMember[]>(`/leagues/${leagueId}/members`)
   return data

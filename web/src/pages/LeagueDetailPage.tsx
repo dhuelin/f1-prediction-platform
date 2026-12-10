@@ -6,40 +6,12 @@ import { Badge } from '@/components/ui/Badge'
 import { Avatar } from '@/components/ui/Avatar'
 import { Modal } from '@/components/ui/Modal'
 import { Loader } from '@/components/ui/Loader'
+import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
+import { errorMessage } from '@/lib/errors'
 import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import { cn } from '@/lib/utils'
-
-// ---------------------------------------------------------------------------
-// Placeholder data
-// ---------------------------------------------------------------------------
-const PLACEHOLDER_LEAGUE: League = {
-  id: 'league-1',
-  name: 'Paddock Pundits',
-  visibility: 'PRIVATE',
-  adminUserId: 'user-admin',
-  inviteCode: 'PUNDITS42',
-  memberCount: 5,
-}
-
-// Standings are a flat array ordered by rank; usernames are not part of this
-// payload and are joined in from the members endpoint.
-const PLACEHOLDER_STANDINGS: Standing[] = [
-  { rank: 1, userId: 'user-1', totalPoints: 148 },
-  { rank: 2, userId: 'user-2', totalPoints: 132 },
-  { rank: 3, userId: 'user-3', totalPoints: 119 },
-  { rank: 4, userId: 'user-4', totalPoints: 101 },
-  { rank: 5, userId: 'user-admin', totalPoints: 88 },
-]
-
-const PLACEHOLDER_MEMBERS: LeagueMember[] = [
-  { userId: 'user-1', username: 'Max V', isAdmin: false, joinedAt: '2026-01-02T00:00:00Z' },
-  { userId: 'user-2', username: 'Lewis H', isAdmin: false, joinedAt: '2026-01-03T00:00:00Z' },
-  { userId: 'user-3', username: 'Charles L', isAdmin: false, joinedAt: '2026-01-04T00:00:00Z' },
-  { userId: 'user-4', username: 'Lando N', isAdmin: false, joinedAt: '2026-01-05T00:00:00Z' },
-  { userId: 'user-admin', username: 'You', isAdmin: true, joinedAt: '2026-01-01T00:00:00Z' },
-]
 
 // ---------------------------------------------------------------------------
 // Tabs
@@ -134,7 +106,11 @@ export function LeagueDetailPage() {
   const [members, setMembers] = useState<LeagueMember[] | null>(null)
   const [config, setConfig] = useState<LeagueScoringConfig | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [standingsError, setStandingsError] = useState(false)
+  const [membersError, setMembersError] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
 
   // Leave / remove member
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false)
@@ -159,47 +135,46 @@ export function LeagueDetailPage() {
 
     async function load() {
       if (!leagueId) return
-      try {
-        // Members supply the usernames that standings omit; config is a separate
-        // endpoint rather than a field on the league.
-        const [leagueData, standingsData, membersData, configData] = await Promise.allSettled([
-          leaguesApi.getLeague(leagueId),
-          leaguesApi.getStandings(leagueId),
-          leaguesApi.getMembers(leagueId),
-          leaguesApi.getConfig(leagueId),
-        ])
+      setLoading(true)
+      setError(null)
+      // Members supply the usernames that standings omit; config is a separate
+      // endpoint rather than a field on the league. Never fall back to invented data.
+      const [leagueData, standingsData, membersData, configData] = await Promise.allSettled([
+        leaguesApi.getLeague(leagueId),
+        leaguesApi.getStandings(leagueId),
+        leaguesApi.getMembers(leagueId),
+        leaguesApi.getConfig(leagueId),
+      ])
 
-        if (cancelled) return
+      if (cancelled) return
 
-        setLeague(leagueData.status === 'fulfilled' ? leagueData.value : PLACEHOLDER_LEAGUE)
-        setStandings(standingsData.status === 'fulfilled' ? standingsData.value : PLACEHOLDER_STANDINGS)
-        setMembers(membersData.status === 'fulfilled' ? membersData.value : PLACEHOLDER_MEMBERS)
-        // No fallback for config: showing invented scoring rules would be worse
-        // than showing none.
-        setConfig(configData.status === 'fulfilled' ? configData.value : null)
-      } catch {
-        if (!cancelled) {
-          setLeague(PLACEHOLDER_LEAGUE)
-          setStandings(PLACEHOLDER_STANDINGS)
-          setMembers(PLACEHOLDER_MEMBERS)
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
+      if (leagueData.status === 'fulfilled') {
+        setLeague(leagueData.value)
+      } else {
+        setLeague(null)
+        setError(errorMessage(leagueData.reason, { 404: 'This league doesn’t exist or was deleted.' }))
       }
+      setStandings(standingsData.status === 'fulfilled' ? standingsData.value : null)
+      setStandingsError(standingsData.status === 'rejected')
+      setMembers(membersData.status === 'fulfilled' ? membersData.value : null)
+      setMembersError(membersData.status === 'rejected')
+      setConfig(configData.status === 'fulfilled' ? configData.value : null)
+      setLoading(false)
     }
 
     void load()
     return () => { cancelled = true }
-  }, [leagueId])
+  }, [leagueId, reload])
 
   async function handleLeave() {
     if (!leagueId || !user) return
     setLeaving(true)
     try {
+      setActionError(null)
       await leaguesApi.removeMember(leagueId, user.id)
       navigate('/leagues', { replace: true })
-    } catch {
-      // TODO: surface error
+    } catch (err: unknown) {
+      setActionError(`Couldn’t leave the league. ${errorMessage(err)}`)
     } finally {
       setLeaving(false)
       setConfirmLeaveOpen(false)
@@ -209,13 +184,14 @@ export function LeagueDetailPage() {
   async function handleRemoveMember(userId: string) {
     if (!leagueId) return
     setRemovingId(userId)
+    setActionError(null)
     try {
       await leaguesApi.removeMember(leagueId, userId)
       setStandings((prev) => (prev ? prev.filter((s) => s.userId !== userId) : prev))
       setMembers((prev) => (prev ? prev.filter((m) => m.userId !== userId) : prev))
       setLeague((prev) => prev ? { ...prev, memberCount: prev.memberCount - 1 } : prev)
-    } catch {
-      // TODO: surface error
+    } catch (err: unknown) {
+      setActionError(`Couldn’t remove the member. ${errorMessage(err)}`)
     } finally {
       setRemovingId(null)
       setConfirmRemoveUserId(null)
@@ -233,7 +209,12 @@ export function LeagueDetailPage() {
   if (error || !league) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-red-400">{error ?? 'League not found.'}</p>
+        <Card>
+          <ErrorState
+            message={error ?? 'This league doesn’t exist or was deleted.'}
+            onRetry={() => setReload((n) => n + 1)}
+          />
+        </Card>
       </div>
     )
   }
@@ -272,6 +253,12 @@ export function LeagueDetailPage() {
         </div>
       </div>
 
+      {actionError && (
+        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          {actionError}
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="mb-5">
         <Tabs tabs={availableTabs} active={activeTab} onChange={setActiveTab} />
@@ -293,10 +280,13 @@ export function LeagueDetailPage() {
           noPadding
         >
           <div className="p-3 space-y-1">
-            {!standings || standings.length === 0 ? (
-              <p className="py-6 text-center text-sm text-text-secondary">
-                No standings yet. Race results pending.
-              </p>
+            {standingsError ? (
+              <ErrorState message="Couldn’t load the leaderboard." onRetry={() => setReload((n) => n + 1)} />
+            ) : !standings || standings.length === 0 ? (
+              <EmptyState
+                title="No standings yet"
+                description="The leaderboard fills in after the first race is scored."
+              />
             ) : (
               standings.map((standing) => (
                 <StandingRow
@@ -315,9 +305,7 @@ export function LeagueDetailPage() {
       {activeTab === 1 && isAdmin && (
         <Card header={<span className="font-semibold text-text-primary">Scoring Config</span>}>
           {!config ? (
-            <p className="py-6 text-center text-sm text-text-secondary">
-              Scoring config unavailable.
-            </p>
+            <ErrorState message="Couldn’t load the scoring rules." onRetry={() => setReload((n) => n + 1)} />
           ) : (
             <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {[
@@ -349,8 +337,10 @@ export function LeagueDetailPage() {
       {activeTab === (isAdmin ? 2 : -1) && isAdmin && (
         <Card header={<span className="font-semibold text-text-primary">Members</span>} noPadding>
           <div className="p-3 space-y-1">
-            {!members || members.length === 0 ? (
-              <p className="py-6 text-center text-sm text-text-secondary">No members.</p>
+            {membersError ? (
+              <ErrorState message="Couldn’t load members." onRetry={() => setReload((n) => n + 1)} />
+            ) : !members || members.length === 0 ? (
+              <EmptyState title="No members yet" description="Share the invite code to fill your league." />
             ) : (
               members.map((m) => (
                 <div

@@ -39,10 +39,9 @@ export default function HomeScreen() {
       )
       setLeagueSnapshots(snapshots)
       // Points in any league mean at least one race has been scored for this player.
-      void maybeAskForRating({
-        hasScoredRace: snapshots.some((s) => s.totalPoints > 0),
-        nextRaceStart: race?.raceDateTime,
-      })
+      // Asked after the screen has rendered, so the sheet never covers the loader.
+      const hasScoredRace = snapshots.some((s) => s.totalPoints > 0)
+      setTimeout(() => void maybeAskForRating(hasScoredRace), 1500)
     } catch {
       setError(true)
     } finally {

@@ -254,6 +254,7 @@ export function LeagueDetailPage() {
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <h1 className="text-2xl font-bold text-text-primary">{league.name}</h1>
               <Badge variant="default">{league.visibility}</Badge>
+              {league.founding && <Badge variant="primary">Founding league</Badge>}
             </div>
             <p className="text-sm text-text-muted">
               {league.memberCount} member{league.memberCount !== 1 ? 's' : ''}

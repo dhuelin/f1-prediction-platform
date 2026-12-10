@@ -14,11 +14,13 @@ import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
 import com.f1predict.league.repository.ScoringConfigRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -36,6 +38,13 @@ public class LeagueService implements LeagueDirectory {
     private final ScoringDirectory scoring;
     private final AuthDirectory auth;
     private final ApplicationEventPublisher events;
+    /**
+     * Leagues created before this show the "Founding league" badge (#211): the
+     * Friday before the 2027 opener's qualifying. Field-injected so the domain's
+     * unit tests keep their constructor.
+     */
+    @Value("${pitwall.founding-cutoff:2027-03-12T00:00:00Z}")
+    private Instant foundingCutoff = Instant.parse("2027-03-12T00:00:00Z");
 
     public LeagueService(LeagueRepository leagueRepository,
                          LeagueMemberRepository memberRepository,
@@ -266,7 +275,8 @@ public class LeagueService implements LeagueDirectory {
             league.getVisibility(),
             inviteCode,
             league.getAdminUserId(),
-            memberCount
+            memberCount,
+            league.getCreatedAt() != null && league.getCreatedAt().isBefore(foundingCutoff)
         );
     }
 

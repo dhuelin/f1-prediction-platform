@@ -9,7 +9,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
 import { getCurrentSeasonCalendar } from '@/api/f1data'
-import { standingsRows, useShareCard } from '@/share/ShareCard'
+import { raceLabel, standingsRows, useShareCard } from '@/share/ShareCard'
 import type { League, LeagueMember, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
@@ -113,25 +113,24 @@ export default function LeagueDetailScreen() {
   const usernameFor = (userId: string) =>
     usernameById.get(userId) ?? `User ${userId.slice(0, 8)}`
 
-  const shareStandings = async () => {
+  const shareStandings = () => {
     if (!league || standings.length === 0) return
-    // "after <race>": the latest finished race. Leave it out if the calendar fails.
-    let after = ''
-    try {
-      const calendar = await getCurrentSeasonCalendar()
-      const last = calendar.races
-        .filter(r => r.status === 'finished')
-        .sort((a, b) => b.raceDateTime.localeCompare(a.raceDateTime))[0]
-      if (last) after = `after ${last.name}`
-    } catch { /* the image works without it */ }
-    await shareCard(
-      {
+    void shareCard(async () => {
+      // "after <race>": the latest finished race. Leave it out if the calendar fails.
+      let after = ''
+      try {
+        const calendar = await getCurrentSeasonCalendar()
+        const last = calendar.races
+          .filter(r => r.status === 'finished')
+          .sort((a, b) => b.raceDateTime.localeCompare(a.raceDateTime))[0]
+        if (last) after = `after ${raceLabel(last.name)}`
+      } catch { /* the image works without it */ }
+      return {
         eyebrow: league.name,
         title: after ? `Standings ${after}` : 'Standings',
         rows: standingsRows(standings, usernameFor, userId),
-      },
-      `${league.name} standings`,
-    )
+      }
+    }, `${league.name} standings`)
   }
 
   const renderStanding = ({ item, index }: { item: Standing; index: number }) => {
@@ -175,7 +174,7 @@ export default function LeagueDetailScreen() {
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: c.textMuted }]}>STANDINGS</Text>
             {standings.length > 0 && (
-              <Button label="Share standings" variant="outline" onPress={() => void shareStandings()} loading={sharing} />
+              <Button label="Share standings" variant="outline" onPress={shareStandings} loading={sharing} />
             )}
           </View>
         }

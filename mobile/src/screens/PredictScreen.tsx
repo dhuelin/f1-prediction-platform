@@ -9,7 +9,7 @@ import { getPrediction, submitPrediction, updatePrediction } from '@/api/predict
 import { getConfig, getMyLeagues } from '@/api/leagues'
 import { spacing, typography, colors as rawColors } from '@/theme/tokens'
 import type { Driver, Race, League } from '@/api/types'
-import { useShareCard } from '@/share/ShareCard'
+import { raceLabel, useShareCard } from '@/share/ShareCard'
 
 interface DriverItem {
   key: string
@@ -95,16 +95,17 @@ export default function PredictScreen() {
 
   const sharePrediction = () => {
     if (!race || !savedCodes || savedCodes.length === 0) return
+    const raceTitle = raceLabel(race.name)
     void shareCard(
-      {
-        eyebrow: race.name,
+      () => ({
+        eyebrow: raceTitle,
         title: `My top ${savedCodes.length}`,
         rows: savedCodes.map((code, i) => {
           const driver = ranked.find(d => d.code === code)
           return { rank: i + 1, label: driver ? driver.name : code, value: code }
         }),
-      },
-      `My ${race.name} prediction`,
+      }),
+      `My ${raceTitle} prediction`,
     )
   }
 

@@ -147,44 +147,49 @@ export function shareFileName(part: string): string {
   return `pitwall-guru${slug ? `-${slug}` : ""}.png`;
 }
 
-/**
- * Draws the card and opens the share sheet with the image where the browser
- * can share files, otherwise downloads it.
- */
-export async function shareCardImage(
-  card: ShareCard,
-  fileName: string,
-  text: string,
-): Promise<"shared" | "downloaded" | "cancelled"> {
-  if (document.fonts?.ready) await document.fonts.ready;
-  const canvas = document.createElement("canvas");
-  drawShareCard(canvas, card);
-  const blob = await toBlob(canvas);
-  const file = new File([blob], fileName, { type: "image/png" });
+/** Race names on images and share texts leave out "Grand Prix" (a protected term): "Bahrain". */
+export function raceLabel(name: string): string {
+  return name.replace(/\s*grand prix\s*/i, ' ').replace(/\s+/g, ' ').trim() || name
+}
 
-  if (
-    typeof navigator.canShare === "function" &&
-    navigator.canShare({ files: [file] })
-  ) {
+/** Draws the card into a PNG file. Build it before the click so sharing keeps the user's gesture. */
+export async function prepareShareFile(card: ShareCard, fileName: string): Promise<File> {
+  if (document.fonts?.ready) await document.fonts.ready
+  const canvas = document.createElement('canvas')
+  drawShareCard(canvas, card)
+  const blob = await toBlob(canvas)
+  return new File([blob], fileName, { type: 'image/png' })
+}
+
+/**
+ * Opens the share sheet with the image where the browser can share files,
+ * otherwise downloads it. Call it straight from the click handler, with no
+ * await before it: Safari refuses navigator.share once the gesture has passed.
+ */
+export async function shareFile(
+  file: File,
+  title: string,
+  text: string,
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: card.title, text });
-      return "shared";
+      await navigator.share({ files: [file], title, text })
+      return 'shared'
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError")
-        return "cancelled";
+      if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled'
       // Other share errors fall through to a download.
     }
   }
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return "downloaded";
+  const url = URL.createObjectURL(file)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = file.name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return 'downloaded'
 }
 
 /** Standings rows: the top ten, plus the current user's row when they rank lower. */

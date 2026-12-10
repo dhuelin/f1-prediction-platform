@@ -19,7 +19,7 @@ import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import type { BetType, Driver, Prediction, Race } from '@/api/types'
 import { cn } from '@/lib/utils'
-import { shareCardImage, shareFileName } from '@/lib/shareImage'
+import { prepareShareFile, raceLabel, shareFile, shareFileName } from '@/lib/shareImage'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -131,6 +131,7 @@ export function PredictPage() {
   /** The ranking as last saved on the server: what the share image shows. */
   const [savedCodes, setSavedCodes] = useState<string[] | null>(null)
   const [sharing, setSharing] = useState(false)
+  const predictionFile = React.useRef<Promise<File> | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
@@ -376,23 +377,36 @@ export function PredictPage() {
     }
   }
 
+  const raceTitle = race ? raceLabel(race.name) : 'This race'
+
+  // Draw the image ahead of the click, so the share sheet still counts as the user's action.
+  useEffect(() => {
+    if (!savedCodes || savedCodes.length === 0) {
+      predictionFile.current = null
+      return
+    }
+    predictionFile.current = prepareShareFile(
+      {
+        eyebrow: raceTitle,
+        title: `My top ${savedCodes.length}`,
+        rows: savedCodes.map((code, i) => {
+          const driver = driverMap.get(code)
+          return { rank: i + 1, label: driver ? driver.name : code, value: driver?.code }
+        }),
+      },
+      shareFileName(`${raceTitle} prediction`),
+    )
+    predictionFile.current.catch(() => {
+      // Reported when the user clicks Share.
+    })
+  }, [savedCodes, raceTitle, driverMap])
+
   async function handleSharePrediction() {
-    if (!savedCodes || savedCodes.length === 0) return
+    if (!predictionFile.current) return
     setSharing(true)
     try {
-      const raceName = race?.name ?? 'This race'
-      const result = await shareCardImage(
-        {
-          eyebrow: raceName,
-          title: `My top ${savedCodes.length}`,
-          rows: savedCodes.map((code, i) => {
-            const driver = driverMap.get(code)
-            return { rank: i + 1, label: driver ? driver.name : code, value: driver?.code }
-          }),
-        },
-        shareFileName(`${raceName} prediction`),
-        `My ${raceName} prediction on Pitwall Guru. Can you beat it?`,
-      )
+      const file = await predictionFile.current
+      const result = await shareFile(file, `My ${raceTitle} prediction`, `My ${raceTitle} prediction on Pitwall Guru. Can you beat it?`)
       if (result === 'downloaded') showToast('Image saved. Share it from your downloads.', 'success')
     } catch {
       showToast('Couldn’t create the image. Try again.', 'error')

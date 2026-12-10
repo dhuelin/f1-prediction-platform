@@ -3,7 +3,7 @@ import { Alert, FlatList, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Avatar, Button, Loader } from '@/components/ui'
+import { Avatar, Badge, Button, Loader } from '@/components/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useTheme } from '@/hooks/useTheme'
 import { getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
@@ -116,6 +116,7 @@ export default function LeagueDetailScreen() {
     <ScreenWrapper>
       <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
         <Text style={[styles.leagueName, { color: c.textPrimary }]}>{league?.name}</Text>
+        {league?.founding && <Badge label="Founding league" variant="primary" />}
         <Text style={[styles.leagueMeta, { color: c.textMuted }]}>
           {league?.memberCount} members · Invite: {league?.inviteCode}
         </Text>

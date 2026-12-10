@@ -1,4 +1,4 @@
-# F1 Predict — Privacy Policy
+# Pitwall Guru — Privacy Policy
 
 *Last updated: 2026-03-29*
 
@@ -24,7 +24,7 @@
 We do not sell or share your personal data with third parties for advertising purposes. Push notifications are delivered via Apple APNs (iOS) and Google FCM (Android) — these providers receive only your device token.
 
 ## Data Deletion
-You may request deletion of your account and all associated data by emailing privacy@f1predict.app. Deletion is processed within 30 days.
+You may request deletion of your account and all associated data by emailing privacy@pitwall.guru. Deletion is processed within 30 days.
 
 ## Contact
-privacy@f1predict.app
+privacy@pitwall.guru

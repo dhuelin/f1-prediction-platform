@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { Disclaimer } from '@/components/layout/Disclaimer'
 
 interface FieldErrors {
   displayName?: string
@@ -68,7 +69,7 @@ export function RegisterPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            <span className="text-f1-red">F1</span> Predict
+            Pitwall <span className="text-f1-red">Guru</span>
           </h1>
           <p className="mt-2 text-text-secondary">Create your account</p>
         </div>
@@ -150,6 +151,8 @@ export function RegisterPage() {
             Sign in
           </Link>
         </p>
+
+        <Disclaimer className="mt-8 text-center" />
       </div>
     </div>
   )

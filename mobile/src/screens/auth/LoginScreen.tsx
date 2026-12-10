@@ -88,7 +88,7 @@ export default function LoginScreen({ navigation }: Props) {
   return (
     <ScreenWrapper scrollable padded>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.primary }]}>F1 PREDICT</Text>
+        <Text style={[styles.title, { color: colors.primary }]}>PITWALL GURU</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Sign in to your account</Text>
       </View>
 
@@ -146,6 +146,10 @@ export default function LoginScreen({ navigation }: Props) {
           <Text style={{ color: colors.primary, fontWeight: '600' }}>Register</Text>
         </Text>
       </TouchableOpacity>
+
+      <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
+        Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies.
+      </Text>
     </ScreenWrapper>
   )
 }
@@ -154,4 +158,5 @@ const styles = StyleSheet.create({
   header: { marginBottom: 32, marginTop: 24 },
   title: { fontSize: 32, fontWeight: '800', letterSpacing: 2, textAlign: 'center' },
   subtitle: { fontSize: 15, textAlign: 'center', marginTop: 8 },
+  disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 32 },
 })

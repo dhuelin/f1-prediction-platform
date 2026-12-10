@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/authStore'
 import { Avatar } from '@/components/ui/Avatar'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { cn } from '@/lib/utils'
+import { Disclaimer } from '@/components/layout/Disclaimer'
 
 interface NavItem {
   label: string
@@ -41,7 +42,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             to="/"
             className="text-lg font-bold tracking-tight text-text-primary hover:opacity-80 transition-opacity"
           >
-            <span className="text-f1-red">F1</span> Predict
+            Pitwall <span className="text-f1-red">Guru</span>
           </Link>
 
           {/* Desktop nav links */}
@@ -172,6 +173,10 @@ export function AppLayout({ children }: AppLayoutProps) {
 
       {/* Page content */}
       <main className="flex-1">{children}</main>
+
+      <footer className="border-t border-border px-4 py-4 text-center">
+        <Disclaimer />
+      </footer>
     </div>
   )
 }

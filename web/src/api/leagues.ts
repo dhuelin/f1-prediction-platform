@@ -80,6 +80,17 @@ export async function updateConfig(
   return data
 }
 
+/** Admin hands admin rights to another member. */
+export async function transferAdmin(leagueId: string, newAdminId: string): Promise<League> {
+  const { data } = await apiClient.post<League>(`/leagues/${leagueId}/admin/transfer/${newAdminId}`)
+  return data
+}
+
+/** The caller leaves the league (POST /leagues/{id}/leave). */
+export async function leaveLeague(leagueId: string): Promise<void> {
+  await apiClient.post(`/leagues/${leagueId}/leave`)
+}
+
 export async function removeMember(leagueId: string, userId: string): Promise<void> {
   await apiClient.delete(`/leagues/${leagueId}/members/${userId}`)
 }

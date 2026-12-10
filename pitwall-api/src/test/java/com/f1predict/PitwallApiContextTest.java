@@ -72,7 +72,7 @@ class PitwallApiContextTest {
         // migrations do not fight over a number here).
         int files = new org.springframework.core.io.support.PathMatchingResourcePatternResolver()
             .getResources("classpath:db/migration/V*.sql").length;
-        assertThat(files).isGreaterThanOrEqualTo(18);
+        assertThat(files).isGreaterThanOrEqualTo(20);
         assertThat(applied).isEqualTo(files);
 
         // Every domain's tables now live in one schema; JPA runs with

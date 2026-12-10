@@ -103,6 +103,15 @@ public class LeagueController {
         leagueService.removeMember(leagueId, userId, targetUserId);
     }
 
+    // #174 — Leave a league (any member; the admin only as the last member)
+    @PostMapping("/{leagueId}/leave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leaveLeague(
+            @PathVariable UUID leagueId,
+            @RequestHeader("X-User-Id") UUID userId) {
+        leagueService.leaveLeague(leagueId, userId);
+    }
+
     // #69 — Transfer admin
     @PostMapping("/{leagueId}/admin/transfer/{newAdminId}")
     public LeagueResponse transferAdmin(

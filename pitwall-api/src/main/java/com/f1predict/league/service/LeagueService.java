@@ -3,6 +3,7 @@ package com.f1predict.league.service;
 import com.f1predict.auth.api.AuthDirectory;
 import com.f1predict.auth.api.UserSummary;
 import com.f1predict.league.api.LeagueDirectory;
+import com.f1predict.league.api.LeagueMemberRemovedEvent;
 import com.f1predict.league.api.LeagueMemberSnapshot;
 import com.f1predict.league.api.LeagueScoringConfig;
 import com.f1predict.scoring.api.ScoringDirectory;
@@ -13,6 +14,7 @@ import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
 import com.f1predict.league.repository.ScoringConfigRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,12 +35,15 @@ public class LeagueService implements LeagueDirectory {
     private final ScoringConfigRepository configRepository;
     private final ScoringDirectory scoring;
     private final AuthDirectory auth;
+    private final ApplicationEventPublisher events;
 
     public LeagueService(LeagueRepository leagueRepository,
                          LeagueMemberRepository memberRepository,
                          ScoringConfigRepository configRepository,
                          ScoringDirectory scoring,
-                         AuthDirectory auth) {
+                         AuthDirectory auth,
+                         ApplicationEventPublisher events) {
+        this.events = events;
         this.leagueRepository = leagueRepository;
         this.memberRepository = memberRepository;
         this.configRepository = configRepository;
@@ -210,6 +215,29 @@ public class LeagueService implements LeagueDirectory {
         LeagueMember member = memberRepository.findByLeagueIdAndUserId(leagueId, targetUserId)
             .orElseThrow(() -> new NoSuchElementException("Member not found"));
         memberRepository.delete(member);
+        events.publishEvent(new LeagueMemberRemovedEvent(leagueId, targetUserId));
+    }
+
+    /**
+     * The caller leaves a league. The admin must hand admin over first (409),
+     * unless they are the last member: then the league is deleted with them.
+     */
+    @Transactional
+    public void leaveLeague(UUID leagueId, UUID userId) {
+        League league = leagueRepository.findById(leagueId)
+            .orElseThrow(() -> new NoSuchElementException("League not found"));
+        LeagueMember member = memberRepository.findByLeagueIdAndUserId(leagueId, userId)
+            .orElseThrow(() -> new NoSuchElementException("Not a member of this league"));
+        if (league.getAdminUserId().equals(userId)) {
+            if (memberRepository.countByLeagueId(leagueId) > 1) {
+                throw new IllegalStateException("Transfer admin to another member before leaving");
+            }
+            leagueRepository.delete(league); // DB cascade removes members and configs
+            events.publishEvent(new LeagueMemberRemovedEvent(leagueId, userId));
+            return;
+        }
+        memberRepository.delete(member);
+        events.publishEvent(new LeagueMemberRemovedEvent(leagueId, userId));
     }
 
     @Transactional

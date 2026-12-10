@@ -50,6 +50,10 @@ export async function getStandings(leagueId: string): Promise<Standing[]> {
   return data
 }
 
+export async function leaveLeague(leagueId: string): Promise<void> {
+  await apiClient.post(`/leagues/${leagueId}/leave`)
+}
+
 export async function removeMember(leagueId: string, userId: string): Promise<void> {
   await apiClient.delete(`/leagues/${leagueId}/members/${userId}`)
 }

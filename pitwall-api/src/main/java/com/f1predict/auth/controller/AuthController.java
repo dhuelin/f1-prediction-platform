@@ -87,7 +87,7 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
-    // #161 — Current user profile (gateway injects X-User-Id from validated JWT)
+    // #161 — Current user profile (edge filter sets X-User-Id from the validated JWT)
     @GetMapping("/me")
     public ResponseEntity<UserProfileResponse> me(@RequestHeader("X-User-Id") UUID userId) {
         return authService.getProfile(userId)

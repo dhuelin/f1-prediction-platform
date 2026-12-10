@@ -1,6 +1,4 @@
 rootProject.name = 'f1-prediction-platform'
 
 include 'common'
-include 'api-gateway'
 include 'pitwall-api'
-include 'services:f1-data-service'

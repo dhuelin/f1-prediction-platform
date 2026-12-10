@@ -88,7 +88,7 @@ public class AuthService {
     }
 
     @Transactional
-    // #161 — Get current user profile by ID (ID injected by api-gateway from JWT)
+    // #161 — Get current user profile by ID (ID set by the edge filter from the JWT)
     public Optional<UserProfileResponse> getProfile(UUID userId) {
         return userRepository.findById(userId)
             .map(u -> new UserProfileResponse(u.getId(), u.getEmail(), u.getUsername(),

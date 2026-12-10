@@ -2,13 +2,13 @@ package com.f1predict.prediction.service;
 
 import com.f1predict.common.events.SessionCompleteEvent;
 import com.f1predict.common.events.SessionCompleteEvent.SessionType;
-import com.f1predict.config.RabbitMQConfig;
 import com.f1predict.prediction.model.Prediction;
 import com.f1predict.prediction.publisher.PredictionEventPublisher;
 import com.f1predict.prediction.repository.PredictionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +28,8 @@ public class SessionCompleteListener {
         this.eventPublisher = eventPublisher;
     }
 
-    @RabbitListener(queues = RabbitMQConfig.PREDICTION_SESSION_COMPLETE_QUEUE)
+    @Async
+    @EventListener
     public void onSessionComplete(SessionCompleteEvent event) {
         // Lock main race predictions on QUALIFYING; sprint predictions on SPRINT_SHOOTOUT
         String sessionType;

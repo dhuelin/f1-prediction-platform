@@ -25,14 +25,8 @@ class MigrationTest {
         r.add("spring.datasource.url", postgres::getJdbcUrl);
         r.add("spring.datasource.username", postgres::getUsername);
         r.add("spring.datasource.password", postgres::getPassword);
-        r.add("spring.rabbitmq.host", () -> "localhost");
-        r.add("spring.rabbitmq.port", () -> "5672");
-        r.add("spring.rabbitmq.listener.simple.auto-startup", () -> "false");
     }
 
-    // Spring AMQP uses lazy connections by default in Spring Boot 3, so no real broker is needed.
-    // Mocking RabbitTemplate prevents any accidental publish attempts during the test.
-    @MockBean org.springframework.amqp.rabbit.core.RabbitTemplate rabbitTemplate;
 
     @Autowired JdbcTemplate jdbc;
 

@@ -1,9 +1,8 @@
 import apiClient from './client'
 import type { Race, Driver, Calendar, RaceResult } from './types'
 
-// f1-data-service is served under /f1 (its context-path) and the gateway routes
-// /f1/** to it. These calls previously used /f1data/** and /live/**, which no
-// gateway route matches — so they fell through to the catch-all that serves the
+// F1 data lives under /f1. These calls previously used /f1data/** and /live/**,
+// which nothing serves, so they fell through to the catch-all that serves the
 // launch page and came back as HTTP 200 full of marketing HTML, not an error.
 
 export async function getNextRace(): Promise<Race | null> {

@@ -156,7 +156,12 @@ export interface CreateLeagueRequest {
   predictionDepth?: number
   /** false turns every bonus bet off; server default on. */
   bonusBets?: boolean
+  /** Rule set (#291); when set it decides every rule and the two fields above are ignored. */
+  rules?: RuleSet
 }
+
+/** Ready-made league rules picked when creating a league (#291). */
+export type RuleSet = 'CLASSIC' | 'CASUAL' | 'EXPERT' | 'HIGH_STAKES'
 
 /** GET /invites/{key}: public preview behind an invite link. */
 export interface InvitePreview {

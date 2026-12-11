@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { formatDate } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
-import { Button } from '@/components/ui/Button'
+import { LinkButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
@@ -13,37 +14,6 @@ import * as leaguesApi from '@/api/leagues'
 import { rankSummary } from '@/lib/standing'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
 import type { Race, Prediction, League } from '@/api/types'
-
-const COUNTRY_FLAGS: Record<string, string> = {
-  Bahrain: '🇧🇭',
-  'Saudi Arabia': '🇸🇦',
-  Australia: '🇦🇺',
-  Japan: '🇯🇵',
-  China: '🇨🇳',
-  USA: '🇺🇸',
-  'United States': '🇺🇸',
-  Italy: '🇮🇹',
-  Monaco: '🇲🇨',
-  Canada: '🇨🇦',
-  Spain: '🇪🇸',
-  Austria: '🇦🇹',
-  'United Kingdom': '🇬🇧',
-  Hungary: '🇭🇺',
-  Belgium: '🇧🇪',
-  Netherlands: '🇳🇱',
-  Singapore: '🇸🇬',
-  Mexico: '🇲🇽',
-  Brazil: '🇧🇷',
-  'United Arab Emirates': '🇦🇪',
-  Azerbaijan: '🇦🇿',
-  France: '🇫🇷',
-  Portugal: '🇵🇹',
-  Qatar: '🇶🇦',
-}
-
-function flagFor(country: string): string {
-  return COUNTRY_FLAGS[country] ?? '🏁'
-}
 
 // ---------------------------------------------------------------------------
 // Countdown hook
@@ -122,7 +92,7 @@ function LeagueRow({ league, snapshot }: LeagueRowProps) {
       </span>
       <span className="shrink-0 text-sm text-text-secondary">
         {snapshot !== null ? (
-          <span className="font-semibold text-f1-red tabular-nums">{snapshot.points} pts</span>
+          <span className="font-semibold text-brand tabular-nums">{snapshot.points} pts</span>
         ) : (
           <span className="text-text-muted">—</span>
         )}
@@ -144,10 +114,10 @@ function LiveRaceBanner({ race }: { race: Race }) {
           <span className="truncate font-semibold text-text-primary">{race.name}</span>
         </span>
         <span className="mt-1 block text-sm text-text-secondary">
-          The race is live. Follow your picks and the projected leaderboard.
+          The race is live. Follow your picks and the projected standings.
         </span>
       </span>
-      <span className="shrink-0 text-sm font-semibold text-f1-red" aria-hidden="true">Follow →</span>
+      <span className="shrink-0 text-sm font-semibold text-brand" aria-hidden="true">Follow →</span>
     </Link>
   )
 }
@@ -159,7 +129,7 @@ function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: (
     if (countdown.expired) onExpire()
   }, [countdown.expired, onExpire])
   if (countdown.expired) {
-    return <p className="text-sm font-medium text-amber-400">Predictions are locked.</p>
+    return <p className="text-sm font-medium text-warning">Predictions are locked.</p>
   }
   return (
     <div className="flex items-center gap-4">
@@ -349,17 +319,12 @@ export function HomePage() {
                   </SkeletonGroup>
                 ) : (
                   <>
-                    <div className="flex items-center gap-2">
-                      <span className="text-2xl" aria-label={nextRace.country}>
-                        {flagFor(nextRace.country)}
-                      </span>
-                      <p className="text-xl font-bold text-text-primary">{nextRace.name}</p>
-                    </div>
+                    <p className="text-xl font-bold text-text-primary">{nextRace.name}</p>
                     <p className="mt-1 text-sm text-text-secondary">
                       {nextRace.circuitName} · {nextRace.city}
                     </p>
                     <p className="mt-1 text-xs text-text-muted">
-                      Round {nextRace.round} · {new Date(nextRace.raceDateTime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      Round {nextRace.round} · {formatDate(nextRace.raceDateTime)}
                     </p>
                   </>
                 )}
@@ -398,7 +363,7 @@ export function HomePage() {
                 ) : predictionStatus === 'submitted' ? (
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="font-medium text-green-400">Submitted ✓</p>
+                      <p className="font-medium text-success">Submitted ✓</p>
                       {prediction && prediction.rankedDriverCodes.length > 0 && (
                         <p className="text-xs text-text-muted mt-0.5">
                           Top {prediction.rankedDriverCodes.length} ranked
@@ -406,22 +371,18 @@ export function HomePage() {
                       )}
                     </div>
                     {canPredict && (
-                      <Link to={`/predict/${nextRace.id}`}>
-                        <Button variant="secondary" size="sm">Edit</Button>
-                      </Link>
+                      <LinkButton to={`/predict/${nextRace.id}`} variant="secondary" size="sm">Edit</LinkButton>
                     )}
                   </div>
                 ) : predictionStatus === 'locked' || !canPredict ? (
                   <div className="flex items-center gap-3">
                     <Badge variant="locked">Locked</Badge>
-                    <span className="text-sm text-text-secondary">Predictions are closed.</span>
+                    <span className="text-sm text-text-secondary">Predictions are locked.</span>
                   </div>
                 ) : (
                   <div className="flex items-center justify-between">
                     <p className="text-text-secondary">No prediction submitted yet.</p>
-                    <Link to={`/predict/${nextRace.id}`}>
-                      <Button variant="primary" size="sm">Submit Prediction</Button>
-                    </Link>
+                    <LinkButton to={`/predict/${nextRace.id}`} variant="primary" size="sm">Submit Prediction</LinkButton>
                   </div>
                 )}
               </Card>
@@ -436,7 +397,7 @@ export function HomePage() {
             header={
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-text-primary">My Leagues</span>
-                <Link to="/leagues" className="text-xs text-f1-red hover:underline">
+                <Link to="/leagues" className="text-xs text-brand hover:underline">
                   View all
                 </Link>
               </div>
@@ -458,9 +419,7 @@ export function HomePage() {
                 title="No leagues yet"
                 description="Join a league to start scoring."
                 action={
-                  <Link to="/leagues">
-                    <Button variant="secondary" size="sm">Browse Leagues</Button>
-                  </Link>
+                  <LinkButton to="/leagues" variant="secondary" size="sm">Browse Leagues</LinkButton>
                 }
               />
             ) : (

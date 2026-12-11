@@ -25,7 +25,9 @@ interface AppLayoutProps {
 export function AppLayout({ children }: AppLayoutProps) {
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
+  // Separate: the user menu and the phone nav drawer used to open together (#182).
   const [menuOpen, setMenuOpen] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
 
   async function handleLogout() {
     await logout()
@@ -34,6 +36,12 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="flex min-h-screen flex-col bg-bg">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-text-primary"
+      >
+        Skip to content
+      </a>
       {/* Top nav */}
       <header className="sticky top-0 z-40 border-b border-border bg-surface/90 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
@@ -43,7 +51,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-text-primary hover:opacity-80 transition-opacity"
           >
             <img src="/favicon.svg" alt="" width={26} height={26} className="rounded-md" />
-            <span>Pitwall <span className="text-f1-red">Guru</span></span>
+            <span>Pitwall <span className="text-brand">Guru</span></span>
           </Link>
 
           {/* Desktop nav links */}
@@ -57,7 +65,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   cn(
                     'rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150',
                     isActive
-                      ? 'bg-f1-red/10 text-f1-red'
+                      ? 'bg-f1-red/10 text-brand'
                       : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
                   )
                 }
@@ -79,7 +87,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   'flex items-center gap-2 rounded-md px-2 py-1 transition-colors',
                   'hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
                 )}
-                onClick={() => setMenuOpen((v) => !v)}
+                onClick={() => { setNavOpen(false); setMenuOpen((v) => !v) }}
                 aria-haspopup="true"
                 aria-expanded={menuOpen}
                 aria-label="User menu"
@@ -108,7 +116,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                     </Link>
                     <button
                       type="button"
-                      className="w-full px-4 py-2 text-left text-sm text-red-400 hover:bg-surface-raised transition-colors"
+                      className="w-full px-4 py-2 text-left text-sm text-danger hover:bg-surface-raised transition-colors"
                       onClick={() => {
                         setMenuOpen(false)
                         void handleLogout()
@@ -129,10 +137,12 @@ export function AppLayout({ children }: AppLayoutProps) {
                 'text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
               )}
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label="Toggle mobile menu"
+              onClick={() => { setMenuOpen(false); setNavOpen((v) => !v) }}
+              aria-label="Menu"
+              aria-expanded={navOpen}
+              aria-controls="mobile-nav"
             >
-              {menuOpen ? (
+              {navOpen ? (
                 <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
@@ -146,8 +156,8 @@ export function AppLayout({ children }: AppLayoutProps) {
         </div>
 
         {/* Mobile nav drawer */}
-        {menuOpen && (
-          <div className="border-t border-border bg-surface px-4 py-3 md:hidden">
+        {navOpen && (
+          <div id="mobile-nav" className="border-t border-border bg-surface px-4 py-3 md:hidden">
             <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
               {NAV_ITEMS.map((item) => (
                 <NavLink
@@ -158,11 +168,11 @@ export function AppLayout({ children }: AppLayoutProps) {
                     cn(
                       'rounded-md px-3 py-2 text-sm font-medium transition-colors',
                       isActive
-                        ? 'bg-f1-red/10 text-f1-red'
+                        ? 'bg-f1-red/10 text-brand'
                         : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
                     )
                   }
-                  onClick={() => setMenuOpen(false)}
+                  onClick={() => setNavOpen(false)}
                 >
                   {item.label}
                 </NavLink>
@@ -173,7 +183,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       </header>
 
       {/* Page content */}
-      <main className="flex-1">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
 
       <footer className="border-t border-border px-4 py-4 text-center">
         <Disclaimer />

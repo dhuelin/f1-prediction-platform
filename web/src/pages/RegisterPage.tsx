@@ -78,7 +78,7 @@ export function RegisterPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            Pitwall <span className="text-f1-red">Guru</span>
+            Pitwall <span className="text-brand">Guru</span>
           </h1>
           <p className="mt-2 text-text-secondary">Create your account</p>
         </div>
@@ -87,7 +87,7 @@ export function RegisterPage() {
           {/* API error banner */}
           {error && (
             <div
-              className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400"
+              className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger"
               role="alert"
             >
               {error}
@@ -156,7 +156,7 @@ export function RegisterPage() {
 
         <p className="mt-4 text-center text-sm text-text-secondary">
           Already have an account?{' '}
-          <Link to="/login" state={location.state} className="text-f1-red hover:underline">
+          <Link to="/login" state={location.state} className="text-brand underline underline-offset-2">
             Sign in
           </Link>
         </p>

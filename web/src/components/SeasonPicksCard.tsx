@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { formatDateTime } from '@/lib/dates'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -15,11 +16,7 @@ type Load =
   | { state: 'error'; message: string }
   | { state: 'ready'; data: SeasonPicks }
 
-function formatLock(iso: string): string {
-  return new Date(iso).toLocaleString('en-GB', {
-    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-  })
-}
+const formatLock = formatDateTime
 
 /** Puts value in place i; if it was in another place, that place is cleared (it moved). */
 function putAt(values: string[], i: number, value: string): string[] {
@@ -106,7 +103,7 @@ export function SeasonPicksCard() {
     return (
       <Card header={header}>
         {data.drivers.length === 0 ? (
-          <EmptyState title="No season picks" description={`Season picks for ${data.season} closed at the opener’s qualifying.`} />
+          <EmptyState title="No season picks" description={`Season picks for ${data.season} locked at the opener’s qualifying.`} />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <PickList title="Drivers’ championship" picks={data.drivers.map((c) => nameOf.get(c) ?? c)} />
@@ -180,7 +177,7 @@ export function SeasonPicksCard() {
           </Button>
           <p aria-live="polite" className="text-sm">
             {status && (
-              <span className={status.kind === 'saved' ? 'text-green-400' : 'text-f1-red'}>{status.text}</span>
+              <span className={status.kind === 'saved' ? 'text-success' : 'text-brand'}>{status.text}</span>
             )}
           </p>
         </div>

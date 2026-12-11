@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { formatTime } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Card } from '@/components/ui/Card'
@@ -70,7 +71,7 @@ function PositionRow({
 
   return (
     <div className={`flex items-center gap-3 px-3 py-2 rounded-r-lg transition-colors ${highlight}`}>
-      <span className="w-6 text-right tabular-nums text-sm text-secondary">{predictedPos}</span>
+      <span className="w-6 text-right tabular-nums text-sm text-text-secondary">{predictedPos}</span>
       <span className="flex-1 min-w-0 truncate text-sm">
         <span className="font-mono font-semibold tracking-widest">{driverCode}</span>
         {driverName && <span className="ml-2 text-text-secondary">{driverName}</span>}
@@ -78,7 +79,7 @@ function PositionRow({
       <span className="w-8 text-right tabular-nums text-sm font-medium">
         {actualPos !== null ? `P${actualPos}` : '—'}
       </span>
-      <span className={`w-8 text-right tabular-nums text-xs ${delta === 0 ? 'text-green-400' : delta !== null && Math.abs(delta) <= 2 ? 'text-orange-400' : 'text-secondary'}`}>
+      <span className={`w-8 text-right tabular-nums text-xs ${delta === 0 ? 'text-success' : delta !== null && Math.abs(delta) <= 2 ? 'text-warning' : 'text-text-secondary'}`}>
         {delta === null ? '' : delta === 0 ? '✓' : delta > 0 ? `+${delta}` : delta}
       </span>
     </div>
@@ -102,11 +103,11 @@ function LiveLeaderboardWidget({
   return (
     <Card>
       <div className="p-4">
-        <h2 className="text-sm font-semibold text-secondary uppercase tracking-wide mb-3">
-          Projected Leaderboard
+        <h2 className="text-sm font-semibold text-text-secondary uppercase tracking-wide mb-3">
+          Projected standings
         </h2>
         {sorted.length === 0 ? (
-          <p className="text-sm text-secondary text-center py-3">No data yet</p>
+          <p className="text-sm text-text-secondary text-center py-3">No data yet</p>
         ) : (
           <div className="space-y-1">
             {sorted.map((entry, idx) => {
@@ -116,13 +117,13 @@ function LiveLeaderboardWidget({
                   key={entry.userId}
                   className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${isMe ? 'bg-f1-red/10 font-semibold' : ''}`}
                 >
-                  <span className="w-5 text-right text-secondary tabular-nums">{idx + 1}</span>
+                  <span className="w-5 text-right text-text-secondary tabular-nums">{idx + 1}</span>
                   <span className="flex-1 truncate">
                     {isMe ? 'You' : entry.username}
                   </span>
                   <span className="tabular-nums">
                     {entry.currentLeaguePoints + entry.projectedRacePoints}
-                    <span className="text-xs text-secondary ml-1">
+                    <span className="text-xs text-text-secondary ml-1">
                       (+{entry.projectedRacePoints})
                     </span>
                   </span>
@@ -144,24 +145,24 @@ function BonusBetTrackersWidget({ state }: { state: RaceState | null }) {
   return (
     <Card>
       <div className="p-4">
-        <h2 className="text-sm font-semibold text-secondary uppercase tracking-wide mb-3">
+        <h2 className="text-sm font-semibold text-text-secondary uppercase tracking-wide mb-3">
           Bonus Bet Trackers
         </h2>
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-surface/50 rounded-lg p-3 text-center">
-            <p className="text-xs text-secondary mb-1">Safety Cars</p>
+            <p className="text-xs text-text-secondary mb-1">Safety Cars</p>
             <p className="text-2xl font-bold tabular-nums">{state.scCount}</p>
           </div>
           <div className="bg-surface/50 rounded-lg p-3 text-center">
-            <p className="text-xs text-secondary mb-1">Virtual SC</p>
+            <p className="text-xs text-text-secondary mb-1">Virtual SC</p>
             <p className="text-2xl font-bold tabular-nums">{state.vscCount}</p>
           </div>
           <div className="col-span-2 bg-surface/50 rounded-lg p-3">
-            <p className="text-xs text-secondary mb-1">Fastest Lap</p>
+            <p className="text-xs text-text-secondary mb-1">Fastest Lap</p>
             <p className="text-lg font-bold font-mono tracking-widest">
               {state.fastestLapDriverCode ?? '—'}
               {state.fastestLapDuration !== null && (
-                <span className="text-sm text-secondary ml-2 font-normal">
+                <span className="text-sm text-text-secondary ml-2 font-normal">
                   {state.fastestLapDuration.toFixed(3)}s
                 </span>
               )}
@@ -169,7 +170,7 @@ function BonusBetTrackersWidget({ state }: { state: RaceState | null }) {
           </div>
           {state.dnfDriverCodes.length > 0 && (
             <div className="col-span-2 bg-surface/50 rounded-lg p-3">
-              <p className="text-xs text-secondary mb-1">DNF / DSQ / DNS</p>
+              <p className="text-xs text-text-secondary mb-1">DNF / DSQ / DNS</p>
               <p className="text-sm font-mono tracking-wider">
                 {state.dnfDriverCodes.join(' · ')}
               </p>
@@ -338,11 +339,11 @@ export function LiveRaceDashboardPage() {
         <Card>
           <div className="p-4 text-sm text-text-secondary">
             {race.status === 'finished' ? (
-              <>This race has finished. See your points in <Link to="/history" className="text-f1-red hover:underline">History</Link>.</>
+              <>This race has finished. See your points in <Link to="/history" className="text-brand underline underline-offset-2">History</Link>.</>
             ) : race.status === 'cancelled' ? (
               <>This race was cancelled.</>
             ) : (
-              <>This race isn’t live yet. The live view opens when the race starts. <Link to="/" className="text-f1-red hover:underline">Back to Home</Link></>
+              <>This race isn’t live yet. The live view opens when the race starts. <Link to="/" className="text-brand underline underline-offset-2">Back to Home</Link></>
             )}
           </div>
         </Card>
@@ -382,7 +383,7 @@ export function LiveRaceDashboardPage() {
       </p>
 
       {/* Highlight legend (#118) */}
-      <div className="flex items-center gap-4 text-xs text-secondary px-1">
+      <div className="flex items-center gap-4 text-xs text-text-secondary px-1">
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-sm bg-green-500/40 inline-block" />
           Exact
@@ -400,7 +401,7 @@ export function LiveRaceDashboardPage() {
       {/* Side-by-side grid (#116 + #118) */}
       <Card>
         <div className="p-4 space-y-0.5">
-          <div className="flex items-center gap-3 px-3 pb-2 border-b border-white/10 text-xs text-secondary uppercase tracking-wide">
+          <div className="flex items-center gap-3 px-3 pb-2 border-b border-white/10 text-xs text-text-secondary uppercase tracking-wide">
             <span className="w-6 text-right">Pick</span>
             <span className="flex-1">Driver</span>
             <span className="w-8 text-right">Live</span>
@@ -411,7 +412,7 @@ export function LiveRaceDashboardPage() {
               <ErrorState message="Couldn’t load your prediction." onRetry={() => setReload((n) => n + 1)} />
             </div>
           ) : rankedDrivers.length === 0 ? (
-            <p className="text-center py-6 text-secondary text-sm">
+            <p className="text-center py-6 text-text-secondary text-sm">
               No prediction submitted for this race.
             </p>
           ) : (
@@ -432,8 +433,8 @@ export function LiveRaceDashboardPage() {
       {leagues.length === 0 ? (
         <Card>
           <p className="p-4 text-sm text-text-secondary">
-            Join a league to see a projected leaderboard with your friends.{' '}
-            <Link to="/leagues" className="text-f1-red hover:underline">Browse leagues</Link>
+            Join a league to see projected standings with your friends.{' '}
+            <Link to="/leagues" className="text-brand underline underline-offset-2">Browse leagues</Link>
           </p>
         </Card>
       ) : leagues.length > 1 ? (
@@ -455,14 +456,14 @@ export function LiveRaceDashboardPage() {
       {myProjected !== undefined && (
         <Card>
           <div className="p-4 flex items-center justify-between">
-            <span className="text-sm text-secondary">Projected race points</span>
+            <span className="text-sm text-text-secondary">Projected race points</span>
             <span className="text-2xl font-bold tabular-nums">{myProjected.projectedRacePoints}</span>
           </div>
           <div className="px-4 pb-4 flex items-center justify-between">
-            <span className="text-sm text-secondary">
+            <span className="text-sm text-text-secondary">
               {selectedLeague ? `${selectedLeague.name} total (projected)` : 'League total (projected)'}
             </span>
-            <span className="text-lg font-semibold tabular-nums text-secondary">
+            <span className="text-lg font-semibold tabular-nums text-text-secondary">
               {myProjected.currentLeaguePoints + myProjected.projectedRacePoints}
             </span>
           </div>
@@ -479,8 +480,8 @@ export function LiveRaceDashboardPage() {
 
       {/* Last update timestamp */}
       {lastUpdate && (
-        <p className="text-center text-xs text-secondary pt-1">
-          Last update: {lastUpdate.toLocaleTimeString()}
+        <p className="text-center text-xs text-text-secondary pt-1">
+          Last update: {formatTime(lastUpdate)}
         </p>
       )}
     </div>

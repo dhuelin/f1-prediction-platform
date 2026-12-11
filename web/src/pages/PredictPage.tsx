@@ -1,4 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react'
+import { Toast } from '@/components/ui/Toast'
+import { useToast } from '@/hooks/useToast'
+import { formatDateTime } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -146,17 +149,10 @@ function useSecondsLeft(targetIso: string | null): number | null {
   return secs
 }
 
-const lockFormat = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-})
 
 /** "Sat 13 Dec, 07:00" in the user's own time zone. */
 function formatLockTime(iso: string): string {
-  return lockFormat.format(new Date(iso))
+  return formatDateTime(iso)
 }
 
 /** "in 2 days", "in 5 h 12 min", "in 14 min 03 s". */
@@ -177,23 +173,6 @@ function DriverChip({ driver, compact }: { driver: Driver; compact?: boolean }) 
       {!compact && (
         <span className="ml-auto text-xs text-text-muted hidden sm:block truncate">{driver.team}</span>
       )}
-    </div>
-  )
-}
-
-function Toast({ message, type }: { message: string; type: 'success' | 'error' }) {
-  return (
-    <div
-      className={cn(
-        'fixed bottom-24 right-6 left-6 sm:left-auto lg:bottom-6 z-50 rounded-lg border px-5 py-3 text-sm font-medium shadow-lg',
-        'animate-in fade-in-0 slide-in-from-bottom-4 duration-300',
-        type === 'success'
-          ? 'border-green-500/30 bg-green-500/10 text-green-400'
-          : 'border-red-500/30 bg-red-500/10 text-red-400',
-      )}
-      aria-hidden="true"
-    >
-      {message}
     </div>
   )
 }
@@ -279,7 +258,7 @@ export function PredictPage() {
   const [reload, setReload] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [startingFrom, setStartingFrom] = useState<StartFrom | null>(null)
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const { toast, show: showToast, dismiss: dismissToast } = useToast()
   const [depth, setDepth] = useState(DEFAULT_DEPTH)
   // null = the leagues request failed, so we can't say where this counts.
   const [leagueCount, setLeagueCount] = useState<number | null>(0)
@@ -452,10 +431,6 @@ export function PredictPage() {
     setSearchParams(next === 'SPRINT' ? { session: 'sprint' } : {}, { replace: true })
   }
 
-  function showToast(message: string, type: 'success' | 'error') {
-    setToast({ message, type })
-    setTimeout(() => setToast(null), 3500)
-  }
 
   const driverMap = React.useMemo(() => {
     const m = new Map<string, Driver>()
@@ -749,7 +724,7 @@ export function PredictPage() {
           </h1>
           {isLocked && <Badge variant="locked" className="mt-1">Locked</Badge>}
           <p
-            className={cn('mt-1 text-sm', deadlineUrgent ? 'text-red-400 font-medium' : 'text-text-secondary')}
+            className={cn('mt-1 text-sm', deadlineUrgent ? 'text-danger font-medium' : 'text-text-secondary')}
           >
             {deadlineExpired
               ? `Locked at ${lockSession}: ${lockText}`
@@ -786,7 +761,7 @@ export function PredictPage() {
               <>
                 {' '}
                 <button type="button" onClick={() => setRulesOpen(true)}
-                  className="text-f1-red underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
+                  className="text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
                   How points work
                 </button>
               </>
@@ -809,7 +784,7 @@ export function PredictPage() {
                 const driver = driverMap.get(code)
                 return (
                   <li key={code} className="flex items-center gap-3 rounded-md border border-border px-3 py-2">
-                    <span className="w-6 text-right text-sm font-bold text-f1-red">{i + 1}</span>
+                    <span className="w-6 text-right text-sm font-bold text-brand">{i + 1}</span>
                     {driver ? <DriverChip driver={driver} /> : <span className="font-mono text-sm">{code}</span>}
                   </li>
                 )
@@ -834,7 +809,7 @@ export function PredictPage() {
               )}
             </Card>
             <p className="text-sm text-text-secondary">
-              {isLocked || deadlineExpired ? 'Predictions are closed.' : `You can edit until ${lockText}.`}
+              {isLocked || deadlineExpired ? 'Predictions are locked.' : `You can edit until ${lockText}.`}
             </p>
             {!deadlineExpired && !isLocked && (
               <Button variant="primary" size="lg" className="w-full" onClick={() => setShowSummary(false)}>
@@ -911,7 +886,7 @@ export function PredictPage() {
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
                                       </svg>
                                     </span>
-                                    <span className="w-6 text-right text-sm font-bold text-f1-red">{idx + 1}</span>
+                                    <span className="w-6 text-right text-sm font-bold text-brand">{idx + 1}</span>
                                     <div className="min-w-0 flex-1">
                                       {driver ? <DriverChip driver={driver} compact /> : <span className="font-mono text-sm">{driverId}</span>}
                                     </div>
@@ -961,7 +936,7 @@ export function PredictPage() {
                           : 'border-border bg-surface hover:bg-surface-raised disabled:opacity-40 disabled:cursor-not-allowed',
                       )}
                     >
-                      <span className="w-7 text-xs font-bold text-f1-red">{pos ? `P${pos}` : ''}</span>
+                      <span className="w-7 text-xs font-bold text-brand">{pos ? `P${pos}` : ''}</span>
                       <DriverChip driver={d} compact />
                     </button>
                   )
@@ -1085,7 +1060,7 @@ export function PredictPage() {
                             />
                           </div>
                         )}
-                        {err && <p id={`${type}-error`} role="alert" className="text-sm text-red-400">{err}</p>}
+                        {err && <p id={`${type}-error`} role="alert" className="text-sm text-danger">{err}</p>}
                       </fieldset>
                     )
                   })}
@@ -1094,7 +1069,7 @@ export function PredictPage() {
             )}
 
             {formError && (
-              <p role="alert" className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+              <p role="alert" className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-danger">
                 {formError}
               </p>
             )}
@@ -1109,7 +1084,7 @@ export function PredictPage() {
                 className="w-full shadow-lg"
               >
                 {deadlineExpired
-                  ? 'Predictions closed'
+                  ? 'Predictions locked'
                   : !full
                   ? `Save prediction (${picks.length}/${depth} picked)`
                   : isUpdateMode
@@ -1127,9 +1102,8 @@ export function PredictPage() {
         </div>
       )}
 
-      {toast && <Toast message={toast.message} type={toast.type} />}
+      <Toast toast={toast} onDismiss={dismissToast} offsetClass="bottom-24 lg:bottom-6" />
       {/* Always mounted, so screen readers announce each new message. */}
-      <div className="sr-only" role="status" aria-live="polite">{toast?.message ?? ''}</div>
     </div>
   )
 }

@@ -523,7 +523,7 @@ export default function PredictScreen() {
 
   const intro = (
     <View style={styles.section}>
-      <Text style={[styles.body, { color: !closed && lockMs < 3600_000 ? rawColors.error : c.textSecondary }]}>
+      <Text style={[styles.body, { color: !closed && lockMs < 3600_000 ? c.error : c.textSecondary }]}>
         {closed ? `Locked at ${lockSession}: ${lockText}` : `Locks at ${lockSession}: ${lockText} (${formatRelative(lockMs)})`}
       </Text>
       {race.sprintWeekend && (
@@ -692,7 +692,7 @@ export default function PredictScreen() {
                     </View>
                   )}
                   {betErrors[type] && (
-                    <Text style={[styles.small, { color: rawColors.error, marginTop: spacing.xs }]} accessibilityLiveRegion="assertive">{betErrors[type]}</Text>
+                    <Text style={[styles.small, { color: c.error, marginTop: spacing.xs }]} accessibilityLiveRegion="assertive">{betErrors[type]}</Text>
                   )}
                 </Card>
               )
@@ -702,9 +702,9 @@ export default function PredictScreen() {
       </ScrollView>
 
       <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + spacing.md }]}>
-        {formError && <Text style={[styles.small, { color: rawColors.error, marginBottom: spacing.sm }]} accessibilityLiveRegion="assertive">{formError}</Text>}
+        {formError && <Text style={[styles.small, { color: c.error, marginBottom: spacing.sm }]} accessibilityLiveRegion="assertive">{formError}</Text>}
         <Button
-          label={closed ? 'Predictions closed' : full ? (hasPrediction ? 'Save changes' : 'Save prediction') : `Save prediction (${picks.length}/${depth})`}
+          label={closed ? 'Predictions locked' : full ? (hasPrediction ? 'Save changes' : 'Save prediction') : `Save prediction (${picks.length}/${depth})`}
           onPress={() => void handleSave()}
           loading={saving}
           disabled={closed}

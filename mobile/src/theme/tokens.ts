@@ -11,7 +11,7 @@ export const colors = {
   accent: '#F97316',       // orange — live/alert
   textPrimary: '#FFFFFF',
   textSecondary: '#AAAAAA',
-  textMuted: '#666666',
+  textMuted: '#8A8A8A',    // 5.1:1 on surface #1A1A1A (WCAG AA, #182)
   success: '#22C55E',
   warning: '#F59E0B',
   error: '#EF4444',
@@ -22,7 +22,11 @@ export const colors = {
   borderLight: '#E5E5E5',
   textPrimaryLight: '#111111',
   textSecondaryLight: '#555555',
-  textMutedLight: '#999999',
+  textMutedLight: '#6B6B6B', // 5.3:1 on white (WCAG AA, #182)
+  // The 700 shades: at least 4.5:1 on white, where the 500s were 2.2-3.8:1.
+  successLight: '#15803D',
+  warningLight: '#B45309',
+  errorLight: '#B91C1C',
 }
 
 export const spacing = {

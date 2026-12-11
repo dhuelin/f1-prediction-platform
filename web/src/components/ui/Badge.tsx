@@ -24,14 +24,14 @@ export interface BadgeProps {
 
 const variantClasses: Record<BadgeVariant, string> = {
   default: 'bg-surface-raised text-text-secondary border-border',
-  upcoming: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-  live: 'bg-green-500/10 text-green-400 border-green-500/20',
-  finished: 'bg-gray-500/10 text-gray-400 border-gray-500/20',
-  locked: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  primary: 'bg-f1-red/10 text-f1-red border-f1-red/20',
-  success: 'bg-green-500/10 text-green-400 border-green-500/20',
-  warning: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  danger: 'bg-red-500/10 text-red-400 border-red-500/20',
+  upcoming: 'bg-blue-500/10 text-info border-blue-500/20',
+  live: 'bg-green-500/10 text-success border-green-500/20',
+  finished: 'bg-gray-500/10 text-text-secondary border-gray-500/20',
+  locked: 'bg-amber-500/10 text-warning border-amber-500/20',
+  primary: 'bg-f1-red/10 text-brand border-f1-red/20',
+  success: 'bg-green-500/10 text-success border-green-500/20',
+  warning: 'bg-amber-500/10 text-warning border-amber-500/20',
+  danger: 'bg-red-500/10 text-danger border-red-500/20',
 }
 
 const dotColours: Record<BadgeVariant, string> = {

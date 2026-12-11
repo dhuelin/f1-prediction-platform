@@ -10,6 +10,7 @@ import java.util.UUID;
 public interface RaceScoreRepository extends JpaRepository<RaceScore, UUID> {
     Optional<RaceScore> findByUserIdAndLeagueIdAndRaceIdAndSessionType(UUID userId, UUID leagueId, String raceId, String sessionType);
     List<RaceScore> findByLeagueId(UUID leagueId);
+    List<RaceScore> findByLeagueIdAndRaceIdAndSessionType(UUID leagueId, String raceId, String sessionType);
     List<RaceScore> findByUserId(UUID userId);
     List<RaceScore> findByUserIdAndLeagueId(UUID userId, UUID leagueId);
     List<RaceScore> findByUserIdAndRaceId(UUID userId, String raceId);

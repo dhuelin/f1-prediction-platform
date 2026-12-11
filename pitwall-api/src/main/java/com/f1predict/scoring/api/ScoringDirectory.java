@@ -1,5 +1,6 @@
 package com.f1predict.scoring.api;
 
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -18,4 +19,9 @@ public interface ScoringDirectory {
 
     /** Average total points across a league's members, for mid-season catch-up. */
     int getLeagueAveragePoints(UUID leagueId);
+
+    /** Points per member for one race session in a league; empty until it is scored. */
+    Map<UUID, RacePoints> getRacePoints(UUID leagueId, String raceId, String sessionType);
+
+    record RacePoints(int topNPoints, int bonusPoints, int totalPoints) {}
 }

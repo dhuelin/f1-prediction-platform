@@ -11,8 +11,8 @@ export async function getDrivers(): Promise<Driver[]> {
   return data
 }
 
-export async function getRaceResults(raceId: string): Promise<RaceResult[]> {
-  const { data } = await apiClient.get<RaceResult[]>(`/f1/races/${raceId}/results`)
+export async function getRaceResults(raceId: string, sessionType: 'RACE' | 'SPRINT' = 'RACE'): Promise<RaceResult[]> {
+  const { data } = await apiClient.get<RaceResult[]>(`/f1/races/${raceId}/results`, { params: { sessionType } })
   return data
 }
 

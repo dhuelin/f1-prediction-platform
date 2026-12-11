@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { CreateLeagueRequest, League, LeagueMember, LeagueScoringConfig, Standing, UpdateScoringConfigRequest } from './types'
+import type { CreateLeagueRequest, League, LeagueMember, LeagueScoringConfig, Standing, UpdateScoringConfigRequest, LeaguePicks, SessionType } from './types'
 
 export async function getMyLeagues(): Promise<League[]> {
   const { data } = await apiClient.get<League[]>('/leagues/mine')
@@ -73,5 +73,14 @@ export async function updateConfig(
     payload,
     { params: { nextRace } },
   )
+  return data
+}
+
+/**
+ * Members' picks for a race session once it has locked (#215). Before the lock
+ * the API answers 403 with code NOT_LOCKED.
+ */
+export async function getLeaguePicks(leagueId: string, raceId: string, session: SessionType = 'RACE'): Promise<LeaguePicks> {
+  const { data } = await apiClient.get<LeaguePicks>(`/leagues/${leagueId}/races/${raceId}/picks`, { params: { session } })
   return data
 }

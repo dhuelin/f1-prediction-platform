@@ -17,6 +17,7 @@ import * as leaguesApi from '@/api/leagues'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { HowPointsWork } from '@/components/HowPointsWork'
+import { LeaguePicksPanel } from '@/components/LeaguePicksPanel'
 
 // ---------------------------------------------------------------------------
 // Tabs
@@ -141,7 +142,8 @@ export function LeagueDetailPage() {
   const isAdmin = user?.id === league?.adminUserId
   usePageTitle(league?.name ?? 'League')
 
-  const availableTabs = ['Standings', ...(isAdmin ? ['Settings', 'Members'] : [])]
+  const availableTabs = ['Standings', 'Picks', ...(isAdmin ? ['Settings', 'Members'] : [])]
+  const tabIs = (name: string) => availableTabs[activeTab] === name
 
   useEffect(() => {
     if (!leagueId) return
@@ -387,7 +389,7 @@ export function LeagueDetailPage() {
       </div>
 
       {/* Tab: Standings */}
-      {activeTab === 0 && (
+      {tabIs('Standings') && (
         <Card
           header={
             <div className="flex items-center justify-between">
@@ -441,7 +443,14 @@ export function LeagueDetailPage() {
       )}
 
       {/* Tab: Settings (admin only) */}
-      {activeTab === 1 && isAdmin && (
+      {/* Tab: Picks (#215) */}
+      {tabIs('Picks') && leagueId && (
+        <Card header={<span className="font-semibold text-text-primary">Picks</span>}>
+          <LeaguePicksPanel leagueId={leagueId} currentUserId={user?.id} />
+        </Card>
+      )}
+
+      {tabIs('Settings') && isAdmin && (
         <Card header={<span className="font-semibold text-text-primary">Scoring Config</span>}>
           {!config ? (
             <ErrorState message="Couldn’t load the scoring rules." onRetry={() => setReload((n) => n + 1)} />
@@ -473,7 +482,7 @@ export function LeagueDetailPage() {
       )}
 
       {/* Tab: Members (admin only) */}
-      {activeTab === (isAdmin ? 2 : -1) && isAdmin && (
+      {tabIs('Members') && isAdmin && (
         <Card header={<span className="font-semibold text-text-primary">Members</span>} noPadding>
           <div className="p-3 space-y-1">
             {membersError ? (

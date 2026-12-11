@@ -137,6 +137,36 @@ jobs:
             fi
           '
 
+      - name: Google sign-in audiences in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # Public OAuth client IDs (iOS, web), the same ones mobile/eas.json
+          # ships. The API accepts a token whose audience is any of them (#247).
+          REQUIRED_IDS: >-
+            382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com
+            382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com
+        run: |
+          # Adds missing IDs to GOOGLE_CLIENT_ID and keeps any already there
+          # (e.g. Android). Backs the file up before the first change.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} "REQUIRED_IDS='${REQUIRED_IDS}' bash -s" <<'SH'
+            set -euo pipefail
+            cd /opt/f1predict
+            current=$(grep -m1 '^GOOGLE_CLIENT_ID=' .env | cut -d= -f2- | tr -d '"' || true)
+            ids=$(echo "${current},${REQUIRED_IDS// /,}" | tr ',' '\n' | sed '/^$/d' | awk '!seen[$0]++' | paste -sd, -)
+            if [ "$ids" = "$current" ]; then
+              echo "  GOOGLE_CLIENT_ID: already complete"
+              exit 0
+            fi
+            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
+            if grep -q '^GOOGLE_CLIENT_ID=' .env; then
+              sed -i "s|^GOOGLE_CLIENT_ID=.*|GOOGLE_CLIENT_ID=${ids}|" .env
+            else
+              echo "GOOGLE_CLIENT_ID=${ids}" >> .env
+            fi
+            echo "  GOOGLE_CLIENT_ID: '${current}' -> '${ids}'"
+          SH
+
       - name: Pre-deploy backup of every database
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -199,6 +229,20 @@ jobs:
                        || '"'"' ~ '"'"' || n_live_tup
                 FROM pg_stat_user_tables WHERE n_live_tup > 0 ORDER BY relname" || true
             done
+
+            # V22 (#248) lower-cases emails but leaves accounts whose lower-case
+            # forms collide, to be merged by hand. Report them; do not stop.
+            if docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc "SELECT to_regclass('"'"'users'"'"')" 2>/dev/null | grep -q users; then
+              DUPES=$(docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc "
+                SELECT string_agg(ids, '"'"'; '"'"') FROM (
+                  SELECT string_agg(id::text, '"'"','"'"') AS ids FROM users
+                  GROUP BY lower(trim(email)) HAVING count(*) > 1) d" | tr -d "\r")
+              if [ -n "$DUPES" ]; then
+                echo "::warning::Accounts sharing an email (ignoring case), user ids: $DUPES. Merge them by hand."
+              else
+                echo "  duplicate emails (ignoring case): none"
+              fi
+            fi
 
             if [ -n "${ALL// /}" ]; then
               DATABASES="$ALL" STACK_DIR=/opt/f1predict ./backup-db.sh

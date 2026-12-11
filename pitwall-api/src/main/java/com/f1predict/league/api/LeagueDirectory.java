@@ -22,12 +22,12 @@ public interface LeagueDirectory {
     List<LeagueMemberSnapshot> getMembers(UUID leagueId);
 
     /**
-     * The scoring config in force for a given race number — the newest config whose
-     * effectiveFromRace is at or before raceNumber. Falls back to the league's
-     * earliest config when a change is scheduled but not yet effective, and is
-     * empty only when the league has no config rows at all.
+     * The scoring config in force for a season's round: the newest version that
+     * starts at or before (season, raceNumber), ordered by season then round
+     * (#298). Falls back to the league's earliest version when a change is
+     * scheduled but not yet effective, and is empty only when the league has no
+     * config rows at all.
      */
-    /** The league's rules for a season's round (#298). */
     Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int season, int raceNumber);
 
     /** Every league that at least one of these users is a member of. */

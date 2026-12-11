@@ -47,6 +47,10 @@ public class LeagueService implements LeagueDirectory {
     @Value("${pitwall.founding-cutoff:2027-03-12T00:00:00Z}")
     private Instant foundingCutoff = Instant.parse("2027-03-12T00:00:00Z");
 
+    /** The app's clock (the sim moves it), for a new league's first season (#298). Field-injected like foundingCutoff. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private java.time.Clock clock = java.time.Clock.systemUTC();
+
     public LeagueService(LeagueRepository leagueRepository,
                          LeagueMemberRepository memberRepository,
                          ScoringConfigRepository configRepository,
@@ -91,6 +95,7 @@ public class LeagueService implements LeagueDirectory {
         // Default scoring config
         ScoringConfig config = new ScoringConfig();
         config.setLeagueId(saved.getId());
+        config.setEffectiveFromSeason(java.time.Year.now(clock).getValue());
         if (req.predictionDepth() != null) {
             config.setPredictionDepth(req.predictionDepth());
         }

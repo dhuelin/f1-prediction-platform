@@ -1,6 +1,7 @@
 package com.f1predict.league.controller;
 
 import com.f1predict.f1data.service.OpenRounds;
+import java.time.Clock;
 import java.time.Year;
 import com.f1predict.league.dto.*;
 import com.f1predict.league.service.LeagueService;
@@ -17,10 +18,12 @@ public class LeagueController {
 
     private final LeagueService leagueService;
     private final OpenRounds openRounds;
+    private final Clock clock;
 
-    public LeagueController(LeagueService leagueService, OpenRounds openRounds) {
+    public LeagueController(LeagueService leagueService, OpenRounds openRounds, Clock clock) {
         this.openRounds = openRounds;
         this.leagueService = leagueService;
+        this.clock = clock;
     }
 
     // #65 — Create league
@@ -97,7 +100,7 @@ public class LeagueController {
         }
         // The round is in the open round's season, which between seasons is
         // next season (#298). No calendar loaded: this year.
-        int season = open.state() == OpenRounds.State.OPEN ? open.season() : Year.now().getValue();
+        int season = open.state() == OpenRounds.State.OPEN ? open.season() : Year.now(clock).getValue();
         return leagueService.updateConfig(leagueId, userId, request, season, nextRace);
     }
 

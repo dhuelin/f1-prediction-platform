@@ -317,4 +317,96 @@ class PredictionControllerIntegrationTest {
                 .header("X-User-Id", userId.toString()))
             .andExpect(status().isNotFound());
     }
+
+    private void submitRanking() throws Exception {
+        mockMvc.perform(post("/predictions/" + raceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"rankedDriverCodes":["VER","HAM","LEC","NOR","PIA","RUS","ALO","SAI","GAS","HUL"]}
+                    """))
+            .andExpect(status().isCreated());
+    }
+
+    @Test
+    void replaceBets_twice_keepsOnlyTheLatestSet() throws Exception {
+        submitRanking();
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[
+                      {"betType":"FASTEST_LAP","stake":10,"betValue":"ver"},
+                      {"betType":"DNF_DSQ_DNS","stake":5,"betValue":"HAM"},
+                      {"betType":"DNF_DSQ_DNS","stake":5,"betValue":"ALO"},
+                      {"betType":"SC_DEPLOYED","stake":10,"betValue":"yes"}
+                    ]}
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(4))
+            .andExpect(jsonPath("$[0].betValue").value("VER"))
+            .andExpect(jsonPath("$[3].betValue").value("true"));
+
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[{"betType":"SC_COUNT","stake":20,"betValue":"2"}]}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/predictions/" + raceId + "/bets")
+                .header("X-User-Id", userId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].betType").value("SC_COUNT"))
+            .andExpect(jsonPath("$[0].stake").value(20));
+    }
+
+    @Test
+    void replaceBets_invalidBet_returns422WithMessage_andKeepsOldBets() throws Exception {
+        submitRanking();
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[{"betType":"FASTEST_LAP","stake":10,"betValue":"VER"}]}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[
+                      {"betType":"FASTEST_LAP","stake":10,"betValue":"LEC"},
+                      {"betType":"SC_COUNT","stake":10,"betValue":"lots"}
+                    ]}
+                    """))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("Safety car count")));
+
+        mockMvc.perform(get("/predictions/" + raceId + "/bets")
+                .header("X-User-Id", userId.toString()))
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].betValue").value("VER"));
+    }
+
+    @Test
+    void replaceBets_emptyList_removesAllBets() throws Exception {
+        submitRanking();
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[{"betType":"FASTEST_LAP","stake":10,"betValue":"VER"}]}
+                    """))
+            .andExpect(status().isOk());
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("{\"bets\":[]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+    }
 }

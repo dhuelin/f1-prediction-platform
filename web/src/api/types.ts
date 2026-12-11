@@ -55,6 +55,8 @@ export interface Race {
   round: number
   season: number
   status: RaceStatus
+  /** Weekend with a sprint race (its own prediction, locking earlier). */
+  sprintWeekend?: boolean
 }
 
 export interface RaceResult {
@@ -110,6 +112,12 @@ export interface BonusBet {
 }
 
 /** POST /predictions/{raceId}/bets */
+/** GET /f1/standings/drivers: drivers' order computed from stored results. */
+export interface DriverStandings {
+  season: number
+  drivers: Array<{ position: number; driverCode: string; points: number; wins: number }>
+}
+
 export interface SubmitBetRequest {
   betType: BetType
   stake: number

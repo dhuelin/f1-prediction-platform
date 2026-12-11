@@ -8,7 +8,6 @@ import {
   type DropResult,
 } from '@hello-pangea/dnd'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Loader } from '@/components/ui/Loader'
@@ -17,7 +16,9 @@ import { errorMessage, httpStatus } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
-import type { BetType, Driver, Prediction, Race } from '@/api/types'
+import * as scoringApi from '@/api/scoring'
+import { useAuthStore } from '@/store/authStore'
+import type { BetType, BonusBet, Driver, Prediction, Race, SubmitBetRequest } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { prepareShareFile, raceLabel, shareFile, shareFileName } from '@/lib/shareImage'
 
@@ -29,40 +30,102 @@ import { prepareShareFile, raceLabel, shareFile, shareFileName } from '@/lib/sha
 // only reads its own top N from it.
 const DEFAULT_DEPTH = 10
 const MAX_DEPTH = 20 // the API accepts at most 20 ranked drivers
-
-function initialBets(): BetEntry[] {
-  return [
-    { type: 'FASTEST_LAP', enabled: false, value: '', stake: '10' },
-    { type: 'DNF_DSQ_DNS', enabled: false, value: '', stake: '10' },
-    { type: 'SC_DEPLOYED', enabled: false, value: '', stake: '10' },
-    { type: 'SC_COUNT', enabled: false, value: '', stake: '10' },
-  ]
-}
+const DEFAULT_STAKE = 10
+const MAX_SC_COUNT = 10 // the API accepts 0..10
+const MAX_DNF_PICKS = 10
 
 const BET_LABELS: Record<BetType, string> = {
-  FASTEST_LAP: 'Fastest Lap',
+  FASTEST_LAP: 'Fastest lap',
   DNF_DSQ_DNS: 'DNF / DSQ / DNS',
-  SC_DEPLOYED: 'Safety Car Deployed',
-  SC_COUNT: 'Safety Car Count',
+  SC_DEPLOYED: 'Safety car',
+  SC_COUNT: 'Safety car count',
 }
 
-/** Input hints (HTML placeholder attribute), not fallback data. */
-const BET_PLACEHOLDERS: Record<BetType, string> = {
-  FASTEST_LAP: 'Driver code, e.g. VER',
-  DNF_DSQ_DNS: 'Driver code, e.g. HAM',
-  SC_DEPLOYED: 'YES or NO',
-  SC_COUNT: 'Number, e.g. 2',
+const BET_HINTS: Record<BetType, string> = {
+  FASTEST_LAP: 'Who sets the fastest lap?',
+  DNF_DSQ_DNS: 'Who doesn’t finish? Each driver is a separate bet.',
+  SC_DEPLOYED: 'Will the safety car come out?',
+  SC_COUNT: 'How many safety car periods?',
 }
 
-interface BetEntry {
-  type: BetType
-  enabled: boolean
-  value: string
-  stake: string
+/** activeBets JSON key for each bet type, as stored in a league's config. */
+const ACTIVE_BET_KEYS: Record<BetType, string> = {
+  FASTEST_LAP: 'fastestLap',
+  DNF_DSQ_DNS: 'dnfDsqDns',
+  SC_DEPLOYED: 'scDeployed',
+  SC_COUNT: 'scCount',
+}
+
+const BET_TYPES: BetType[] = ['FASTEST_LAP', 'DNF_DSQ_DNS', 'SC_DEPLOYED', 'SC_COUNT']
+
+/** The bets form. A bet is placed when its value is set; stake applies per bet. */
+interface BetsState {
+  fastestLap: string | null
+  dnf: string[]
+  scDeployed: boolean | null
+  scCount: number | null
+  stakes: Record<BetType, number>
+}
+
+function emptyBets(): BetsState {
+  return {
+    fastestLap: null,
+    dnf: [],
+    scDeployed: null,
+    scCount: null,
+    stakes: {
+      FASTEST_LAP: DEFAULT_STAKE,
+      DNF_DSQ_DNS: DEFAULT_STAKE,
+      SC_DEPLOYED: DEFAULT_STAKE,
+      SC_COUNT: DEFAULT_STAKE,
+    },
+  }
+}
+
+function betsFromServer(list: BonusBet[]): BetsState {
+  const b = emptyBets()
+  for (const bet of list) {
+    b.stakes[bet.betType] = bet.stake
+    switch (bet.betType) {
+      case 'FASTEST_LAP': b.fastestLap = bet.betValue.toUpperCase(); break
+      case 'DNF_DSQ_DNS': if (!b.dnf.includes(bet.betValue.toUpperCase())) b.dnf.push(bet.betValue.toUpperCase()); break
+      case 'SC_DEPLOYED': b.scDeployed = ['true', 'yes'].includes(bet.betValue.toLowerCase()); break
+      case 'SC_COUNT': {
+        const n = Number.parseInt(bet.betValue, 10)
+        b.scCount = Number.isNaN(n) ? null : n
+        break
+      }
+    }
+  }
+  return b
+}
+
+function betsToRequest(b: BetsState, enabled: Set<BetType>): SubmitBetRequest[] {
+  const out: SubmitBetRequest[] = []
+  if (enabled.has('FASTEST_LAP') && b.fastestLap) {
+    out.push({ betType: 'FASTEST_LAP', betValue: b.fastestLap, stake: b.stakes.FASTEST_LAP })
+  }
+  if (enabled.has('DNF_DSQ_DNS')) {
+    for (const code of b.dnf) out.push({ betType: 'DNF_DSQ_DNS', betValue: code, stake: b.stakes.DNF_DSQ_DNS })
+  }
+  if (enabled.has('SC_DEPLOYED') && b.scDeployed !== null) {
+    out.push({ betType: 'SC_DEPLOYED', betValue: String(b.scDeployed), stake: b.stakes.SC_DEPLOYED })
+  }
+  if (enabled.has('SC_COUNT') && b.scCount !== null) {
+    out.push({ betType: 'SC_COUNT', betValue: String(b.scCount), stake: b.stakes.SC_COUNT })
+  }
+  return out
+}
+
+/** Which bet type a server error is about (its message starts with the label). */
+function betTypeOfMessage(message: string): BetType | null {
+  // Longest label first, so "Safety car count" doesn't match "Safety car".
+  const byLength = [...BET_TYPES].sort((a, b) => BET_LABELS[b].length - BET_LABELS[a].length)
+  return byLength.find((t) => message.toLowerCase().startsWith(BET_LABELS[t].toLowerCase())) ?? null
 }
 
 // ---------------------------------------------------------------------------
-// Countdown for header bar
+// Deadline text
 // ---------------------------------------------------------------------------
 /** Seconds until targetIso, or null while the target is unknown (never counts from epoch 0). */
 function useSecondsLeft(targetIso: string | null): number | null {
@@ -81,37 +144,104 @@ function useSecondsLeft(targetIso: string | null): number | null {
   return secs
 }
 
+const lockFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+/** "Sat 13 Dec, 07:00" in the user's own time zone. */
+function formatLockTime(iso: string): string {
+  return lockFormat.format(new Date(iso))
+}
+
+/** "in 2 days", "in 5 h 12 min", "in 14 min 03 s". */
+function formatRelative(secs: number): string {
+  if (secs >= 2 * 86400) return `in ${Math.floor(secs / 86400)} days`
+  if (secs >= 3600) return `in ${Math.floor(secs / 3600)} h ${Math.floor((secs % 3600) / 60)} min`
+  return `in ${Math.floor(secs / 60)} min ${String(secs % 60).padStart(2, '0')} s`
+}
+
 // ---------------------------------------------------------------------------
-// Driver chip
+// Small pieces
 // ---------------------------------------------------------------------------
 function DriverChip({ driver, compact }: { driver: Driver; compact?: boolean }) {
   return (
-    <div className={cn('flex items-center gap-2', compact && 'text-sm')}>
-      <span className="font-mono text-xs text-text-muted w-8">{driver.code}</span>
+    <div className={cn('flex min-w-0 items-center gap-2', compact && 'text-sm')}>
+      <span className="font-mono text-xs text-text-muted w-8 flex-shrink-0">{driver.code}</span>
       <span className="font-medium text-text-primary truncate">{driver.name}</span>
       {!compact && (
-        <span className="ml-auto text-xs text-text-muted hidden sm:block">{driver.team}</span>
+        <span className="ml-auto text-xs text-text-muted hidden sm:block truncate">{driver.team}</span>
       )}
     </div>
   )
 }
 
-// ---------------------------------------------------------------------------
-// Toast
-// ---------------------------------------------------------------------------
 function Toast({ message, type }: { message: string; type: 'success' | 'error' }) {
   return (
     <div
       className={cn(
-        'fixed bottom-6 right-6 z-50 rounded-lg border px-5 py-3 text-sm font-medium shadow-lg',
+        'fixed bottom-6 right-6 left-6 sm:left-auto z-50 rounded-lg border px-5 py-3 text-sm font-medium shadow-lg',
         'animate-in fade-in-0 slide-in-from-bottom-4 duration-300',
         type === 'success'
           ? 'border-green-500/30 bg-green-500/10 text-green-400'
           : 'border-red-500/30 bg-red-500/10 text-red-400',
       )}
-      role="status"
+      role={type === 'error' ? 'alert' : 'status'}
     >
       {message}
+    </div>
+  )
+}
+
+/** A whole-number stepper. Buttons are 44 px for touch. */
+function Stepper({
+  value, min, max, onChange, label, suffix,
+}: {
+  value: number
+  min: number
+  max: number | null
+  onChange: (n: number) => void
+  label: string
+  suffix?: string
+}) {
+  const clamp = (n: number) => Math.max(min, max === null ? n : Math.min(max, n))
+  return (
+    <div className="inline-flex items-center gap-1" role="group" aria-label={label}>
+      <button
+        type="button"
+        className="h-11 w-11 rounded-md border border-border bg-surface text-lg text-text-primary disabled:opacity-40"
+        onClick={() => onChange(clamp(value - 1))}
+        disabled={value <= min}
+        aria-label={`${label}: less`}
+      >
+        −
+      </button>
+      <input
+        type="number"
+        inputMode="numeric"
+        className="h-11 w-16 rounded-md border border-border bg-surface text-center text-text-primary tabular-nums"
+        value={value}
+        min={min}
+        max={max ?? undefined}
+        aria-label={label}
+        onChange={(e) => {
+          const n = Number.parseInt(e.target.value, 10)
+          if (!Number.isNaN(n)) onChange(clamp(n))
+        }}
+      />
+      <button
+        type="button"
+        className="h-11 w-11 rounded-md border border-border bg-surface text-lg text-text-primary disabled:opacity-40"
+        onClick={() => onChange(clamp(value + 1))}
+        disabled={max !== null && value >= max}
+        aria-label={`${label}: more`}
+      >
+        +
+      </button>
+      {suffix && <span className="ml-1 text-sm text-text-secondary">{suffix}</span>}
     </div>
   )
 }
@@ -119,36 +249,47 @@ function Toast({ message, type }: { message: string; type: 'success' | 'error' }
 // ---------------------------------------------------------------------------
 // PredictPage
 // ---------------------------------------------------------------------------
+type StartFrom = 'lastResult' | 'championship' | 'lastPrediction'
+
 export function PredictPage() {
   const { raceId } = useParams<{ raceId: string }>()
+  const { user } = useAuthStore()
 
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [race, setRace] = useState<Race | null>(null)
+  const [previousRace, setPreviousRace] = useState<Race | null>(null)
   usePageTitle(race ? `Predict ${race.name}` : 'Predict')
   const [existingPrediction, setExistingPrediction] = useState<Prediction | null>(null)
   const [isUpdateMode, setIsUpdateMode] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
-  /** The ranking as last saved on the server: what the share image shows. */
+  /** The ranking as last saved on the server: what the share image and summary show. */
   const [savedCodes, setSavedCodes] = useState<string[] | null>(null)
+  const [savedBets, setSavedBets] = useState<BonusBet[]>([])
+  /** After a save, show the summary instead of the form until the user taps Edit. */
+  const [showSummary, setShowSummary] = useState(false)
   const [sharing, setSharing] = useState(false)
   const predictionFile = React.useRef<Promise<File> | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [submitting, setSubmitting] = useState(false)
+  const [startingFrom, setStartingFrom] = useState<StartFrom | null>(null)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [depth, setDepth] = useState(DEFAULT_DEPTH)
   // null = the leagues request failed, so we can't say where this counts.
   const [leagueCount, setLeagueCount] = useState<number | null>(0)
   // Smallest max stake per bet across the user's leagues (null = no limit set).
   const [maxStake, setMaxStake] = useState<number | null>(null)
+  // Lowest points balance across the user's leagues (null = unknown).
+  const [balance, setBalance] = useState<number | null>(null)
+  // Bet types at least one of the user's leagues scores.
+  const [enabledBets, setEnabledBets] = useState<Set<BetType>>(new Set())
 
-  // Drag state: ranked slots (driverId | null), pool of remaining drivers
-  const [ranked, setRanked] = useState<Array<string | null>>(Array(DEFAULT_DEPTH).fill(null))
-  const [pool, setPool] = useState<string[]>([])
-
-  // Bonus bets
-  const [bets, setBets] = useState<BetEntry[]>(initialBets)
+  /** Ranked driver ids, top first. Only filled positions; never empty slots. */
+  const [picks, setPicks] = useState<string[]>([])
+  const [bets, setBets] = useState<BetsState>(emptyBets)
+  const [betErrors, setBetErrors] = useState<Partial<Record<BetType, string>>>({})
+  const [formError, setFormError] = useState<string | null>(null)
 
   // Fetch data
   useEffect(() => {
@@ -161,14 +302,22 @@ export function PredictPage() {
       setLoading(true)
       setLoadError(null)
       setRace(null)
+      setPreviousRace(null)
       setExistingPrediction(null)
       setIsUpdateMode(false)
       setIsLocked(false)
+      setShowSummary(false)
+      setSavedCodes(null)
+      setSavedBets([])
       setLeagueCount(0)
       setMaxStake(null)
+      setBalance(null)
+      setEnabledBets(new Set())
       setDepth(DEFAULT_DEPTH)
-      setRanked(Array(DEFAULT_DEPTH).fill(null))
-      setBets(initialBets())
+      setPicks([])
+      setBets(emptyBets())
+      setBetErrors({})
+      setFormError(null)
       try {
         const [driverList, calendar] = await Promise.all([
           f1Api.getDrivers(),
@@ -183,7 +332,10 @@ export function PredictPage() {
         }
         setRace(r)
         setDrivers(driverList)
-        setPool(driverList.map((d) => d.id))
+        const earlier = calendar.races
+          .filter((x) => x.round < r.round && x.status === 'finished')
+          .sort((a, b) => b.round - a.round)
+        setPreviousRace(earlier[0] ?? null)
 
         // One prediction counts in every league the user is in; rank as many
         // positions as the deepest league scores.
@@ -191,23 +343,34 @@ export function PredictPage() {
         try {
           const leagueList = await leaguesApi.getMyLeagues()
           const configs = await Promise.allSettled(leagueList.map((l) => leaguesApi.getConfig(l.id)))
-          const depths = configs.flatMap((c) => (c.status === 'fulfilled' ? [c.value.predictionDepth] : []))
-          if (depths.length > 0) d = Math.min(MAX_DEPTH, Math.max(1, ...depths))
-          const caps = configs.flatMap((c) =>
-            c.status === 'fulfilled' && c.value.maxStakePerBet != null ? [c.value.maxStakePerBet] : [],
-          )
+          const ok = configs.flatMap((c) => (c.status === 'fulfilled' ? [c.value] : []))
+          if (ok.length > 0) d = Math.min(MAX_DEPTH, Math.max(1, ...ok.map((c) => c.predictionDepth)))
+          const caps = ok.flatMap((c) => (c.maxStakePerBet != null ? [c.maxStakePerBet] : []))
+          const types = new Set<BetType>()
+          for (const c of ok) {
+            let active: Record<string, unknown> = {}
+            try { active = JSON.parse(c.activeBets || '{}') as Record<string, unknown> } catch { /* treat as none */ }
+            for (const t of BET_TYPES) if (active[ACTIVE_BET_KEYS[t]] === true) types.add(t)
+          }
+          let lowest: number | null = null
+          if (user && leagueList.length > 0) {
+            const balances = await Promise.allSettled(leagueList.map((l) => scoringApi.getBalance(user.id, l.id)))
+            const nums = balances.flatMap((b) => (b.status === 'fulfilled' ? [b.value] : []))
+            if (nums.length === leagueList.length) lowest = Math.min(...nums)
+          }
           if (cancelled) return
           setLeagueCount(leagueList.length)
           setMaxStake(caps.length > 0 ? Math.min(...caps) : null)
+          setEnabledBets(types)
+          setBalance(lowest)
         } catch {
-          // Leagues unavailable: fall back to the default depth.
+          // Leagues unavailable: fall back to the default depth, no bets.
           if (!cancelled) setLeagueCount(null)
         }
         if (cancelled) return
         setDepth(d)
-        setRanked(Array(d).fill(null))
 
-        // Try to load existing prediction. Bonus bets are a separate resource —
+        // Try to load the existing prediction. Bonus bets are a separate resource:
         // GET /predictions/{raceId} returns the ranking only.
         try {
           const p = await predictionsApi.getPrediction(raceId)
@@ -220,28 +383,13 @@ export function PredictPage() {
             setIsUpdateMode(true)
             // Driver ids from /f1/drivers are the 3-letter codes the prediction
             // endpoints expect, so these need no translation.
-            const positions = p.rankedDriverCodes
-            const newRanked: Array<string | null> = Array(d).fill(null)
-            positions.forEach((code, i) => {
-              if (i < d) newRanked[i] = code
-            })
-            setRanked(newRanked)
-            const usedSet = new Set(positions.slice(0, d))
-            setPool(driverList.map((d) => d.id).filter((id) => !usedSet.has(id)))
-
+            setPicks(p.rankedDriverCodes.slice(0, d))
             // A failed bets load must not look like "no bets" (the user might re-place them).
             const existingBets = await predictionsApi.getBets(raceId)
-            if (!cancelled && existingBets.length > 0) {
-              setBets((prev) =>
-                prev.map((b) => {
-                  const existing = existingBets.find((pb) => pb.betType === b.type)
-                  if (existing) {
-                    return { ...b, enabled: true, value: existing.betValue, stake: String(existing.stake) }
-                  }
-                  return b
-                }),
-              )
-            }
+            if (cancelled) return
+            setBets(betsFromServer(existingBets))
+            setSavedBets(existingBets)
+            setShowSummary(true)
           }
         } catch (err: unknown) {
           // getPrediction maps "none yet" (404) to null, so anything here is a real
@@ -259,7 +407,7 @@ export function PredictPage() {
 
     void load()
     return () => { cancelled = true }
-  }, [raceId, reload])
+  }, [raceId, reload, user])
 
   function showToast(message: string, type: 'success' | 'error') {
     setToast({ message, type })
@@ -272,105 +420,134 @@ export function PredictPage() {
     return m
   }, [drivers])
 
-  const onDragEnd = useCallback(
-    (result: DropResult) => {
-      const { source, destination } = result
-      if (!destination) return
+  const pickedSet = React.useMemo(() => new Set(picks), [picks])
+  const full = picks.length >= depth
 
-      const srcId = source.droppableId
-      const dstId = destination.droppableId
+  // --- Ranking actions ---------------------------------------------------
+  function addPick(id: string) {
+    setFormError(null)
+    setPicks((prev) => (prev.length >= depth || prev.includes(id) ? prev : [...prev, id]))
+  }
 
-      if (srcId === dstId && srcId === 'pool') {
-        // reorder within pool
-        const next = [...pool]
-        const [moved] = next.splice(source.index, 1)
-        next.splice(destination.index, 0, moved)
-        setPool(next)
-        return
+  function removePick(index: number) {
+    setPicks((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  function movePick(from: number, to: number) {
+    setPicks((prev) => {
+      if (to < 0 || to >= prev.length) return prev
+      const next = [...prev]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      return next
+    })
+  }
+
+  const onDragEnd = useCallback((result: DropResult) => {
+    if (!result.destination) return
+    movePick(result.source.index, result.destination.index)
+  }, [])
+
+  /** Fill the ranking from a source, keeping only drivers on the current grid. */
+  async function startFrom(source: StartFrom) {
+    if (!raceId) return
+    setStartingFrom(source)
+    try {
+      let codes: string[] = []
+      let what = ''
+      if (source === 'lastResult') {
+        if (!previousRace) throw new Error('No finished race yet this season.')
+        const results = await f1Api.getRaceResults(previousRace.id)
+        codes = results.filter((r) => r.position > 0).map((r) => r.driverCode)
+        what = `the ${raceLabel(previousRace.name)} result`
+      } else if (source === 'championship') {
+        const standings = await f1Api.getDriverStandings()
+        codes = standings.drivers.map((d) => d.driverCode)
+        what = `the ${standings.season} championship order`
+      } else {
+        if (!previousRace) throw new Error('No earlier race to copy from.')
+        const p = await predictionsApi.getPrediction(previousRace.id)
+        if (!p) throw new Error(`You didn’t predict the ${raceLabel(previousRace.name)}.`)
+        codes = p.rankedDriverCodes
+        what = `your ${raceLabel(previousRace.name)} prediction`
       }
+      const onGrid = codes.filter((c) => driverMap.has(c))
+      const unique = onGrid.filter((c, i) => onGrid.indexOf(c) === i).slice(0, depth)
+      if (unique.length === 0) throw new Error('Nothing to copy yet.')
+      setPicks(unique)
+      setFormError(null)
+      showToast(
+        unique.length < depth
+          ? `Filled ${unique.length} of ${depth} from ${what}. Pick the rest below.`
+          : `Filled from ${what}. Reorder as you like.`,
+        'success',
+      )
+    } catch (err: unknown) {
+      showToast(err instanceof Error && !('response' in err) ? err.message : errorMessage(err), 'error')
+    } finally {
+      setStartingFrom(null)
+    }
+  }
 
-      if (srcId === 'pool' && dstId === 'ranked') {
-        const driverId = pool[source.index]
-        const nextPool = [...pool]
-        nextPool.splice(source.index, 1)
+  // --- Bets ---------------------------------------------------------------
+  function setStake(type: BetType, n: number) {
+    setBets((b) => ({ ...b, stakes: { ...b.stakes, [type]: n } }))
+    setBetErrors((e) => ({ ...e, [type]: undefined }))
+  }
 
-        const nextRanked = [...ranked]
-        // if target slot is occupied, push displaced driver back to pool
-        const displaced = nextRanked[destination.index]
-        nextRanked[destination.index] = driverId
-        if (displaced !== null) nextPool.push(displaced)
-        setPool(nextPool)
-        setRanked(nextRanked)
-        return
-      }
+  function updateBets(type: BetType, patch: Partial<BetsState>) {
+    setBets((b) => ({ ...b, ...patch }))
+    setBetErrors((e) => ({ ...e, [type]: undefined }))
+  }
 
-      if (srcId === 'ranked' && dstId === 'pool') {
-        const driverId = ranked[source.index]
-        if (driverId === null) return
-        const nextRanked = [...ranked]
-        nextRanked[source.index] = null
-        const nextPool = [...pool]
-        nextPool.splice(destination.index, 0, driverId)
-        setRanked(nextRanked)
-        setPool(nextPool)
-        return
-      }
+  const stakeMax = maxStake !== null && balance !== null
+    ? Math.max(1, Math.min(maxStake, balance))
+    : maxStake ?? (balance !== null ? Math.max(1, balance) : null)
 
-      if (srcId === 'ranked' && dstId === 'ranked') {
-        // Swap the two slots
-        const nextRanked = [...ranked]
-        const a = nextRanked[source.index]
-        nextRanked[source.index] = nextRanked[destination.index]
-        nextRanked[destination.index] = a
-        setRanked(nextRanked)
-      }
-    },
-    [pool, ranked],
-  )
-
+  // --- Submit -----------------------------------------------------------
   async function handleSubmit() {
     if (!raceId) return
-    const positions = ranked.filter((id): id is string => id !== null)
-    if (positions.length < depth) {
-      showToast(`Please rank all ${depth} positions before submitting.`, 'error')
+    if (picks.length < depth) {
+      setFormError(`Pick ${depth - picks.length} more driver${depth - picks.length === 1 ? '' : 's'} to complete your top ${depth}.`)
       return
     }
-
+    setFormError(null)
+    setBetErrors({})
     setSubmitting(true)
+    let rankingSaved = false
     try {
       // The prediction body is the ranking alone; the league is not part of it.
       if (isUpdateMode && existingPrediction) {
-        await predictionsApi.updatePrediction(raceId, { rankedDriverCodes: positions })
+        await predictionsApi.updatePrediction(raceId, { rankedDriverCodes: picks })
       } else {
-        await predictionsApi.submitPrediction(raceId, { rankedDriverCodes: positions })
+        const p = await predictionsApi.submitPrediction(raceId, { rankedDriverCodes: picks })
+        setExistingPrediction(p)
       }
-
-      // Bets are a separate resource. They count in every league; each league
-      // caps the stake at its own limit and the points available there.
-      const enabledBets = bets.filter((b) => b.enabled && b.value.trim())
-      await Promise.allSettled(
-        enabledBets.map((b) =>
-          predictionsApi.submitBet(
-            raceId,
-            {
-              betType: b.type,
-              betValue: b.value.trim(),
-              stake: Number(b.stake) || 10,
-            },
-          ),
-        ),
-      )
-
-      setSavedCodes(positions)
-      showToast(isUpdateMode ? 'Prediction updated!' : 'Prediction submitted!', 'success')
+      rankingSaved = true
       setIsUpdateMode(true)
+      setSavedCodes(picks)
+
+      // Bets: one request for the whole set, so either all are saved or none.
+      // Only send them when a league scores bets; otherwise leave any saved ones alone.
+      if (enabledBets.size > 0) {
+        const saved = await predictionsApi.replaceBets(raceId, betsToRequest(bets, enabledBets))
+        setSavedBets(saved)
+      }
+      setShowSummary(true)
+      showToast('Prediction saved.', 'success')
     } catch (err: unknown) {
-      // 409 means either "already submitted" or "deadline passed": reload to show the true state.
-      if (httpStatus(err) === 409) {
-        showToast('This prediction changed since you opened the page. Reloaded the latest version.', 'error')
+      const status = httpStatus(err)
+      if (status === 409) {
+        // "Already submitted" or "deadline passed": reload to show the true state.
+        showToast('This prediction changed or locked since you opened the page. Reloaded the latest version.', 'error')
         setReload((n) => n + 1)
+      } else if (rankingSaved) {
+        const msg = errorMessage(err)
+        const type = status === 422 ? betTypeOfMessage(msg) : null
+        if (type) setBetErrors({ [type]: msg })
+        setFormError(`Your ranking is saved, but your bets are not. ${type ? 'Fix the bet marked below and save again.' : msg}`)
       } else {
-        showToast(errorMessage(err), 'error')
+        setFormError(errorMessage(err))
       }
     } finally {
       setSubmitting(false)
@@ -415,8 +592,9 @@ export function PredictPage() {
     }
   }
 
-  // Deadline countdown
-  const secsLeft = useSecondsLeft(race?.qualifyingDateTime ?? null)
+  // Deadline
+  const lockIso = race?.qualifyingDateTime ?? null
+  const secsLeft = useSecondsLeft(lockIso)
   const deadlineExpired = secsLeft === 0
   const deadlineUrgent = secsLeft !== null && secsLeft > 0 && secsLeft < 3600
 
@@ -428,7 +606,7 @@ export function PredictPage() {
     )
   }
 
-  if (loadError || secsLeft === null) {
+  if (loadError || secsLeft === null || !lockIso) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-6">
         <Card>
@@ -441,9 +619,21 @@ export function PredictPage() {
     )
   }
 
+  const lockText = formatLockTime(lockIso)
+
+  function betSummary(b: BonusBet): string {
+    const name = (code: string) => driverMap.get(code.toUpperCase())?.name ?? code
+    switch (b.betType) {
+      case 'FASTEST_LAP': return name(b.betValue)
+      case 'DNF_DSQ_DNS': return name(b.betValue)
+      case 'SC_DEPLOYED': return ['true', 'yes'].includes(b.betValue.toLowerCase()) ? 'Yes' : 'No'
+      case 'SC_COUNT': return b.betValue
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
-      {/* Header bar with deadline countdown */}
+      {/* Header with the lock time */}
       <div
         className={cn(
           'mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-5 py-3',
@@ -454,292 +644,378 @@ export function PredictPage() {
             : 'border-border bg-surface',
         )}
       >
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-bold text-text-primary">
             {race?.name ?? `Race ${raceId ?? ''}`}
           </h1>
-          {isUpdateMode && !isLocked && (
-            <p className="text-sm text-blue-400 mt-0.5">Editing existing prediction</p>
-          )}
           {isLocked && <Badge variant="locked" className="mt-1">Locked</Badge>}
-          {!loading && !loadError && (
-            <p className="text-sm text-text-secondary mt-1">
-              {leagueCount === null
-                ? 'Couldn’t load your leagues. Your prediction still counts in each of them.'
-                : leagueCount === 0
-                  ? 'Join a league to have this prediction scored.'
-                  : `Counts in ${leagueCount === 1 ? 'your league' : `all ${leagueCount} of your leagues`}. Each league scores its own top N.`}
+          <p
+            className={cn('mt-1 text-sm', deadlineUrgent ? 'text-red-400 font-medium' : 'text-text-secondary')}
+            aria-live={deadlineUrgent ? 'polite' : undefined}
+          >
+            {deadlineExpired
+              ? `Locked at qualifying: ${lockText}`
+              : <>Locks at qualifying: {lockText} <span className="tabular-nums">({formatRelative(secsLeft)})</span></>}
+          </p>
+          {race?.sprintWeekend && (
+            <p className="mt-0.5 text-xs text-text-muted">
+              Sprint weekend: this prediction is for the Grand Prix on Sunday.
             </p>
           )}
+          <p className="text-sm text-text-secondary mt-1">
+            {leagueCount === null
+              ? 'Couldn’t load your leagues. Your prediction still counts in each of them.'
+              : leagueCount === 0
+                ? 'Join a league to have this prediction scored.'
+                : `Counts in ${leagueCount === 1 ? 'your league' : `all ${leagueCount} of your leagues`}. Each league scores its own top N.`}
+          </p>
         </div>
-        <div className="flex items-center gap-3">
-          {savedCodes && savedCodes.length > 0 && (
-            <Button size="sm" variant="secondary" loading={sharing} onClick={() => void handleSharePrediction()}>
-              Share prediction
-            </Button>
-          )}
-          <div
-            className={cn(
-              'text-sm font-medium tabular-nums',
-              deadlineUrgent ? 'text-red-400' : 'text-text-secondary',
-            )}
-          >
-            {deadlineExpired ? (
-              'Predictions closed'
-            ) : (
-              <>
-                Closes in{' '}
-                {secsLeft >= 3600
-                  ? `${Math.floor(secsLeft / 3600)}h ${Math.floor((secsLeft % 3600) / 60)}m`
-                  : `${Math.floor(secsLeft / 60)}m ${secsLeft % 60}s`}
-              </>
-            )}
-          </div>
-        </div>
+        {savedCodes && savedCodes.length > 0 && (
+          <Button size="sm" variant="secondary" loading={sharing} onClick={() => void handleSharePrediction()}>
+            Share prediction
+          </Button>
+        )}
       </div>
 
       {isLocked ? (
         // Read-only view
-        <Card header={<span className="font-semibold text-text-primary">Locked Prediction</span>}>
-          <div className="space-y-2">
+        <Card header={<span className="font-semibold text-text-primary">Your locked prediction</span>}>
+          <ol className="space-y-2">
             {existingPrediction?.rankedDriverCodes.map((driverId, i) => {
               const driver = driverMap.get(driverId)
               return (
-                <div
+                <li
                   key={driverId}
                   className="flex items-center gap-3 rounded-md border border-border px-3 py-2"
                 >
-                  <span className="w-6 text-sm font-bold text-text-muted text-right">
-                    {i + 1}
-                  </span>
-                  {driver ? (
-                    <DriverChip driver={driver} />
-                  ) : (
-                    <span className="text-text-muted text-sm">{driverId}</span>
-                  )}
-                </div>
+                  <span className="w-6 text-sm font-bold text-text-muted text-right">{i + 1}</span>
+                  {driver ? <DriverChip driver={driver} /> : <span className="text-text-muted text-sm">{driverId}</span>}
+                </li>
               )
             })}
-          </div>
+          </ol>
         </Card>
+      ) : showSummary && savedCodes ? (
+        // Summary after a save
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card header={<span className="font-semibold text-text-primary">Your top {savedCodes.length}</span>}>
+            <ol className="space-y-1.5">
+              {savedCodes.map((code, i) => {
+                const driver = driverMap.get(code)
+                return (
+                  <li key={code} className="flex items-center gap-3 rounded-md border border-border px-3 py-2">
+                    <span className="w-6 text-right text-sm font-bold text-f1-red">{i + 1}</span>
+                    {driver ? <DriverChip driver={driver} /> : <span className="font-mono text-sm">{code}</span>}
+                  </li>
+                )
+              })}
+            </ol>
+          </Card>
+          <div className="space-y-4">
+            <Card header={<span className="font-semibold text-text-primary">Bonus bets</span>}>
+              {savedBets.length === 0 ? (
+                <p className="text-sm text-text-secondary">No bets placed.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {savedBets.map((b) => (
+                    <li key={b.id} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="text-text-secondary">{BET_LABELS[b.betType]}</span>
+                      <span className="font-medium text-text-primary">
+                        {betSummary(b)} <span className="text-text-muted">· {b.stake} pts</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+            <p className="text-sm text-text-secondary">
+              {deadlineExpired ? 'Predictions are closed.' : `You can edit until ${lockText}.`}
+            </p>
+            {!deadlineExpired && (
+              <Button variant="primary" size="lg" className="w-full" onClick={() => setShowSummary(false)}>
+                Edit prediction
+              </Button>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
-          {/* Left panel: drag-to-rank */}
-          <DragDropContext onDragEnd={onDragEnd}>
-            <div className="space-y-4">
-              <Card
-                header={
-                  <span className="font-semibold text-text-primary">
-                    Top {depth} Finishing Order
-                  </span>
-                }
-                noPadding
-              >
-                <Droppable droppableId="ranked">
-                  {(provided, snapshot) => (
-                    <div
-                      ref={provided.innerRef}
-                      {...provided.droppableProps}
-                      className={cn(
-                        'min-h-[20rem] p-3 space-y-1.5 transition-colors',
-                        snapshot.isDraggingOver && 'bg-f1-red/5',
-                      )}
-                    >
-                      {ranked.map((driverId, idx) => {
-                        const driver = driverId ? driverMap.get(driverId) : null
-                        if (!driverId) {
-                          return (
-                            <div
-                              key={`empty-${idx}`}
-                              className="flex items-center gap-3 rounded-md border border-dashed border-border px-3 py-2 opacity-50"
-                            >
-                              <span className="w-6 text-right text-sm font-bold text-text-muted">
-                                {idx + 1}
-                              </span>
-                              <span className="text-xs text-text-muted">Drag a driver here</span>
-                            </div>
-                          )
-                        }
-                        return (
-                          <Draggable key={driverId} draggableId={driverId} index={idx}>
-                            {(drag, dragSnapshot) => (
-                              <div
-                                ref={drag.innerRef}
-                                {...drag.draggableProps}
-                                {...drag.dragHandleProps}
-                                className={cn(
-                                  'flex items-center gap-3 rounded-md border px-3 py-2 cursor-grab active:cursor-grabbing transition-colors',
-                                  dragSnapshot.isDragging
-                                    ? 'border-f1-red/60 bg-f1-red/10 shadow-md'
-                                    : 'border-border bg-surface hover:bg-surface-raised',
-                                )}
-                              >
-                                <span className="w-6 text-right text-sm font-bold text-f1-red">
-                                  {idx + 1}
-                                </span>
-                                {driver ? (
-                                  <DriverChip driver={driver} />
-                                ) : (
-                                  <span className="text-text-muted text-sm font-mono">{driverId}</span>
-                                )}
-                                <svg
-                                  className="ml-auto h-4 w-4 text-text-muted flex-shrink-0"
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  stroke="currentColor"
-                                  aria-hidden="true"
-                                >
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
-                                </svg>
-                              </div>
-                            )}
-                          </Draggable>
-                        )
-                      })}
-                      {provided.placeholder}
-                    </div>
-                  )}
-                </Droppable>
-              </Card>
-
-              {/* Driver pool */}
-              <Card
-                header={
-                  <span className="font-semibold text-text-primary">
-                    Available Drivers ({pool.length})
-                  </span>
-                }
-                noPadding
-              >
-                <Droppable droppableId="pool">
-                  {(provided, snapshot) => (
-                    <div
-                      ref={provided.innerRef}
-                      {...provided.droppableProps}
-                      className={cn(
-                        'max-h-72 overflow-y-auto p-3 space-y-1 transition-colors',
-                        snapshot.isDraggingOver && 'bg-blue-500/5',
-                      )}
-                    >
-                      {pool.length === 0 ? (
-                        <p className="py-2 text-center text-sm text-text-muted">
-                          All drivers ranked
-                        </p>
-                      ) : (
-                        pool.map((driverId, idx) => {
-                          const driver = driverMap.get(driverId)
-                          return (
-                            <Draggable key={driverId} draggableId={driverId} index={idx}>
-                              {(drag, dragSnapshot) => (
-                                <div
-                                  ref={drag.innerRef}
-                                  {...drag.draggableProps}
-                                  {...drag.dragHandleProps}
-                                  className={cn(
-                                    'flex items-center gap-3 rounded-md border px-3 py-2 cursor-grab active:cursor-grabbing transition-colors',
-                                    dragSnapshot.isDragging
-                                      ? 'border-blue-500/60 bg-blue-500/10 shadow-md'
-                                      : 'border-border bg-surface hover:bg-surface-raised',
-                                  )}
-                                >
-                                  {driver ? (
-                                    <DriverChip driver={driver} />
-                                  ) : (
-                                    <span className="text-text-muted text-sm font-mono">{driverId}</span>
-                                  )}
-                                </div>
-                              )}
-                            </Draggable>
-                          )
-                        })
-                      )}
-                      {provided.placeholder}
-                    </div>
-                  )}
-                </Droppable>
-              </Card>
-            </div>
-          </DragDropContext>
-
-          {/* Right panel: bonus bets */}
+          {/* Left: ranking */}
           <div className="space-y-4">
-            <Card header={<span className="font-semibold text-text-primary">Bonus Bets</span>}>
-              <p id="stake-help" className="mb-4 text-sm text-text-secondary">
-                A stake counts in each of your leagues, up to that league’s max stake
-                {maxStake !== null ? ` (lowest: ${maxStake} pts)` : ''} and the points you
-                already have there. With 0 points in a league, a bet doesn’t count there.
-              </p>
-              <div className="space-y-5">
-                {bets.map((bet, i) => (
-                  <div key={bet.type} className="space-y-2">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={bet.enabled}
-                        onChange={(e) => {
-                          const next = [...bets]
-                          next[i] = { ...next[i], enabled: e.target.checked }
-                          setBets(next)
-                        }}
-                        className="h-4 w-4 rounded border-border accent-f1-red"
-                      />
-                      <span className="text-sm font-medium text-text-primary">
-                        {BET_LABELS[bet.type]}
-                      </span>
-                    </label>
+            <Card
+              header={
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-text-primary">
+                    Your top {depth} <span className="font-normal text-text-muted">({picks.length}/{depth})</span>
+                  </span>
+                  {picks.length > 0 && (
+                    <button type="button" className="text-sm text-text-muted underline" onClick={() => setPicks([])}>
+                      Clear
+                    </button>
+                  )}
+                </div>
+              }
+              noPadding
+            >
+              <div className="p-3 space-y-3">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Start from">
+                  <span className="self-center text-xs text-text-muted">Start from:</span>
+                  <Button size="sm" variant="secondary" disabled={!previousRace} loading={startingFrom === 'lastResult'}
+                    onClick={() => void startFrom('lastResult')}>
+                    Last race result
+                  </Button>
+                  <Button size="sm" variant="secondary" loading={startingFrom === 'championship'}
+                    onClick={() => void startFrom('championship')}>
+                    Championship order
+                  </Button>
+                  <Button size="sm" variant="secondary" disabled={!previousRace} loading={startingFrom === 'lastPrediction'}
+                    onClick={() => void startFrom('lastPrediction')}>
+                    My last prediction
+                  </Button>
+                </div>
 
-                    {bet.enabled && (
-                      <div className="ml-6 grid grid-cols-2 gap-2">
-                        <Input
-                          label="Value"
-                          value={bet.value}
-                          onChange={(e) => {
-                            const next = [...bets]
-                            next[i] = { ...next[i], value: e.target.value }
-                            setBets(next)
-                          }}
-                          placeholder={BET_PLACEHOLDERS[bet.type]}
-                          size={undefined}
-                        />
-                        <Input
-                          label="Stake (pts)"
-                          type="number"
-                          min={1}
-                          aria-describedby="stake-help"
-                          value={bet.stake}
-                          onChange={(e) => {
-                            const next = [...bets]
-                            next[i] = { ...next[i], stake: e.target.value }
-                            setBets(next)
-                          }}
-                          placeholder="10"
-                        />
-                      </div>
-                    )}
-                  </div>
-                ))}
+                {picks.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-sm text-text-muted">
+                    Tap drivers below in finishing order, or start from a list above.
+                  </p>
+                ) : (
+                  <DragDropContext onDragEnd={onDragEnd}>
+                    <Droppable droppableId="ranked">
+                      {(provided) => (
+                        <ol ref={provided.innerRef} {...provided.droppableProps} className="space-y-1.5" aria-label={`Your top ${depth}`}>
+                          {picks.map((driverId, idx) => {
+                            const driver = driverMap.get(driverId)
+                            const name = driver?.name ?? driverId
+                            return (
+                              <Draggable key={driverId} draggableId={driverId} index={idx}>
+                                {(drag, snap) => (
+                                  <li
+                                    ref={drag.innerRef}
+                                    {...drag.draggableProps}
+                                    className={cn(
+                                      'flex items-center gap-2 rounded-md border px-2 py-1.5',
+                                      snap.isDragging ? 'border-f1-red/60 bg-f1-red/10 shadow-md' : 'border-border bg-surface',
+                                    )}
+                                  >
+                                    <span
+                                      {...drag.dragHandleProps}
+                                      className="flex h-9 w-6 cursor-grab items-center justify-center text-text-muted active:cursor-grabbing"
+                                      aria-label={`Drag to reorder ${name}`}
+                                    >
+                                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
+                                      </svg>
+                                    </span>
+                                    <span className="w-6 text-right text-sm font-bold text-f1-red">{idx + 1}</span>
+                                    <div className="min-w-0 flex-1">
+                                      {driver ? <DriverChip driver={driver} compact /> : <span className="font-mono text-sm">{driverId}</span>}
+                                    </div>
+                                    <button type="button" className="h-9 w-9 rounded text-text-muted hover:bg-surface-raised disabled:opacity-30"
+                                      onClick={() => movePick(idx, idx - 1)} disabled={idx === 0} aria-label={`Move ${name} up`}>↑</button>
+                                    <button type="button" className="h-9 w-9 rounded text-text-muted hover:bg-surface-raised disabled:opacity-30"
+                                      onClick={() => movePick(idx, idx + 1)} disabled={idx === picks.length - 1} aria-label={`Move ${name} down`}>↓</button>
+                                    <button type="button" className="h-9 w-9 rounded text-text-muted hover:bg-surface-raised"
+                                      onClick={() => removePick(idx)} aria-label={`Remove ${name}`}>✕</button>
+                                  </li>
+                                )}
+                              </Draggable>
+                            )
+                          })}
+                          {provided.placeholder}
+                        </ol>
+                      )}
+                    </Droppable>
+                  </DragDropContext>
+                )}
+                {!full && picks.length > 0 && (
+                  <p className="text-xs text-text-muted">Next: P{picks.length + 1}. Tap a driver below.</p>
+                )}
               </div>
             </Card>
 
-            {/* Submit */}
-            <Button
-              variant="primary"
-              size="lg"
-              loading={submitting}
-              disabled={deadlineExpired}
-              onClick={() => void handleSubmit()}
-              className="w-full"
+            <Card
+              header={<span className="font-semibold text-text-primary">Drivers</span>}
+              noPadding
             >
-              {deadlineExpired
-                ? 'Deadline passed'
-                : isUpdateMode
-                ? 'Update Prediction'
-                : 'Submit Prediction'}
-            </Button>
-            {deadlineExpired && (
-              <p className="text-center text-xs text-text-muted">
-                The prediction deadline has passed.
+              <div className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2">
+                {drivers.map((d) => {
+                  const picked = pickedSet.has(d.id)
+                  const pos = picked ? picks.indexOf(d.id) + 1 : null
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => (picked ? removePick(picks.indexOf(d.id)) : addPick(d.id))}
+                      disabled={!picked && full}
+                      aria-pressed={picked}
+                      aria-label={picked ? `${d.name}, picked P${pos}. Tap to remove.` : `Pick ${d.name} for P${picks.length + 1}`}
+                      className={cn(
+                        'flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-left transition-colors',
+                        picked
+                          ? 'border-f1-red/40 bg-f1-red/5'
+                          : 'border-border bg-surface hover:bg-surface-raised disabled:opacity-40 disabled:cursor-not-allowed',
+                      )}
+                    >
+                      <span className="w-7 text-xs font-bold text-f1-red">{pos ? `P${pos}` : ''}</span>
+                      <DriverChip driver={d} compact />
+                    </button>
+                  )
+                })}
+              </div>
+            </Card>
+          </div>
+
+          {/* Right: bets and save */}
+          <div className="space-y-4">
+            {enabledBets.size > 0 && (
+              <Card header={<span className="font-semibold text-text-primary">Bonus bets</span>}>
+                <p id="stake-help" className="mb-4 text-sm text-text-secondary">
+                  Optional. Win and you gain the stake, miss and you lose it.
+                  {stakeMax !== null && ` Max stake: ${stakeMax} pts per bet.`}
+                  {balance !== null && ` Your points: ${balance}${leagueCount && leagueCount > 1 ? ' (lowest of your leagues)' : ''}.`}
+                  {' '}Each league caps a stake at its own limit and your points there.
+                </p>
+                <div className="space-y-6">
+                  {BET_TYPES.filter((t) => enabledBets.has(t)).map((type) => {
+                    const err = betErrors[type]
+                    const placed =
+                      type === 'FASTEST_LAP' ? bets.fastestLap !== null
+                        : type === 'DNF_DSQ_DNS' ? bets.dnf.length > 0
+                        : type === 'SC_DEPLOYED' ? bets.scDeployed !== null
+                        : bets.scCount !== null
+                    return (
+                      <fieldset key={type} className="space-y-2" aria-describedby={err ? `${type}-error` : undefined}>
+                        <legend className="text-sm font-medium text-text-primary">{BET_LABELS[type]}</legend>
+                        <p className="text-xs text-text-muted">{BET_HINTS[type]}</p>
+
+                        {type === 'FASTEST_LAP' && (
+                          <select
+                            className="h-11 w-full rounded-md border border-border bg-surface px-3 text-text-primary"
+                            value={bets.fastestLap ?? ''}
+                            onChange={(e) => updateBets(type, { fastestLap: e.target.value || null })}
+                            aria-label="Fastest lap driver"
+                          >
+                            <option value="">No bet</option>
+                            {drivers.map((d) => <option key={d.id} value={d.code}>{d.name} ({d.code})</option>)}
+                          </select>
+                        )}
+
+                        {type === 'DNF_DSQ_DNS' && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {drivers.map((d) => {
+                              const on = bets.dnf.includes(d.code)
+                              return (
+                                <button
+                                  key={d.id}
+                                  type="button"
+                                  aria-pressed={on}
+                                  disabled={!on && bets.dnf.length >= MAX_DNF_PICKS}
+                                  onClick={() => updateBets(type, { dnf: on ? bets.dnf.filter((c) => c !== d.code) : [...bets.dnf, d.code] })}
+                                  className={cn(
+                                    'min-h-9 rounded-full border px-3 font-mono text-xs',
+                                    on ? 'border-f1-red bg-f1-red/10 text-text-primary' : 'border-border text-text-secondary disabled:opacity-40',
+                                  )}
+                                  title={d.name}
+                                  aria-label={`${d.name} does not finish`}
+                                >
+                                  {d.code}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
+
+                        {type === 'SC_DEPLOYED' && (
+                          <div className="inline-flex rounded-md border border-border" role="radiogroup" aria-label="Safety car comes out">
+                            {([['No bet', null], ['Yes', true], ['No', false]] as const).map(([label, v]) => (
+                              <button
+                                key={label}
+                                type="button"
+                                role="radio"
+                                aria-checked={bets.scDeployed === v}
+                                onClick={() => updateBets(type, { scDeployed: v })}
+                                className={cn(
+                                  'min-h-11 px-4 text-sm',
+                                  bets.scDeployed === v ? 'bg-f1-red text-white' : 'text-text-secondary',
+                                )}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {type === 'SC_COUNT' && (
+                          <div className="flex flex-wrap items-center gap-3">
+                            {bets.scCount === null ? (
+                              <Button size="sm" variant="secondary" onClick={() => updateBets(type, { scCount: 1 })}>
+                                Place a bet
+                              </Button>
+                            ) : (
+                              <>
+                                <Stepper label="Safety car periods" value={bets.scCount} min={0} max={MAX_SC_COUNT}
+                                  onChange={(n) => updateBets(type, { scCount: n })} />
+                                <button type="button" className="text-sm text-text-muted underline"
+                                  onClick={() => updateBets(type, { scCount: null })}>
+                                  Remove bet
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+
+                        {placed && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <span className="text-xs text-text-muted">
+                              Stake{type === 'DNF_DSQ_DNS' ? ' per driver' : ''}:
+                            </span>
+                            <Stepper
+                              label={`${BET_LABELS[type]} stake`}
+                              value={bets.stakes[type]}
+                              min={1}
+                              max={stakeMax}
+                              onChange={(n) => setStake(type, n)}
+                              suffix="pts"
+                            />
+                          </div>
+                        )}
+                        {err && <p id={`${type}-error`} role="alert" className="text-sm text-red-400">{err}</p>}
+                      </fieldset>
+                    )
+                  })}
+                </div>
+              </Card>
+            )}
+
+            {formError && (
+              <p role="alert" className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+                {formError}
               </p>
+            )}
+
+            <div className="sticky bottom-4 z-10">
+              <Button
+                variant="primary"
+                size="lg"
+                loading={submitting}
+                disabled={deadlineExpired}
+                onClick={() => void handleSubmit()}
+                className="w-full shadow-lg"
+              >
+                {deadlineExpired
+                  ? 'Predictions closed'
+                  : !full
+                  ? `Save prediction (${picks.length}/${depth} picked)`
+                  : isUpdateMode
+                  ? 'Save changes'
+                  : 'Save prediction'}
+              </Button>
+            </div>
+            {isUpdateMode && savedCodes && (
+              <button type="button" className="w-full text-center text-sm text-text-muted underline"
+                onClick={() => { setShowSummary(true); setPicks(savedCodes.slice(0, depth)); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}) }}>
+                Cancel and keep the saved prediction
+              </button>
             )}
           </div>
         </div>

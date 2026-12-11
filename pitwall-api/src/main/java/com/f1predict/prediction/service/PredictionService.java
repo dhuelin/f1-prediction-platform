@@ -133,6 +133,40 @@ public class PredictionService implements PredictionDirectory {
         return new BonusBetResponse(saved.getId(), saved.getBetType(), saved.getStake(), saved.getBetValue());
     }
 
+    /**
+     * Replaces the user's whole set of bets for this race in one transaction:
+     * either every bet is saved or none is. Bets not in the list are removed.
+     */
+    @Transactional
+    public List<BonusBetResponse> replaceBets(UUID userId, String raceId, String sessionType, List<BonusBetRequest> bets) {
+        String sType = sessionType != null ? sessionType : "RACE";
+        checkDeadline(raceId, sType);
+        Prediction prediction = predictionRepository
+            .findByUserIdAndRaceIdAndSessionType(userId, raceId, sType)
+            .orElseThrow(() -> new NoSuchElementException("No prediction found for this race"));
+        if (prediction.isLocked()) {
+            throw new IllegalStateException("Prediction is locked");
+        }
+        List<BonusBetRequest> clean = BetRules.normalise(bets);
+        prediction.getBonusBets().clear();
+        // Flush the deletes first so a re-placed bet never meets its old row.
+        predictionRepository.saveAndFlush(prediction);
+        Instant now = clock.instant();
+        for (BonusBetRequest req : clean) {
+            BonusBet bet = new BonusBet();
+            bet.setPrediction(prediction);
+            bet.setBetType(req.betType());
+            bet.setStake(req.stake());
+            bet.setBetValue(req.betValue());
+            bet.setCreatedAt(now);
+            prediction.getBonusBets().add(bet);
+        }
+        Prediction saved = predictionRepository.save(prediction);
+        return saved.getBonusBets().stream()
+            .map(b -> new BonusBetResponse(b.getId(), b.getBetType(), b.getStake(), b.getBetValue()))
+            .toList();
+    }
+
     // #160 — Retrieve a user's existing prediction (returns empty if none yet)
     public Optional<PredictionResponse> getPrediction(UUID userId, String raceId, String sessionType) {
         return predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)

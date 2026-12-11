@@ -3,7 +3,7 @@
  * "15:00", in the reader's own time zone. Day-month order reads the same in
  * every locale the app is used in, where "12/5/2026" does not.
  */
-import { LOCALE } from '@/i18n'
+import { LOCALE } from '@/i18n/locale'
 
 const dateFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })
 const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {

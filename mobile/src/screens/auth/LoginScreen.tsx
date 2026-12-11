@@ -98,7 +98,7 @@ export default function LoginScreen({ navigation }: Props) {
     <ScreenWrapper scrollable padded>
       <View style={styles.header}>
         <Image source={require('../../../assets/logo-mark.png')} style={styles.logo} accessibilityIgnoresInvertColors />
-        <Text style={[styles.title, { color: colors.primary }]}>{t('login.title')}</Text>
+        <Text style={[styles.title, { color: colors.primary }]}>PITWALL GURU</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('login.subtitle')}</Text>
       </View>
 
@@ -178,7 +178,7 @@ export default function LoginScreen({ navigation }: Props) {
       </TouchableOpacity>
 
       <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
-        {t('disclaimer')}
+        {t('common.disclaimer')}
       </Text>
     </ScreenWrapper>
   )

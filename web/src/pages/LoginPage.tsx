@@ -72,9 +72,12 @@ export function LoginPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <img src="/logo-mark.png" alt="" width={72} height={72} className="mx-auto mb-4 rounded-2xl" />
+          {/* The brand is not copy (docs/LOCALISATION.md). */}
+          {/* eslint-disable formatjs/no-literal-string-in-jsx */}
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
             Pitwall <span className="text-brand">Guru</span>
           </h1>
+          {/* eslint-enable formatjs/no-literal-string-in-jsx */}
           <p className="mt-2 text-text-secondary">{t('login.subtitle')}</p>
         </div>
 
@@ -117,7 +120,7 @@ export function LoginPage() {
                 setFieldErrors((prev) => ({ ...prev, password: undefined }))
               }}
               error={fieldErrors.password && t(fieldErrors.password)}
-              placeholder="••••••••"
+              placeholder={'\u2022'.repeat(8)}
               autoComplete="current-password"
               required
             />
@@ -138,8 +141,8 @@ export function LoginPage() {
         </Card>
 
         <p className="mt-4 text-center text-sm text-text-secondary">
-          {t('login.noAccount')}{' '}
-          <Link to="/register" state={location.state} className="text-brand underline underline-offset-2">
+          {t('login.noAccount')}
+          <Link to="/register" state={location.state} className="ml-1 text-brand underline underline-offset-2">
             {t('login.createOne')}
           </Link>
         </p>

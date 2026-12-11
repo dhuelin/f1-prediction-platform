@@ -1,5 +1,4 @@
 {
-  "login.title": "PITWALL GURU",
   "login.subtitle": "Sign in to your account",
   "login.accountDeleted": "Your account and its data have been deleted.",
   "common.dismiss": "Dismiss",
@@ -20,5 +19,5 @@
   "login.googleNoToken": "Could not retrieve ID token",
   "login.appleFailedTitle": "Apple Sign-In Failed",
   "login.appleNoToken": "No identity token returned",
-  "disclaimer": "Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies."
+  "common.disclaimer": "Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies."
 }

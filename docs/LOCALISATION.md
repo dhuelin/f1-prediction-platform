@@ -15,10 +15,13 @@ translation-ready, so a language is one pull request later.
 Messages are ICU, formatted by react-intl (FormatJS): `{name}` placeholders,
 `{count, plural, one {# point} other {# points}}` for counts (never
 `n === 1 ? ... : ...`). Keys are typed (`MessageId`), so a missing key fails
-`tsc`. Keys are grouped by screen (`login.submit`); shared words go under
+`tsc`; placeholder names are not type-checked. Keys are grouped by screen (`login.submit`); shared words go under
 `common.`. Terms come from the terminology table in [DESIGN.md](DESIGN.md).
 
-Dates use `LOCALE` from the i18n module (`en-GB` day-month order, #182).
+Dates use `LOCALE` from `src/i18n/locale.ts` in both apps (`en-GB`
+day-month order, #182; an exception to §7's "no hardcoded locale" until a
+second language ships). Mobile screens that still pass `undefined` (device
+locale) move to `LOCALE` with their screen (#278).
 
 ## Moving a screen
 
@@ -28,7 +31,9 @@ On the web, ESLint's `formatjs/no-literal-string-in-jsx` warns about every
 literal left (`npm run lint` in `web/`); it becomes an error once none are
 left. Mobile has no ESLint yet: the reviewer checks it. Progress: #278.
 
-Not copy: the brand name "Pitwall Guru", driver and team names from the API.
+Not copy: the brand name "Pitwall Guru" (left literal; on the web with an
+`eslint-disable-next-line formatjs/no-literal-string-in-jsx`), driver and team
+names from the API.
 
 ## Adding a language
 

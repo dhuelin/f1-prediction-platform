@@ -7,6 +7,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { getCurrentSeasonPicks, saveSeasonPicks } from '@/api/predictions'
 import { spacing, typography } from '@/theme/tokens'
 import type { SeasonPicks } from '@/api/types'
+import { LOCALE } from '@/i18n/locale'
 
 const PLACES = ['Champion', '2nd', '3rd'] as const
 
@@ -14,7 +15,7 @@ type Option = { value: string; label: string; detail?: string }
 type Picking = { kind: 'driver' | 'team'; index: number } | null
 
 function formatLock(iso: string): string {
-  return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return new Date(iso).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 /**

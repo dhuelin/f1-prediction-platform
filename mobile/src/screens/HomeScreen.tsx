@@ -1,68 +1,159 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { CountdownCircleTimer } from 'react-native-countdown-circle-timer'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Button, Card, Loader } from '@/components/ui'
+import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
+import { Emblem, Stripes, Wordmark } from '@/components/brand/Brand'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { getCurrentSeasonCalendar, getNextRace } from '@/api/f1data'
 import { getMembers, getMyLeagues, getStandings } from '@/api/leagues'
-import { rankSummary } from '@/lib/standing'
-import { useNavigation } from '@react-navigation/native'
+import { getPrediction } from '@/api/predictions'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
-import { colors, spacing, typography } from '@/theme/tokens'
-import { useFocusEffect } from '@react-navigation/native'
+import { colors, radius, spacing, typography } from '@/theme/tokens'
 import { maybeAskForRating } from '@/review/ratingPrompt'
 import SeasonPicksCard from '@/components/SeasonPicksCard'
-import type { Race, League } from '@/api/types'
+import type { League, Prediction, Race } from '@/api/types'
+import { useT } from '@/i18n'
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'Home'>
 
+interface LeagueSnapshot {
+  league: League
+  /** Null until the user has a standing in the league. */
+  rank: number | null
+  points: number
+  members: number
+  tied: boolean
+  gapToLeader: number
+  leadBy: number
+}
+
+type PredictionStatus = 'saved' | 'none' | 'error'
+
+const DAY = 86_400_000
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** Days, hours, minutes and seconds until the lock; ticks every second. */
+function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: () => void }) {
+  const t = useT()
+  const target = new Date(targetIso).getTime()
+  const [left, setLeft] = useState(() => Math.max(0, target - Date.now()))
+
+  useEffect(() => {
+    const tick = () => {
+      const ms = Math.max(0, target - Date.now())
+      setLeft(ms)
+      if (ms === 0) { clearInterval(id); onExpire() }
+    }
+    const id = setInterval(tick, 1000)
+    tick()
+    return () => clearInterval(id)
+  }, [target])
+
+  const days = Math.floor(left / DAY)
+  const hours = Math.floor((left % DAY) / 3_600_000)
+  const minutes = Math.floor((left % 3_600_000) / 60_000)
+  const seconds = Math.floor((left % 60_000) / 1000)
+  // Amber inside the last day, red inside the last hour.
+  const numeral = left < 3_600_000 ? colors.brandText : left < DAY ? colors.warning : colors.textPrimary
+
+  const tiles: Array<[number, string]> = [
+    [days, t('home.days')], [hours, t('home.hours')], [minutes, t('home.minutes')], [seconds, t('home.seconds')],
+  ]
+  return (
+    <View
+      accessible
+      accessibilityRole="timer"
+      accessibilityLabel={t('home.countdownLabel', { days, hours, minutes })}
+    >
+      <Text style={styles.heroLabel}>{t('home.locksIn')}</Text>
+      <View style={styles.tiles}>
+        {tiles.map(([value, label]) => (
+          <View key={label} style={styles.tile}>
+            <View style={styles.tileBox}>
+              <Text style={[styles.tileValue, { color: numeral }]}>{pad(value)}</Text>
+            </View>
+            <Text style={styles.tileLabel}>{label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+}
+
 export default function HomeScreen() {
   const { colors: c } = useTheme()
+  const t = useT()
   const { user } = useAuthStore()
   const navigation = useNavigation<Nav>()
   const [nextRace, setNextRace] = useState<Race | null>(null)
   /** The race running now, if any (#181). /f1/races/next skips started races. */
   const [liveRace, setLiveRace] = useState<Race | null>(null)
-  const [leagueSnapshots, setLeagueSnapshots] = useState<
-    Array<{ league: League; summary: string | null; totalPoints: number }>
-  >([])
+  const [prediction, setPrediction] = useState<Prediction | null>(null)
+  const [predictionStatus, setPredictionStatus] = useState<PredictionStatus>('none')
+  const [snapshots, setSnapshots] = useState<LeagueSnapshot[]>([])
+  const [leaguesFailed, setLeaguesFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [lockPassed, setLockPassed] = useState(false)
 
   const load = async () => {
     try {
+      setLeaguesFailed(false)
       const [race, leagues, calendar] = await Promise.all([
         getNextRace(),
-        getMyLeagues().catch(() => []),
+        getMyLeagues().catch(() => { setLeaguesFailed(true); return [] as League[] }),
         getCurrentSeasonCalendar().catch(() => null),
       ])
       setNextRace(race)
+      setLockPassed(race ? new Date(race.qualifyingDateTime).getTime() <= Date.now() : false)
       setLiveRace(calendar?.races.find((r) => r.status === 'live') ?? null)
-      const snapshots = await Promise.all(
-        leagues.slice(0, 3).map(async (league: League) => {
+
+      if (race) {
+        try {
+          const p = await getPrediction(race.id)
+          setPrediction(p)
+          setPredictionStatus(p && p.rankedDriverCodes.length > 0 ? 'saved' : 'none')
+        } catch {
+          setPrediction(null)
+          setPredictionStatus('error')
+        }
+      }
+
+      const snaps = await Promise.all(
+        leagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
+          const blank = { league, rank: null, points: 0, members: league.memberCount, tied: false, gapToLeader: 0, leadBy: 0 }
           try {
-            const [s, members] = await Promise.all([
+            const [standings, members] = await Promise.all([
               getStandings(league.id),
               getMembers(league.id).catch(() => []),
             ])
-            const me = s.find((st) => st.userId === user?.id)
-            const names = new Map(members.map((m) => [m.userId, m.username]))
-            const summary = user
-              ? rankSummary(s, user.id, members.length || league.memberCount, (id) => names.get(id))
-              : null
-            return { league, summary, totalPoints: me?.totalPoints ?? 0 }
+            const me = standings.find((s) => s.userId === user?.id)
+            if (!me) return { ...blank, members: Math.max(members.length, league.memberCount) }
+            const sorted = [...standings].sort((a, b) => b.totalPoints - a.totalPoints)
+            const top = sorted[0]?.totalPoints ?? 0
+            const second = sorted[1]?.totalPoints ?? 0
+            return {
+              league,
+              rank: me.rank,
+              points: me.totalPoints,
+              members: Math.max(members.length, league.memberCount, standings.length),
+              tied: standings.some((s) => s.userId !== me.userId && s.totalPoints === me.totalPoints),
+              gapToLeader: Math.max(0, top - me.totalPoints),
+              leadBy: me.totalPoints === top ? top - second : 0,
+            }
           } catch {
-            return { league, summary: null, totalPoints: 0 }
+            return blank
           }
         })
       )
-      setLeagueSnapshots(snapshots)
+      setSnapshots(snaps)
+      setError(false)
       // Points in any league mean at least one race has been scored for this player.
       // Asked after the screen has rendered, so the sheet never covers the loader.
-      const hasScoredRace = snapshots.some((s) => s.totalPoints > 0)
+      const hasScoredRace = snaps.some((s) => s.points > 0)
       setTimeout(() => void maybeAskForRating(hasScoredRace), 1500)
     } catch {
       setError(true)
@@ -78,149 +169,211 @@ export default function HomeScreen() {
     }, [])
   )
 
-  const secondsUntilRace = nextRace
-    ? Math.max(0, Math.floor((new Date(nextRace.raceDateTime).getTime() - Date.now()) / 1000))
-    : 0
+  const tabs = navigation.getParent() as { navigate: (name: string, params?: object) => void } | undefined
+  const openPredict = () => tabs?.navigate('Predict')
+  const openLeagues = () => tabs?.navigate('LeaguesTab')
+  const openLeague = (league: League) =>
+    tabs?.navigate('LeaguesTab', {
+      screen: 'LeagueDetail',
+      params: { leagueId: league.id, leagueName: league.name },
+      initial: false,
+    })
 
-  const secondsUntilQualifying = nextRace
-    ? Math.max(0, Math.floor((new Date(nextRace.qualifyingDateTime).getTime() - Date.now()) / 1000))
-    : 0
+  const summaryOf = (s: LeagueSnapshot): string => {
+    if (s.members <= 1) return t('home.inviteFriends')
+    if (s.rank === null) return t('home.noScoreYet')
+    if (s.tied) return t('home.joint', { rank: s.rank })
+    if (s.gapToLeader > 0) return t('home.offFirst', { points: s.gapToLeader })
+    return t('home.leadingBy', { points: s.leadBy })
+  }
 
   if (loading) return <Loader />
 
+  const heroRace = liveRace ?? nextRace
+  const canPredict = !!nextRace && !liveRace && !lockPassed
+
   return (
     <ScreenWrapper scrollable padded>
-      <View style={styles.headerRow}>
-        <Text style={[styles.greeting, { color: c.textPrimary }]}>
-          Hey, {user?.username ?? 'Racer'}!
-        </Text>
+      <View style={styles.brandRow}>
+        <Emblem size={36} />
+        <Wordmark height={20} />
       </View>
 
-      {liveRace && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${liveRace.name} is live. Follow your picks.`}
-          onPress={() => navigation.navigate('LiveRace', { raceId: liveRace.id, raceNumber: liveRace.round })}
-        >
-          <Card style={{ ...styles.raceCard, borderColor: colors.primary, borderWidth: 1 }}>
-            <Text style={[styles.cardLabel, { color: colors.primary }]}>● LIVE NOW</Text>
-            <Text style={[styles.raceName, { color: c.textPrimary }]}>{liveRace.name}</Text>
-            <Text style={[styles.raceDetail, { color: c.textSecondary, marginBottom: 0 }]}>
-              The race is live. Follow your picks →
+      {error ? (
+        <Card>
+          <Text accessibilityRole="alert" style={[styles.stateText, { color: c.textPrimary }]}>{t('home.calendarError')}</Text>
+          <Button
+            label={t('common.retry')}
+            onPress={() => { setError(false); setLoading(true); load() }}
+            variant="outline"
+            style={{ marginTop: spacing.md }}
+          />
+        </Card>
+      ) : !heroRace ? (
+        <Card>
+          <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('home.noRaceTitle')}</Text>
+          <Text style={[styles.stateText, { color: c.textSecondary }]}>{t('home.noRaceBody')}</Text>
+        </Card>
+      ) : (
+        // The hero stays dark in light mode, so it reads the dark tokens directly.
+        <View style={styles.hero}>
+          <Stripes size={150} style={styles.heroStripes} />
+          <View style={styles.heroTop}>
+            {liveRace && <Badge label={t('home.live')} variant="live" />}
+            <Text style={styles.heroRound}>
+              {t('home.roundDate', { round: heroRace.round, date: new Date(heroRace.raceDateTime) })}
             </Text>
-          </Card>
-        </Pressable>
-      )}
-
-      {nextRace && (
-        <Card style={styles.raceCard}>
-          <Text style={[styles.cardLabel, { color: c.textMuted }]}>NEXT RACE</Text>
-          <Text style={[styles.raceName, { color: c.textPrimary }]}>{nextRace.name}</Text>
-          <Text style={[styles.raceDetail, { color: c.textSecondary }]}>
-            {nextRace.circuitName} · {nextRace.country}
-          </Text>
-
-          <View style={styles.countdownRow}>
-            <View style={styles.countdownItem}>
-              <Text style={[styles.countdownLabel, { color: c.textMuted }]}>RACE IN</Text>
-              <CountdownCircleTimer
-                isPlaying
-                duration={secondsUntilRace}
-                initialRemainingTime={secondsUntilRace}
-                colors={colors.primary as any}
-                size={80}
-                strokeWidth={6}
-              >
-                {({ remainingTime }) => {
-                  const d = Math.floor(remainingTime / 86400)
-                  const h = Math.floor((remainingTime % 86400) / 3600)
-                  return (
-                    <Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: '700', textAlign: 'center' }}>
-                      {d > 0 ? `${d}d ${h}h` : `${h}h`}
-                    </Text>
-                  )
-                }}
-              </CountdownCircleTimer>
-            </View>
-
-            <View style={styles.countdownItem}>
-              <Text style={[styles.countdownLabel, { color: c.textMuted }]}>DEADLINE</Text>
-              <CountdownCircleTimer
-                isPlaying
-                duration={secondsUntilQualifying}
-                initialRemainingTime={secondsUntilQualifying}
-                colors={secondsUntilQualifying < 3600 ? colors.accent as any : colors.primary as any}
-                size={80}
-                strokeWidth={6}
-              >
-                {({ remainingTime }) => {
-                  const d = Math.floor(remainingTime / 86400)
-                  const h = Math.floor((remainingTime % 86400) / 3600)
-                  const m = Math.floor((remainingTime % 3600) / 60)
-                  return (
-                    <Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: '700', textAlign: 'center' }}>
-                      {d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`}
-                    </Text>
-                  )
-                }}
-              </CountdownCircleTimer>
-            </View>
           </View>
-        </Card>
-      )}
-
-      {error && (
-        <Card>
-          <Text style={[styles.emptyText, { color: c.error }]}>
-            Couldn't load race data. Check your connection.
+          {/* The big title is the country; the race's name stays in plain text (see docs/DESIGN.md). */}
+          <Text accessibilityRole="header" style={styles.heroTitle} numberOfLines={2} adjustsFontSizeToFit>
+            {heroRace.country}
           </Text>
-          <Button label="Retry" onPress={() => { setError(false); setLoading(true); load() }} variant="outline" style={{ marginTop: spacing.sm }} />
-        </Card>
-      )}
+          <Text style={styles.heroLine}>
+            {t('home.raceLine', { name: heroRace.name, circuit: heroRace.circuitName, city: heroRace.city })}
+          </Text>
 
-      {!nextRace && !error && (
-        <Card>
-          <Text style={[styles.emptyText, { color: c.textMuted }]}>No upcoming races found.</Text>
-        </Card>
-      )}
+          <View style={{ marginTop: spacing.lg }}>
+            {liveRace ? (
+              <Text style={styles.heroBody}>{t('home.liveBody')}</Text>
+            ) : (
+              <LockCountdown targetIso={heroRace.qualifyingDateTime} onExpire={() => setLockPassed(true)} />
+            )}
+          </View>
 
-      <SeasonPicksCard />
-
-      {leagueSnapshots.length > 0 && (
-        <View style={{ marginTop: spacing.md }}>
-          <Text style={[styles.cardLabel, { color: c.textMuted, marginBottom: spacing.sm }]}>MY LEAGUES</Text>
-          {leagueSnapshots.map(({ league, summary, totalPoints }) => (
-            <Card key={league.id} style={{ marginBottom: spacing.sm }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View style={{ flex: 1, marginRight: spacing.sm }}>
-                  <Text style={{ fontSize: typography.sizes.base, fontWeight: '700', color: c.textPrimary }} numberOfLines={1}>
-                    {league.name}
-                  </Text>
-                  <Text style={{ fontSize: typography.sizes.sm, color: c.textMuted }} numberOfLines={2}>
-                    {summary ?? `${league.memberCount} members`}
-                  </Text>
+          <View style={styles.heroAction}>
+            {liveRace ? (
+              <Button
+                label={t('home.followLive')}
+                onPress={() => navigation.navigate('LiveRace', { raceId: liveRace.id, raceNumber: liveRace.round })}
+                fullWidth
+              />
+            ) : predictionStatus === 'error' ? (
+              <Text accessibilityRole="alert" style={styles.heroBody}>{t('home.predictionError')}</Text>
+            ) : predictionStatus === 'saved' ? (
+              <View style={styles.savedRow}>
+                <Icon name="check" color={colors.success} size={20} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.savedTitle}>{t('home.predictionSaved')}</Text>
+                  <Text style={styles.savedSub}>{t('home.topRanked', { count: prediction?.rankedDriverCodes.length ?? 0 })}</Text>
                 </View>
-                <Text style={{ fontSize: typography.sizes.xl, fontWeight: '800', color: colors.primary }}>
-                  {totalPoints} pts
-                </Text>
+                {canPredict ? (
+                  <Pressable
+                    onPress={openPredict}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
+                  >
+                    <Text style={styles.heroOutlineText}>{t('home.edit')}</Text>
+                  </Pressable>
+                ) : (
+                  <Badge label={t('home.locked')} variant="warning" />
+                )}
               </View>
-            </Card>
-          ))}
+            ) : canPredict ? (
+              <Button label={t('home.predictNow')} onPress={openPredict} fullWidth />
+            ) : (
+              <Text style={styles.heroBody}>{t('home.noPredictionLocked')}</Text>
+            )}
+          </View>
         </View>
+      )}
+
+      <View style={{ marginTop: spacing.md }}>
+        <SeasonPicksCard />
+      </View>
+
+      <View style={styles.sectionHead}>
+        <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('home.myLeagues')}</Text>
+        <Pressable onPress={openLeagues} accessibilityRole="link" hitSlop={12}>
+          <Text style={[styles.sectionLink, { color: c.textSecondary }]}>{t('home.allLeagues')}</Text>
+        </Pressable>
+      </View>
+
+      {leaguesFailed ? (
+        <Card>
+          <Text accessibilityRole="alert" style={[styles.stateText, { color: c.textPrimary }]}>{t('home.leaguesError')}</Text>
+          <Button label={t('common.retry')} onPress={() => { setLoading(true); load() }} variant="outline" style={{ marginTop: spacing.md }} />
+        </Card>
+      ) : snapshots.length === 0 ? (
+        <Card>
+          <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('home.noLeaguesTitle')}</Text>
+          <Text style={[styles.stateText, { color: c.textSecondary }]}>{t('home.noLeaguesBody')}</Text>
+          <Button label={t('home.browseLeagues')} onPress={openLeagues} variant="outline" style={{ marginTop: spacing.md }} />
+        </Card>
+      ) : (
+        <Card style={{ padding: 0, overflow: 'hidden' }}>
+          {snapshots.map((s, i) => (
+            <Pressable
+              key={s.league.id}
+              onPress={() => openLeague(s.league)}
+              accessibilityRole="button"
+              accessibilityLabel={`${s.league.name}. ${summaryOf(s)}. ${t('common.points', { count: s.points })}`}
+              style={({ pressed }) => [
+                styles.leagueRow,
+                i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+                pressed && { backgroundColor: c.surfaceElevated },
+              ]}
+            >
+              <View style={styles.rankBox}>
+                <Text style={[styles.rank, { color: s.rank === null ? c.textMuted : c.textPrimary }]}>
+                  {s.rank ?? t('common.none')}
+                </Text>
+                <Text style={[styles.rankOf, { color: c.textMuted }]}>{t('home.ofMembers', { count: s.members })}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.leagueName, { color: c.textPrimary }]} numberOfLines={1}>{s.league.name}</Text>
+                <Text style={[styles.leagueSummary, { color: c.textMuted }]} numberOfLines={1}>{summaryOf(s)}</Text>
+              </View>
+              {/* Points are neutral: red is for the primary action and Live only. */}
+              <Text style={[styles.points, { color: c.textPrimary }]}>{s.points}</Text>
+              <Icon name="chevronRight" color={c.textMuted} size={20} />
+            </Pressable>
+          ))}
+        </Card>
       )}
     </ScreenWrapper>
   )
 }
 
 const styles = StyleSheet.create({
-  headerRow: { marginBottom: spacing.lg },
-  greeting: { fontSize: typography.sizes['2xl'], fontWeight: '700' },
-  raceCard: { marginBottom: spacing.md },
-  cardLabel: { fontSize: typography.sizes.xs, fontWeight: '700', letterSpacing: 1.5, marginBottom: 4 },
-  raceName: { fontSize: typography.sizes.xl, fontWeight: '700', marginBottom: 4 },
-  raceDetail: { fontSize: typography.sizes.sm, marginBottom: spacing.md },
-  countdownRow: { flexDirection: 'row', justifyContent: 'space-around', marginTop: spacing.md },
-  countdownItem: { alignItems: 'center', gap: 8 },
-  countdownLabel: { fontSize: typography.sizes.xs, fontWeight: '600', letterSpacing: 1 },
-  emptyText: { textAlign: 'center', paddingVertical: spacing.md },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+
+  hero: { backgroundColor: colors.surface, borderRadius: radius.xl, padding: 20, overflow: 'hidden' },
+  heroStripes: { position: 'absolute', right: 0, top: 0 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  heroRound: { fontFamily: typography.display, fontSize: 14, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.brandText },
+  heroTitle: { fontFamily: typography.displayItalic, fontSize: 44, lineHeight: 46, textTransform: 'uppercase', color: colors.textPrimary, marginTop: 6 },
+  heroLine: { fontSize: 13, color: colors.textSecondary, marginTop: 6 },
+  heroLabel: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.sm },
+  heroBody: { fontSize: 14, lineHeight: 20, color: colors.textSecondary },
+  tiles: { flexDirection: 'row', gap: spacing.sm },
+  tile: { width: 62, alignItems: 'center' },
+  tileBox: {
+    width: 62, height: 64, borderRadius: radius.md, backgroundColor: colors.surfaceElevated,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  tileValue: { fontFamily: typography.displayBold, fontSize: 40, lineHeight: 44, fontVariant: ['tabular-nums'] },
+  tileLabel: { fontFamily: typography.display, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', color: colors.textMuted, marginTop: 6 },
+  heroAction: { marginTop: 20, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  savedRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  savedTitle: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
+  savedSub: { fontSize: 13, color: colors.textMuted },
+  heroOutline: {
+    minHeight: 44, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1,
+    borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center',
+  },
+  heroOutlineText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: 4 },
+  sectionLabel: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
+  sectionLink: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
+  leagueRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: spacing.md, paddingVertical: 10 },
+  rankBox: { width: 40, alignItems: 'center' },
+  rank: { fontFamily: typography.displayBold, fontSize: 28, lineHeight: 30 },
+  rankOf: { fontSize: 11 },
+  leagueName: { fontSize: 16, fontWeight: '600' },
+  leagueSummary: { fontSize: 13, marginTop: 1 },
+  points: { fontFamily: typography.displayBold, fontSize: 24, fontVariant: ['tabular-nums'] },
+
+  stateTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center', marginBottom: 4 },
+  stateText: { fontSize: 14, textAlign: 'center' },
 })

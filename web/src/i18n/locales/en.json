@@ -264,5 +264,7 @@
   "league.makeAdminBody": "Make {name} the admin of “{league}”? You’ll become a regular member and can’t change settings anymore.",
   "league.removeTitle": "Remove member",
   "league.removeBody": "Remove {name} from the league?",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "league.rankA11y": "Position {rank}",
+  "league.gapBehind": "{points, plural, one {# point} other {# points}} behind the leader"
 }

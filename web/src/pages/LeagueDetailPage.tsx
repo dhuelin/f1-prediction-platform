@@ -60,7 +60,8 @@ function Tabs({
     refs.current[next]?.focus()
   }
   return (
-    <div role="tablist" aria-label={t('league.sections')} className="flex gap-6 overflow-x-auto border-b border-border">
+    <div className="border-b border-border">
+    <div role="tablist" aria-label={t('league.sections')} className="flex gap-4 overflow-x-auto">
       {tabs.map((tab, i) => (
         <button
           key={tab}
@@ -75,7 +76,7 @@ function Tabs({
           onKeyDown={(e) => onKeyDown(e, i)}
           className={cn(
             // The underline is neutral: red is for the primary action and Live.
-            '-mb-px min-h-11 shrink-0 border-b-[3px] text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
+            'min-h-11 shrink-0 border-b-[3px] px-1 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-fill',
             active === tab
               ? 'border-text-primary text-text-primary'
               : 'border-transparent text-text-muted hover:text-text-primary',
@@ -85,6 +86,7 @@ function Tabs({
         </button>
       ))}
     </div>
+    </div>
   )
 }
 
@@ -93,7 +95,11 @@ function Tabs({
 // ---------------------------------------------------------------------------
 const MEDAL: Record<number, string> = { 1: 'text-gold', 2: 'text-silver', 3: 'text-bronze' }
 
-/** The top three as a podium: second, first, third. */
+/** Step height and visual slot by rank; ties share a rank, so they share a height. */
+const STEP: Record<number, string> = { 1: 'h-24', 2: 'h-16', 3: 'h-12' }
+const SLOT = ['order-2', 'order-1', 'order-3']
+
+/** The top three as a podium. Read out in rank order; shown as second, first, third. */
 function Podium({
   top,
   usernameFor,
@@ -104,21 +110,23 @@ function Podium({
   currentUserId?: string
 }) {
   const t = useT()
-  const order = [top[1], top[0], top[2]]
-  const height = ['h-16', 'h-24', 'h-12']
   return (
     <ol className="grid grid-cols-3 items-end gap-2 px-3 pb-4 pt-5" aria-label={t('league.podium')}>
-      {order.map((s, i) => {
+      {top.map((s, i) => {
         const me = s.userId === currentUserId
         const name = usernameFor(s.userId)
         return (
-          <li key={s.userId} className="flex min-w-0 flex-col items-center" style={{ order: i }}>
-            <Avatar name={name} size={i === 1 ? 'lg' : 'md'} me={me} />
+          <li key={s.userId} className={cn('flex min-w-0 flex-col items-center', SLOT[i])}>
+            <Avatar name={name} size={i === 0 ? 'lg' : 'md'} me={me} />
             <span className="mt-2 max-w-full truncate text-sm font-semibold text-text-primary">{name}</span>
-            {me && <span className="text-xs text-text-muted">{t('league.you')}</span>}
-            <span className="font-display text-xl font-bold tabular-nums text-text-primary">{s.totalPoints}</span>
-            <div className={cn('mt-2 flex w-full items-start justify-center rounded-t-xl bg-surface-3 pt-1.5', height[i])}>
-              <span className={cn('font-display text-3xl font-bold leading-none', MEDAL[s.rank] ?? 'text-text-muted')}>{s.rank}</span>
+            {me && <span className="text-[13px] text-text-muted">{t('league.you')}</span>}
+            <span className="font-display text-xl font-bold tabular-nums text-text-primary">
+              <span aria-hidden="true">{s.totalPoints}</span>
+              <span className="sr-only">{t('common.points', { count: s.totalPoints })}</span>
+            </span>
+            <div className={cn('mt-2 flex w-full items-start justify-center rounded-t-xl bg-surface-3 pt-1.5', STEP[s.rank] ?? 'h-12')}>
+              <span aria-hidden="true" className={cn('font-display text-3xl font-bold leading-none', MEDAL[s.rank] ?? 'text-text-muted')}>{s.rank}</span>
+              <span className="sr-only">{t('league.rankA11y', { rank: s.rank })}</span>
             </div>
           </li>
         )
@@ -148,26 +156,33 @@ function StandingRow({
         isCurrentUser && 'bg-surface-3',
       )}
     >
-      {/* Own row: a neutral bar and a tint, never the brand red. */}
+      {/* Own row: a neutral bar and a tint; the avatar keeps its "you" ring (docs/DESIGN.md). */}
       {isCurrentUser && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-text-primary" />}
       <span className={cn('w-7 text-center font-display text-xl font-bold tabular-nums', MEDAL[standing.rank] ?? 'text-text-secondary')}>
-        {standing.rank}
+        <span aria-hidden="true">{standing.rank}</span>
+        <span className="sr-only">{t('league.rankA11y', { rank: standing.rank })}</span>
       </span>
       <Avatar name={username} size="sm" me={isCurrentUser} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-medium text-text-primary">
-          {username}
-          {isCurrentUser && <span className="ml-1.5 text-xs font-normal text-text-muted">{t('league.you')}</span>}
+        <span className="flex items-baseline gap-1.5">
+          <span className="truncate text-[15px] font-medium text-text-primary">{username}</span>
+          {isCurrentUser && <span className="shrink-0 text-[13px] text-text-muted">{t('league.you')}</span>}
         </span>
         {standing.seasonPoints > 0 && (
-          <span className="block text-xs text-text-muted">{t('league.seasonPoints', { points: standing.seasonPoints })}</span>
+          <span className="block text-[13px] text-text-muted">{t('league.seasonPoints', { points: standing.seasonPoints })}</span>
         )}
       </span>
       <span className="w-14 text-right text-[13px] tabular-nums text-text-muted">
-        {gap > 0 ? t('league.gap', { points: gap }) : ''}
+        {gap > 0 && (
+          <>
+            <span aria-hidden="true">{t('league.gap', { points: gap })}</span>
+            <span className="sr-only">{t('league.gapBehind', { points: gap })}</span>
+          </>
+        )}
       </span>
       <span className="w-12 text-right font-display text-xl font-bold tabular-nums text-text-primary">
-        {standing.totalPoints}
+        <span aria-hidden="true">{standing.totalPoints}</span>
+        <span className="sr-only">{t('common.points', { count: standing.totalPoints })}</span>
       </span>
     </li>
   )
@@ -401,9 +416,9 @@ export function LeagueDetailPage() {
   }
 
   const ranked = [...(standings ?? [])].sort((a, b) => a.rank - b.rank)
-  const leaderPoints = ranked.reduce((max, s) => Math.max(max, s.totalPoints), 0)
-  // A podium needs three ranked members; smaller leagues are a plain list.
-  const showPodium = ranked.length >= 3
+  const leaderPoints = ranked[0]?.totalPoints ?? 0
+  // A podium needs three ranked members who are not all level; otherwise it is a plain list.
+  const showPodium = ranked.length >= 3 && ranked[0].totalPoints !== ranked[2].totalPoints
   const listed = showPodium ? ranked.slice(3) : ranked
   const configRows: Array<{ label: MessageId; value: string }> = config ? [
     { label: 'league.cfg.depth', value: String(config.predictionDepth) },
@@ -601,9 +616,9 @@ export function LeagueDetailPage() {
               {members.map((m) => (
                 <li key={m.userId} className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-2">
                   <Avatar name={m.username} size="sm" me={m.userId === user?.id} />
-                  <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-text-primary">
+                  <span className="min-w-0 flex-1 basis-40 truncate text-[15px] font-medium text-text-primary">
                     {m.username}
-                    {m.userId === user?.id && <span className="ml-1.5 text-xs font-normal text-text-muted">{t('league.you')}</span>}
+                    {m.userId === user?.id && <span className="ml-1.5 text-[13px] font-normal text-text-muted">{t('league.you')}</span>}
                   </span>
                   {m.isAdmin && <Badge variant="default">{t('league.admin')}</Badge>}
                   {!m.isAdmin && m.userId !== user?.id && (

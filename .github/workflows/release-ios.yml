@@ -24,20 +24,21 @@ jobs:
     uses: dhuelin/app-ci/.github/workflows/ios-testflight.yml@feature/expo-workspace
     secrets: inherit
     with:
-      working-directory: mobile/ios
+      # mobile/ios only exists after prebuild, so archive from mobile.
+      working-directory: mobile
       xcodegen: false
-      workspace: PitwallGuru.xcworkspace
+      workspace: ios/PitwallGuru.xcworkspace
       scheme: PitwallGuru
       team-id: P46W22T3X8
       node-version: '22'
       node-cache-dependency-path: mobile/package-lock.json
       # Build numbers = run number + 100, clear of the hand-made builds 1 and 2.
       build-number-offset: 100
-      # The JS bundle must carry the production API (from mobile/.env above).
+      # The JS bundle must carry the production API (from mobile/.env, see prepare).
       verify-archive: grep -a -q 'https://pitwall.guru' "$ARCHIVE"/Products/Applications/*.app/main.jsbundle || { echo "::error::JS bundle lacks the production API URL"; exit 1; }
       checks: |
         v=$(cat VERSION)
-        for f in mobile/app.json; do node -e "const a=require('./$f').expo; if (a.version !== '$v') { console.error('$f version ' + a.version + ' != VERSION $v'); process.exit(1) }"; done
+        for f in mobile/app.json mobile/package.json; do node -e "const j=require('./$f'); const a=j.expo ?? j; if (a.version !== '$v') { console.error('$f version ' + a.version + ' != VERSION $v'); process.exit(1) }"; done
         if [ -n "$TAG" ] && [ "$TAG" != "v$v" ]; then echo "::error::Tag $TAG does not match VERSION $v"; exit 1; fi
       prepare: |
         cd mobile

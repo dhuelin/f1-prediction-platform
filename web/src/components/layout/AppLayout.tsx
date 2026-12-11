@@ -2,32 +2,41 @@ import React, { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Avatar } from '@/components/ui/Avatar'
+import { Icon, type IconName } from '@/components/ui/Icon'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { cn } from '@/lib/utils'
 import { Disclaimer } from '@/components/layout/Disclaimer'
+import { useT, type MessageId } from '@/i18n'
 
 interface NavItem {
-  label: string
+  label: MessageId
   to: string
+  icon: IconName
+  /** Not in the phone tab bar (four tabs); reachable from the user menu and Home. */
+  desktopOnly?: boolean
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Home', to: '/' },
-  { label: 'Leagues', to: '/leagues' },
-  { label: 'History', to: '/history' },
-  { label: 'Profile', to: '/profile' },
+  { label: 'nav.home', to: '/', icon: 'home' },
+  { label: 'nav.predict', to: '/predict', icon: 'flag' },
+  { label: 'nav.leagues', to: '/leagues', icon: 'trophy' },
+  { label: 'nav.history', to: '/history', icon: 'clock', desktopOnly: true },
+  { label: 'nav.profile', to: '/profile', icon: 'user' },
 ]
 
 interface AppLayoutProps {
   children: React.ReactNode
 }
 
+/**
+ * The signed-in shell. Desktop: a top bar with the destinations as underlined
+ * tabs. Phone: a slim top bar and a bottom tab bar, like the mobile app.
+ */
 export function AppLayout({ children }: AppLayoutProps) {
+  const t = useT()
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
-  // Separate: the user menu and the phone nav drawer used to open together (#182).
   const [menuOpen, setMenuOpen] = useState(false)
-  const [navOpen, setNavOpen] = useState(false)
 
   async function handleLogout() {
     await logout()
@@ -40,22 +49,21 @@ export function AppLayout({ children }: AppLayoutProps) {
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-text-primary"
       >
-        Skip to content
+        {t('nav.skipToContent')}
       </a>
-      {/* Top nav */}
-      <header className="sticky top-0 z-40 border-b border-border bg-surface/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-          {/* Logo */}
+
+      <header className="sticky top-0 z-40 border-b border-border bg-bg/90 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between gap-4 px-4 md:h-16">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-text-primary hover:opacity-80 transition-opacity"
+            className="inline-flex items-center gap-2.5 font-display text-2xl font-bold leading-none text-text-primary transition-opacity hover:opacity-80"
           >
-            <img src="/logo-mark.png" alt="" width={28} height={28} className="rounded-md" />
+            <img src="/logo-mark.png" alt="" width={32} height={32} className="rounded-lg" />
+            {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- brand name */}
             <span>Pitwall <span className="text-brand">Guru</span></span>
           </Link>
 
-          {/* Desktop nav links */}
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+          <nav className="hidden items-stretch gap-8 self-stretch md:flex" aria-label={t('nav.main')}>
             {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
@@ -63,131 +71,105 @@ export function AppLayout({ children }: AppLayoutProps) {
                 end={item.to === '/'}
                 className={({ isActive }) =>
                   cn(
-                    'rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150',
+                    'inline-flex items-center border-b-[3px] pt-[3px] text-[15px] font-semibold transition-colors duration-150',
                     isActive
-                      ? 'bg-brand-fill/10 text-brand'
-                      : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
+                      ? 'border-brand-fill text-text-primary'
+                      : 'border-transparent text-text-muted hover:text-text-primary',
                   )
                 }
               >
-                {item.label}
+                {t(item.label)}
               </NavLink>
             ))}
           </nav>
 
-          {/* Right side */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <ThemeToggle />
 
-            {/* User avatar with dropdown */}
             <div className="relative">
               <button
                 type="button"
                 className={cn(
-                  'flex items-center gap-2 rounded-md px-2 py-1 transition-colors',
+                  'flex min-h-11 items-center gap-2 rounded-lg px-2 transition-colors',
                   'hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
                 )}
-                onClick={() => { setNavOpen(false); setMenuOpen((v) => !v) }}
+                onClick={() => setMenuOpen((v) => !v)}
                 aria-haspopup="true"
                 aria-expanded={menuOpen}
-                aria-label="User menu"
+                aria-label={t('nav.userMenu')}
               >
-                <Avatar name={user?.displayName} size="sm" />
-                <span className="hidden text-sm font-medium text-text-primary sm:block">
+                <Avatar name={user?.displayName} size="sm" me />
+                <span className="hidden text-sm font-semibold text-text-primary sm:block">
                   {user?.displayName}
                 </span>
               </button>
 
               {menuOpen && (
                 <>
-                  {/* Backdrop to close */}
-                  <div
-                    className="fixed inset-0 z-10"
-                    aria-hidden="true"
-                    onClick={() => setMenuOpen(false)}
-                  />
-                  <div className="absolute right-0 z-20 mt-2 w-44 rounded-lg border border-border bg-surface py-1 shadow-overlay">
-                    <Link
-                      to="/profile"
-                      className="block px-4 py-2 text-sm text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      Profile
-                    </Link>
+                  <div className="fixed inset-0 z-10" aria-hidden="true" onClick={() => setMenuOpen(false)} />
+                  <div className="absolute right-0 z-20 mt-2 w-48 rounded-xl border border-border bg-surface py-1 shadow-overlay">
+                    {(['/profile', '/history'] as const).map((to) => (
+                      <Link
+                        key={to}
+                        to={to}
+                        className="block px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        {t(to === '/profile' ? 'nav.profile' : 'nav.history')}
+                      </Link>
+                    ))}
                     <button
                       type="button"
-                      className="w-full px-4 py-2 text-left text-sm text-danger hover:bg-surface-raised transition-colors"
+                      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-danger transition-colors hover:bg-surface-raised"
                       onClick={() => {
                         setMenuOpen(false)
                         void handleLogout()
                       }}
                     >
-                      Sign out
+                      <Icon name="logOut" size={16} />
+                      {t('nav.signOut')}
                     </button>
                   </div>
                 </>
               )}
             </div>
-
-            {/* Mobile hamburger */}
-            <button
-              type="button"
-              className={cn(
-                'inline-flex h-9 w-9 items-center justify-center rounded-md md:hidden',
-                'text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
-              )}
-              onClick={() => { setMenuOpen(false); setNavOpen((v) => !v) }}
-              aria-label="Menu"
-              aria-expanded={navOpen}
-              aria-controls="mobile-nav"
-            >
-              {navOpen ? (
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              ) : (
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              )}
-            </button>
           </div>
         </div>
-
-        {/* Mobile nav drawer */}
-        {navOpen && (
-          <div id="mobile-nav" className="border-t border-border bg-surface px-4 py-3 md:hidden">
-            <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
-              {NAV_ITEMS.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  className={({ isActive }) =>
-                    cn(
-                      'rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-brand-fill/10 text-brand'
-                        : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
-                    )
-                  }
-                  onClick={() => setNavOpen(false)}
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-          </div>
-        )}
       </header>
 
-      {/* Page content */}
       <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
 
-      <footer className="border-t border-border px-4 py-4 text-center">
-        <Disclaimer />
+      {/* pb leaves room for the phone tab bar. */}
+      <footer className="border-t border-border px-4 pb-24 pt-4 text-center md:pb-4">
+        <Disclaimer className="mx-auto max-w-3xl" />
       </footer>
+
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        aria-label={t('nav.main')}
+      >
+        {NAV_ITEMS.filter((item) => !item.desktopOnly).map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.to === '/'}
+            className={({ isActive }) =>
+              cn(
+                'relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors',
+                isActive ? 'text-text-primary' : 'text-text-muted',
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                {isActive && <span className="absolute top-0 h-[3px] w-8 rounded-b bg-brand-fill" aria-hidden="true" />}
+                <Icon name={item.icon} size={22} />
+                {t(item.label)}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
     </div>
   )
 }

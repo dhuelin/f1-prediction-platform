@@ -91,7 +91,7 @@ class InvitePreviewTest {
     }
 
     @Test
-    void inviteCode_visibleToMembers_hiddenFromOutsiders() {
+    void privateLeague_visibleToMembers_forbiddenToOutsiders() {
         League l = league("PRIVATE", "ABCDEFGHJK");
         LeagueMember m = new LeagueMember();
         m.setLeagueId(l.getId());
@@ -100,7 +100,7 @@ class InvitePreviewTest {
 
         assertThat(service.getLeague(l.getId(), memberId).inviteCode()).isEqualTo("ABCDEFGHJK");
         assertThat(service.getLeague(l.getId(), adminId).inviteCode()).isEqualTo("ABCDEFGHJK");
-        assertThat(service.getLeague(l.getId(), UUID.randomUUID()).inviteCode()).isNull();
+        assertThatThrownBy(() -> service.getLeague(l.getId(), UUID.randomUUID())).isInstanceOf(SecurityException.class);
     }
 
     @Test

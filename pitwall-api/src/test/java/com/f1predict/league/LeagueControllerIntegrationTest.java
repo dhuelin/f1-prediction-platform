@@ -153,10 +153,52 @@ class LeagueControllerIntegrationTest {
 
         String leagueId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
 
-        mockMvc.perform(get("/leagues/" + leagueId + "/config"))
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", adminId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.predictionDepth").value(10))
             .andExpect(jsonPath("$.exactPositionPoints").value(10));
+    }
+
+    @Test
+    void getScoringConfig_privateLeague_nonMember_returns403() throws Exception {
+        String response = mockMvc.perform(post("/leagues")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", adminId)
+                .content("""
+                    {"name":"Private Config League","visibility":"PRIVATE"}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String leagueId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        UUID outsider = UUID.randomUUID();
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", outsider))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(get("/leagues/" + leagueId).header("X-User-Id", outsider))
+            .andExpect(status().isForbidden());
+        // Members (the creator is one) still read both.
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", adminId))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/leagues/" + leagueId).header("X-User-Id", adminId))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void publicLeague_readableByNonMember() throws Exception {
+        String response = mockMvc.perform(post("/leagues")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", adminId)
+                .content("""
+                    {"name":"Public Config League","visibility":"PUBLIC"}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String leagueId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        UUID outsider = UUID.randomUUID();
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", outsider))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/leagues/" + leagueId).header("X-User-Id", outsider))
+            .andExpect(status().isOk());
     }
 
     @Test

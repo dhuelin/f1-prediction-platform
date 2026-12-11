@@ -47,6 +47,14 @@ public class LeagueLookup {
         return userIds.isEmpty() ? java.util.Set.of() : leagues.getLeagueIdsOfUsers(userIds);
     }
 
+    /** Catch-up points the user was granted on joining this league; 0 if not a member. */
+    public int catchUpPoints(UUID leagueId, UUID userId) {
+        return getMembers(leagueId).stream()
+            .filter(m -> m.userId().equals(userId))
+            .mapToInt(LeagueMemberData::catchUpPoints)
+            .findFirst().orElse(0);
+    }
+
     /** Public league, or the user is a member. */
     public boolean canView(UUID leagueId, UUID userId) {
         return leagues.canView(leagueId, userId);

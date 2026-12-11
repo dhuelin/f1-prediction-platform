@@ -74,6 +74,42 @@ class ScoringOrchestratorTest {
     }
 
     @Test
+    void sprint_notScored_whenTheLeagueTurnedSprintScoringOff() {
+        ScoringConfigData noSprints = new ScoringConfigData(
+            10, 10, List.of(new OffsetTier(1, 7), new OffsetTier(2, 2)), 1, new BigDecimal("2.0"),
+            true, true, true, true, false, null);
+        when(leagueClient.getConfig(eq(leagueId), anyInt())).thenReturn(noSprints);
+        when(predictionClient.getPredictions("2026-05", "SPRINT")).thenReturn(List.of(
+            new PredictionData(userId, "SPRINT", List.of("VER"), List.of(), null)));
+
+        orchestrator.scoreRace("2026-05", SessionCompleteEvent.SessionType.SPRINT,
+            List.of(new RaceResultFinalEvent.DriverResult("VER", 1, RaceResultFinalEvent.DriverStatus.CLASSIFIED)),
+            null, 0, false, false, 5);
+
+        verify(raceScoreRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void catchUpPoints_countTowardsTheStakeBudget() {
+        // A late joiner with no race points yet but 40 catch-up points can stake 40.
+        when(leagueClient.getMembers(leagueId)).thenReturn(List.of(new LeagueMemberData(userId, 40)));
+        when(raceScoreRepository.sumPointsByUserIdAndLeagueId(any(), any())).thenReturn(0);
+        when(predictionClient.getPredictions("2026-09", "RACE")).thenReturn(List.of(
+            new PredictionData(userId, "RACE", List.of("VER"),
+                List.of(new BetData("FASTEST_LAP", 100, "VER")), null)));
+
+        orchestrator.scoreRace("2026-09", SessionCompleteEvent.SessionType.RACE,
+            List.of(new RaceResultFinalEvent.DriverResult("VER", 1, RaceResultFinalEvent.DriverStatus.CLASSIFIED)),
+            "VER", 0, false, false, 9);
+
+        ArgumentCaptor<List<RaceScore>> captor = ArgumentCaptor.forClass(List.class);
+        verify(raceScoreRepository).saveAll(captor.capture());
+        RaceScore saved = captor.getValue().get(0);
+        assertThat(saved.getStakeBudget()).isEqualTo(40);
+        assertThat(saved.getBonusPoints()).isPositive();
+    }
+
+    @Test
     void partialDistance_halvesAllPoints() {
         // VER predicted 1st, actually 1st → 10 topN pts; no bets
         when(predictionClient.getPredictions("2026-01", "RACE")).thenReturn(List.of(

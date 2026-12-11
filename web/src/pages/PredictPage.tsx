@@ -18,8 +18,10 @@ import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
-import type { BetType, BonusBet, Driver, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
+import type { BetType, BonusBet, Driver, LeagueScoringConfig, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import { cn } from '@/lib/utils'
+import { HowPointsWork } from '@/components/HowPointsWork'
+import { Modal } from '@/components/ui/Modal'
 import { prepareShareFile, raceLabel, shareFile, shareFileName } from '@/lib/shareImage'
 
 // ---------------------------------------------------------------------------
@@ -287,6 +289,10 @@ export function PredictPage() {
   const [balance, setBalance] = useState<number | null>(null)
   // Bet types at least one of the user's leagues scores.
   const [enabledBets, setEnabledBets] = useState<Set<BetType>>(new Set())
+  // Each league's rules, for "How points work".
+  const [leagueRules, setLeagueRules] = useState<{ id: string; name: string; config: LeagueScoringConfig }[]>([])
+  const [rulesOpen, setRulesOpen] = useState(false)
+  const [rulesLeague, setRulesLeague] = useState(0)
 
   /** Ranked driver ids, top first. Only filled positions; never empty slots. */
   const [picks, setPicks] = useState<string[]>([])
@@ -316,6 +322,7 @@ export function PredictPage() {
       setMaxStake(null)
       setBalance(null)
       setEnabledBets(new Set())
+      setLeagueRules([])
       setDepth(DEFAULT_DEPTH)
       setPicks([])
       setBets(emptyBets())
@@ -347,6 +354,13 @@ export function PredictPage() {
         try {
           const leagueList = await leaguesApi.getMyLeagues()
           const configs = await Promise.allSettled(leagueList.map((l) => leaguesApi.getConfig(l.id)))
+          if (!cancelled) {
+            setLeagueRules(leagueList.flatMap((l, i) => {
+              const c = configs[i]
+              return c.status === 'fulfilled' ? [{ id: l.id, name: l.name, config: c.value }] : []
+            }))
+            setRulesLeague(0)
+          }
           const ok = configs.flatMap((c) => (c.status === 'fulfilled' ? [c.value] : []))
           if (ok.length > 0) d = Math.min(MAX_DEPTH, Math.max(1, ...ok.map((c) => c.predictionDepth)))
           const caps = ok.flatMap((c) => (c.maxStakePerBet != null ? [c.maxStakePerBet] : []))
@@ -698,6 +712,26 @@ export function PredictPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6 pb-28 lg:pb-6">
+      {leagueRules.length > 0 && (
+        <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" size="lg"
+          description={leagueRules.length === 1 ? `Scoring in ${leagueRules[0].name}` : 'Each league sets its own rules.'}
+          className="max-h-[90vh] overflow-y-auto">
+          {leagueRules.length > 1 && (
+            <label className="mb-4 block text-sm text-text-secondary">
+              League{' '}
+              <select
+                value={rulesLeague}
+                onChange={(e) => setRulesLeague(Number(e.target.value))}
+                className="ml-2 rounded-md border border-border bg-surface px-2 py-1 text-text-primary"
+              >
+                {leagueRules.map((l, i) => <option key={l.id} value={i}>{l.name}</option>)}
+              </select>
+            </label>
+          )}
+          <HowPointsWork config={(leagueRules[rulesLeague] ?? leagueRules[0]).config} />
+        </Modal>
+      )}
+
       {/* Header with the lock time */}
       <div
         className={cn(
@@ -748,6 +782,15 @@ export function PredictPage() {
                 : isSprint
                   ? `Counts in ${leagueCount === 1 ? '1 league' : `${leagueCount} leagues`} that score sprints. Each league scores its own top N.`
                   : `Counts in ${leagueCount === 1 ? 'your league' : `all ${leagueCount} of your leagues`}. Each league scores its own top N.`}
+          {leagueRules.length > 0 && (
+              <>
+                {' '}
+                <button type="button" onClick={() => setRulesOpen(true)}
+                  className="text-f1-red underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
+                  How points work
+                </button>
+              </>
+            )}
           </p>
         </div>
         {savedCodes && savedCodes.length > 0 && (

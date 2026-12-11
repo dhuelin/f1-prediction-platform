@@ -6,11 +6,12 @@ import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Avatar, Badge, Button, Loader } from '@/components/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useTheme } from '@/hooks/useTheme'
-import { getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
+import { getConfig, getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
+import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
 import { spacing, typography } from '@/theme/tokens'
 import { getCurrentSeasonCalendar } from '@/api/f1data'
 import { raceLabel, standingsRows, useShareCard } from '@/share/ShareCard'
-import type { League, LeagueMember, Standing } from '@/api/types'
+import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
 // Invite links open the web app, which works logged out (#179).
@@ -28,6 +29,8 @@ export default function LeagueDetailScreen() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
+  const [config, setConfig] = useState<LeagueScoringConfig | null>(null)
+  const [rulesOpen, setRulesOpen] = useState(false)
   const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList>>()
   const userId = useAuthStore(s => s.user?.id)
   const { host: shareHost, share: shareCard, sharing } = useShareCard()
@@ -35,11 +38,13 @@ export default function LeagueDetailScreen() {
   useEffect(() => {
     const load = async () => {
       try {
-        const [l, s, m] = await Promise.all([
+        const [l, s, m, cfg] = await Promise.all([
           getLeague(params.leagueId),
           getStandings(params.leagueId).catch(() => [] as Standing[]),
           getMembers(params.leagueId).catch(() => [] as LeagueMember[]),
+          getConfig(params.leagueId).catch(() => null),
         ])
+        setConfig(cfg)
         setLeague(l)
         setStandings(s)
         setMembers(m)
@@ -182,6 +187,13 @@ export default function LeagueDetailScreen() {
         {inviteKey && (
           <View style={styles.shareRow}>
             <Button label="Share invite" onPress={shareInvite} fullWidth />
+          </View>
+        )}
+        {config && league && (
+          <View style={styles.shareRow}>
+            <Button label="How points work" variant="ghost" onPress={() => setRulesOpen(true)} fullWidth />
+            <HowPointsWorkSheet visible={rulesOpen} onClose={() => setRulesOpen(false)}
+              leagues={[{ id: league.id, name: league.name, config }]} />
           </View>
         )}
         {isAdmin && league && (

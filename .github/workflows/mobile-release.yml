@@ -6,39 +6,30 @@ on:
       - "v[0-9]+.[0-9]+.[0-9]+"  # e.g. v1.2.3
 
 jobs:
-  # ── iOS ───────────────────────────────────────────────────────────────────
-  ios-build-submit:
-    name: iOS — Build & Submit to App Store
+  # iOS moved to release-ios.yml (#268). Android still uses EAS, which needs
+  # an Expo account: without EXPO_TOKEN the run skips with a notice.
+  secrets:
+    name: Check the EAS token
     runs-on: ubuntu-latest
-    environment: production
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-
-      - name: Install dependencies
-        working-directory: mobile
-        run: npm ci
-
-      - name: Install EAS CLI
-        run: npm install -g eas-cli
-
-      - name: Build & Submit iOS (App Store)
-        working-directory: mobile
+      - id: check
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          # App Store Connect credentials (API key approach)
-          EXPO_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
-          eas build --platform ios --profile production --non-interactive --auto-submit
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice::Android release skipped: EXPO_TOKEN is not set (no Expo account yet)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
 
   # ── Android ───────────────────────────────────────────────────────────────
   android-build-submit:
     name: Android — Build & Submit to Google Play
+    needs: secrets
+    if: needs.secrets.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:

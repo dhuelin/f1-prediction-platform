@@ -18,9 +18,12 @@ reviewer agent per PR, one word per state, lean CI. Workflows that exist in
 - **A push to `main` deploys the backend and the web app to production.**
   `main` only moves by a release PR from `dev`, and a release needs the
   owner's go-ahead.
-- The mobile app builds with EAS (`mobile-release.yml`, on a `vX.Y.Z` tag),
-  not with the app-ci iOS/Android workflows. CI fails if `version` in
-  `mobile/app.json` or `mobile/package.json` differs from `VERSION`.
+- The iOS app builds without EAS: `release-ios.yml` calls app-ci's
+  `ios-testflight.yml` (`expo prebuild`, `pod install`, archive, upload) on a
+  `vX.Y.Z` tag or a manual run; `ios-nightly.yml` builds `dev` at night when
+  `mobile/` changed. Android still uses EAS (`mobile-release.yml`) and skips
+  until an Expo account exists. CI fails if `version` in `mobile/app.json` or
+  `mobile/package.json` differs from `VERSION`.
 - Keep the backend small: the launch user base is small. It is one Spring
   Boot app plus Postgres (#172), sized for a 4 GB server. Domains talk
   in-process (Spring events, small interfaces); auth, CORS and rate limits

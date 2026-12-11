@@ -18,6 +18,7 @@ import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/
 import { cn } from '@/lib/utils'
 import { HowPointsWork } from '@/components/HowPointsWork'
 import { LeaguePicksPanel } from '@/components/LeaguePicksPanel'
+import { LeagueRulesEditor } from '@/components/LeagueRulesEditor'
 import { Icon } from '@/components/ui/Icon'
 import { useT, type MessageId } from '@/i18n'
 
@@ -224,6 +225,7 @@ export function LeagueDetailPage() {
   // The tab lives in the URL (?tab=members), so it survives a reload and can be linked.
   const [searchParams, setSearchParams] = useSearchParams()
   const [rulesOpen, setRulesOpen] = useState(false)
+  const [rulesSavedNote, setRulesSavedNote] = useState<string | null>(null)
 
   // Standings carry user ids only; names come from the members endpoint.
   const usernameById = new Map((members ?? []).map((m) => [m.userId, m.username]))
@@ -420,22 +422,6 @@ export function LeagueDetailPage() {
   // A podium needs three ranked members who are not all level; otherwise it is a plain list.
   const showPodium = ranked.length >= 3 && ranked[0].totalPoints !== ranked[2].totalPoints
   const listed = showPodium ? ranked.slice(3) : ranked
-  const configRows: Array<{ label: MessageId; value: string }> = config ? [
-    { label: 'league.cfg.depth', value: String(config.predictionDepth) },
-    { label: 'league.cfg.exact', value: t('league.cfg.pts', { points: config.exactPositionPoints }) },
-    { label: 'league.cfg.inRange', value: t('league.cfg.pts', { points: config.inRangePoints }) },
-    { label: 'league.cfg.multiplier', value: t('league.cfg.times', { value: config.betMultiplier }) },
-    { label: 'league.cfg.sprint', value: t(config.sprintScoringEnabled ? 'league.cfg.enabled' : 'league.cfg.disabled') },
-    {
-      label: 'league.cfg.seasonPicks',
-      value: config.seasonPicksEnabled ? t('league.cfg.ptsAPick', { points: config.seasonPickPoints }) : t('league.cfg.disabled'),
-    },
-    {
-      label: 'league.cfg.maxStake',
-      value: config.maxStakePerBet !== null ? t('league.cfg.pts', { points: config.maxStakePerBet }) : t('league.cfg.unlimited'),
-    },
-    { label: 'league.cfg.effectiveFrom', value: String(config.effectiveFromRace) },
-  ] : []
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-4 lg:py-8">
@@ -581,22 +567,24 @@ export function LeagueDetailPage() {
         </Card>
       )}
 
-      {/* Tab: Settings (admin only) */}
-      {tabIs('Settings') && isAdmin && (
+      {/* Tab: Settings = the league's rules (admin only, #292) */}
+      {tabIs('Settings') && isAdmin && leagueId && (
         <Card header={<span className="font-semibold text-text-primary">{t('league.scoringConfig')}</span>}>
           {!config ? (
             <ErrorState message={t('league.configError')} onRetry={() => setReload((n) => n + 1)} />
           ) : (
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {configRows.map(({ label, value }) => (
-                <div key={label} className="rounded-xl bg-surface-raised px-4 py-3">
-                  <dt className="mb-1 text-[13px] text-text-muted">{t(label)}</dt>
-                  <dd className="font-display text-xl font-semibold text-text-primary">{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <LeagueRulesEditor
+              key={`${config.id}-${config.effectiveFromRace}`}
+              leagueId={leagueId}
+              config={config}
+              savedNote={rulesSavedNote}
+              onEdit={() => setRulesSavedNote(null)}
+              onSaved={(saved, note) => {
+                setConfig(saved)
+                setRulesSavedNote(note)
+              }}
+            />
           )}
-          <p className="mt-4 text-[13px] text-text-muted">{t('league.configNote')}</p>
         </Card>
       )}
 

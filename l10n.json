@@ -1,0 +1,8 @@
+{
+  "source": "en",
+  "languages": [],
+  "catalogues": [
+    {"name": "web", "format": "json", "base": "web/src/i18n/locales/en.json", "translations": {}},
+    {"name": "mobile", "format": "json", "base": "mobile/src/i18n/locales/en.json", "translations": {}}
+  ]
+}

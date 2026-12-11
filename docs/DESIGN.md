@@ -2,7 +2,8 @@
 
 Rules for the web app (`web/`) and the mobile app (`mobile/`) so they look and
 read the same. Add a row to the terminology table before you introduce a new
-term in the UI (app-policies: one word per state).
+term in the UI (app-policies: one word per state). The table is also the
+translation glossary ([LOCALISATION.md](LOCALISATION.md)).
 
 ## Terminology
 

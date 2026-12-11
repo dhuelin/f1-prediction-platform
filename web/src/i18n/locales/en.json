@@ -1,0 +1,15 @@
+{
+  "login.pageTitle": "Sign in",
+  "login.subtitle": "Sign in to your account",
+  "login.accountDeleted": "Your account and its data have been deleted.",
+  "login.emailLabel": "Email",
+  "login.emailPlaceholder": "verstappen@redbull.com",
+  "login.passwordLabel": "Password",
+  "login.forgotPassword": "Forgot password?",
+  "login.submit": "Sign in",
+  "login.noAccount": "Don't have an account?",
+  "login.createOne": "Create one",
+  "validation.emailRequired": "Email is required.",
+  "validation.emailInvalid": "Enter a valid email address.",
+  "validation.passwordRequired": "Password is required."
+}

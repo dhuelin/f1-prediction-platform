@@ -7,22 +7,24 @@ import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { Disclaimer } from '@/components/layout/Disclaimer'
+import { useT, type MessageId } from '@/i18n'
 
 interface FieldErrors {
-  email?: string
-  password?: string
+  email?: MessageId
+  password?: MessageId
 }
 
 function validate(email: string, password: string): FieldErrors {
   const errors: FieldErrors = {}
-  if (!email) errors.email = 'Email is required.'
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address.'
-  if (!password) errors.password = 'Password is required.'
+  if (!email) errors.email = 'validation.emailRequired'
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'validation.emailInvalid'
+  if (!password) errors.password = 'validation.passwordRequired'
   return errors
 }
 
 export function LoginPage() {
-  usePageTitle('Sign in')
+  const t = useT()
+  usePageTitle(t('login.pageTitle'))
   const navigate = useNavigate()
   const location = useLocation()
   const { login, isLoading, error, clearError } = useAuthStore()
@@ -70,16 +72,19 @@ export function LoginPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <img src="/logo-mark.png" alt="" width={72} height={72} className="mx-auto mb-4 rounded-2xl" />
+          {/* The brand is not copy (docs/LOCALISATION.md). */}
+          {/* eslint-disable formatjs/no-literal-string-in-jsx */}
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
             Pitwall <span className="text-brand">Guru</span>
           </h1>
-          <p className="mt-2 text-text-secondary">Sign in to your account</p>
+          {/* eslint-enable formatjs/no-literal-string-in-jsx */}
+          <p className="mt-2 text-text-secondary">{t('login.subtitle')}</p>
         </div>
 
         <Card>
           {accountDeleted && (
             <div className="mb-4 rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-success" role="status">
-              Your account and its data have been deleted.
+              {t('login.accountDeleted')}
             </div>
           )}
           {/* API error banner */}
@@ -94,28 +99,28 @@ export function LoginPage() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
             <Input
-              label="Email"
+              label={t('login.emailLabel')}
               type="email"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value)
                 setFieldErrors((prev) => ({ ...prev, email: undefined }))
               }}
-              error={fieldErrors.email}
-              placeholder="verstappen@redbull.com"
+              error={fieldErrors.email && t(fieldErrors.email)}
+              placeholder={t('login.emailPlaceholder')}
               autoComplete="email"
               required
             />
             <Input
-              label="Password"
+              label={t('login.passwordLabel')}
               type="password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value)
                 setFieldErrors((prev) => ({ ...prev, password: undefined }))
               }}
-              error={fieldErrors.password}
-              placeholder="••••••••"
+              error={fieldErrors.password && t(fieldErrors.password)}
+              placeholder={'\u2022'.repeat(8)}
               autoComplete="current-password"
               required
             />
@@ -125,20 +130,20 @@ export function LoginPage() {
                 to="/forgot-password"
                 className="text-sm text-text-secondary hover:text-brand transition-colors"
               >
-                Forgot password?
+                {t('login.forgotPassword')}
               </Link>
             </div>
 
             <Button type="submit" variant="primary" loading={isLoading} className="w-full mt-1">
-              Sign in
+              {t('login.submit')}
             </Button>
           </form>
         </Card>
 
         <p className="mt-4 text-center text-sm text-text-secondary">
-          Don&apos;t have an account?{' '}
-          <Link to="/register" state={location.state} className="text-brand underline underline-offset-2">
-            Create one
+          {t('login.noAccount')}
+          <Link to="/register" state={location.state} className="ml-1 text-brand underline underline-offset-2">
+            {t('login.createOne')}
           </Link>
         </p>
 

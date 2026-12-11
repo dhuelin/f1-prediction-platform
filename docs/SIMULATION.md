@@ -58,9 +58,30 @@ Milestones are each session's start (predictions close), its results (scoring
 runs) and, for sprint qualifying, its close (sprint predictions lock). The clock
 only moves forward; to replay from the start, use a fresh database.
 
-The simulation runs locally. Running it on test.pitwall.guru would need the
-test stack kept running (it only runs for the deploy smoke test today), so
-`/sim` is not routed there.
+## On the test site
+
+https://test.pitwall.guru runs the simulation for anyone to click through
+(`deploy-test.yml`, on every push to `dev` that changes the app, or by hand).
+It is `dev` with the `sim` profile on the server's test stack, its own
+database, 30 bot players in "Sim League A" to "C", and a web build with a
+simulation bar (`VITE_SIM=true`): the simulated time, the next milestone,
+**Next step** and **Step every 60 s**. The web app follows the server's clock,
+so countdowns and locks read as on a real weekend.
+
+- Sign up there with `reviewer@pitwall.guru`: that account may move the
+  clock (`PITWALL_SIM_ADMIN_EMAILS`). Anyone else signed in sees the clock
+  but cannot move it. The check is by address, not by verified address, so
+  sign up soon after a deploy or reset; if someone else took it, reset.
+- The web app's `Date.now()` follows the simulated clock (`lib/clock.ts`).
+  Every clock step reloads the page for everyone on the site, so a
+  half-filled prediction is lost when someone steps.
+- To play the season again, run **Deploy Test Site** with *reset season*
+  ticked. It backs up and drops the test database; accounts go with it.
+- The stack is always on (about 1.25 GB next to production's 2 GB). Bots
+  exit when the season ends.
+- One-time setup outside the repo: a proxied DNS record `test` to the server
+  in Cloudflare, and `nginx-test.conf` installed as root (the deploy user
+  cannot sudo).
 
 ## Bot players
 

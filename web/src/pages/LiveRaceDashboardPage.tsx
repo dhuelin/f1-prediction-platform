@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { formatTime } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Card } from '@/components/ui/Card'
+import { LinkButton } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Loader } from '@/components/ui/Loader'
 import { ErrorState } from '@/components/ui/StateMessage'
+import { Icon } from '@/components/ui/Icon'
+import { Stripes } from '@/components/brand/Brand'
+import { useT } from '@/i18n'
+import { cn } from '@/lib/utils'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { useAuthStore } from '@/store/authStore'
 import { getPrediction } from '@/api/predictions'
@@ -43,18 +48,32 @@ interface LivePositionEvent {
 }
 
 // ----------------------------------------------------------------
-// Highlight: colour row by proximity to predicted position
+// Your picks against the live order (#116 + #118)
 // ----------------------------------------------------------------
-function rowHighlight(predictedPos: number, actualPos: number): string {
+type ProjectedStatus = 'loading' | 'ready' | 'error'
+type Closeness = 'exact' | 'near' | 'off' | 'unknown'
+
+function closeness(predictedPos: number, actualPos: number | null): Closeness {
+  if (actualPos === null) return 'unknown'
   const diff = Math.abs(predictedPos - actualPos)
-  if (diff === 0) return 'bg-green-500/15 border-l-2 border-green-500'
-  if (diff <= 2) return 'bg-orange-500/15 border-l-2 border-orange-500'
-  return 'border-l-2 border-transparent'
+  return diff === 0 ? 'exact' : diff <= 2 ? 'near' : 'off'
 }
 
-// ----------------------------------------------------------------
-// Position row in the side-by-side grid (#116 + #118)
-// ----------------------------------------------------------------
+// A left bar plus a text chip: never colour alone.
+const ROW_TONE: Record<Closeness, string> = {
+  exact: 'bg-success-tint',
+  near: 'bg-warning-tint',
+  off: '',
+  unknown: '',
+}
+
+const ROW_BAR: Record<Closeness, string | null> = {
+  exact: 'bg-success',
+  near: 'bg-warning',
+  off: null,
+  unknown: null,
+}
+
 function PositionRow({
   predictedPos,
   driverCode,
@@ -66,117 +85,143 @@ function PositionRow({
   driverName: string | undefined
   actualPos: number | null
 }) {
-  const highlight = actualPos !== null ? rowHighlight(predictedPos, actualPos) : 'border-l-2 border-transparent'
+  const t = useT()
+  const state = closeness(predictedPos, actualPos)
   const delta = actualPos !== null ? actualPos - predictedPos : null
 
   return (
-    <div className={`flex items-center gap-3 px-3 py-2 rounded-r-lg transition-colors ${highlight}`}>
-      <span className="w-6 text-right tabular-nums text-sm text-text-secondary">{predictedPos}</span>
-      <span className="flex-1 min-w-0 truncate text-sm">
-        <span className="font-display font-semibold tracking-widest">{driverCode}</span>
-        {driverName && <span className="ml-2 text-text-secondary">{driverName}</span>}
+    <li className={cn('relative flex min-h-12 items-center gap-3 py-1.5 pl-[15px] pr-3 transition-colors', ROW_TONE[state])}>
+      {ROW_BAR[state] && <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-[3px]', ROW_BAR[state])} />}
+      <span className="w-7 text-center font-display text-xl font-bold tabular-nums text-text-primary">{predictedPos}</span>
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-display text-[15px] font-semibold tracking-wider text-text-secondary">{driverCode}</span>
+        {driverName && <span className="ml-2.5 text-[15px] font-medium text-text-primary">{driverName}</span>}
       </span>
-      <span className="w-8 text-right tabular-nums text-sm font-medium">
-        {actualPos !== null ? `P${actualPos}` : '—'}
+      <span className="w-10 text-right font-display text-lg font-semibold tabular-nums text-text-primary">
+        {actualPos !== null ? t('predict.position', { position: actualPos }) : (
+          <>
+            <span aria-hidden="true">{t('common.none')}</span>
+            <span className="sr-only">{t('live.noPosition')}</span>
+          </>
+        )}
       </span>
-      <span className={`w-8 text-right tabular-nums text-xs ${delta === 0 ? 'text-success' : delta !== null && Math.abs(delta) <= 2 ? 'text-warning' : 'text-text-secondary'}`}>
-        {delta === null ? '' : delta === 0 ? '✓' : delta > 0 ? `+${delta}` : delta}
+      <span
+        className={cn(
+          'inline-flex w-12 items-center justify-end gap-0.5 text-[13px] font-semibold tabular-nums',
+          state === 'exact' ? 'text-success' : state === 'near' ? 'text-warning' : 'text-text-muted',
+        )}
+      >
+        {delta === null ? null : delta === 0 ? (
+          <>
+            <Icon name="check" size={16} />
+            <span className="sr-only">{t('live.exact')}</span>
+          </>
+        ) : (
+          <>
+            <Icon name={delta > 0 ? 'arrowDown' : 'arrowUp'} size={14} />
+            <span aria-hidden="true">{Math.abs(delta)}</span>
+            <span className="sr-only">{t(delta > 0 ? 'live.placesBehind' : 'live.placesAhead', { count: Math.abs(delta) })}</span>
+          </>
+        )}
       </span>
-    </div>
+    </li>
   )
 }
 
 // ----------------------------------------------------------------
-// Live leaderboard widget (#117)
+// Projected standings (#117)
 // ----------------------------------------------------------------
 function LiveLeaderboardWidget({
   entries,
+  status,
   currentUserId,
 }: {
   entries: ProjectedStanding[]
+  status: ProjectedStatus
   currentUserId: string | undefined
 }) {
+  const t = useT()
   const sorted = [...entries].sort(
     (a, b) => b.currentLeaguePoints + b.projectedRacePoints - (a.currentLeaguePoints + a.projectedRacePoints),
   )
 
   return (
-    <Card>
-      <div className="p-4">
-        <h2 className="text-sm font-semibold text-text-secondary uppercase tracking-wide mb-3">
-          Projected standings
-        </h2>
-        {sorted.length === 0 ? (
-          <p className="text-sm text-text-secondary text-center py-3">No data yet</p>
-        ) : (
-          <div className="space-y-1">
-            {sorted.map((entry, idx) => {
-              const isMe = entry.userId === currentUserId
-              return (
-                <div
-                  key={entry.userId}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${isMe ? 'bg-brand-fill/10 font-semibold' : ''}`}
-                >
-                  <span className="w-5 text-right text-text-secondary tabular-nums">{idx + 1}</span>
-                  <span className="flex-1 truncate">
-                    {isMe ? 'You' : entry.username}
-                  </span>
-                  <span className="tabular-nums">
-                    {entry.currentLeaguePoints + entry.projectedRacePoints}
-                    <span className="text-xs text-text-secondary ml-1">
-                      (+{entry.projectedRacePoints})
-                    </span>
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
+    <Card header={<h2 className="font-semibold text-text-primary">{t('live.projectedStandings')}</h2>} noPadding className="overflow-hidden">
+      {sorted.length === 0 && (
+        <p className="px-4 py-6 text-center text-sm text-text-secondary">
+          {status === 'loading' ? t('live.projectedLoading') : status === 'error' ? t('live.projectedError') : t('live.projectedEmpty')}
+        </p>
+      )}
+      <ol className="divide-y divide-border empty:hidden">
+        {sorted.map((entry, idx) => {
+          const isMe = entry.userId === currentUserId
+          return (
+            <li key={entry.userId} className={cn('relative flex min-h-12 items-center gap-3 px-4 py-1.5', isMe && 'bg-surface-3')}>
+              {isMe && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-text-primary" />}
+              <span className="w-7 text-center font-display text-xl font-bold tabular-nums text-text-secondary">{idx + 1}</span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                <span className="truncate text-[15px] font-medium text-text-primary">{entry.username}</span>
+                {isMe && <span className="shrink-0 text-[13px] text-text-muted">{t('league.you')}</span>}
+              </span>
+              <span className={cn('rounded-full px-2 py-0.5 text-[13px] font-semibold tabular-nums', entry.projectedRacePoints > 0 ? 'bg-success-tint text-success' : 'bg-surface-3 text-text-muted')}>
+                {t('home.gain', { points: entry.projectedRacePoints })}
+              </span>
+              <span className="w-12 text-right font-display text-xl font-bold tabular-nums text-text-primary">
+                {entry.currentLeaguePoints + entry.projectedRacePoints}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
     </Card>
   )
 }
 
 // ----------------------------------------------------------------
-// Bonus bet trackers widget (#119)
+// Bonus bet trackers (#119)
 // ----------------------------------------------------------------
+function Tracker({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className={cn('rounded-xl bg-surface-raised px-4 py-3', wide && 'col-span-2')}>
+      <p className="mb-1 text-[13px] text-text-muted">{label}</p>
+      {children}
+    </div>
+  )
+}
+
 function BonusBetTrackersWidget({ state }: { state: RaceState | null }) {
+  const t = useT()
   if (!state) return null
   return (
-    <Card>
-      <div className="p-4">
-        <h2 className="text-sm font-semibold text-text-secondary uppercase tracking-wide mb-3">
-          Bonus Bet Trackers
-        </h2>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-surface/50 rounded-lg p-3 text-center">
-            <p className="text-xs text-text-secondary mb-1">Safety Cars</p>
-            <p className="text-2xl font-bold tabular-nums">{state.scCount}</p>
-          </div>
-          <div className="bg-surface/50 rounded-lg p-3 text-center">
-            <p className="text-xs text-text-secondary mb-1">Virtual SC</p>
-            <p className="text-2xl font-bold tabular-nums">{state.vscCount}</p>
-          </div>
-          <div className="col-span-2 bg-surface/50 rounded-lg p-3">
-            <p className="text-xs text-text-secondary mb-1">Fastest Lap</p>
-            <p className="text-lg font-bold font-display tracking-widest">
-              {state.fastestLapDriverCode ?? '—'}
-              {state.fastestLapDuration !== null && (
-                <span className="text-sm text-text-secondary ml-2 font-normal">
-                  {state.fastestLapDuration.toFixed(3)}s
-                </span>
-              )}
-            </p>
-          </div>
-          {state.dnfDriverCodes.length > 0 && (
-            <div className="col-span-2 bg-surface/50 rounded-lg p-3">
-              <p className="text-xs text-text-secondary mb-1">DNF / DSQ / DNS</p>
-              <p className="text-sm font-display font-semibold tracking-wider">
-                {state.dnfDriverCodes.join(' · ')}
-              </p>
-            </div>
-          )}
-        </div>
+    <Card header={<h2 className="font-semibold text-text-primary">{t('live.trackers')}</h2>}>
+      <div className="grid grid-cols-2 gap-3">
+        <Tracker label={t('live.safetyCars')}>
+          <p className="font-display text-3xl font-bold tabular-nums text-text-primary">{state.scCount}</p>
+        </Tracker>
+        <Tracker label={t('live.virtualSafetyCars')}>
+          <p className="font-display text-3xl font-bold tabular-nums text-text-primary">{state.vscCount}</p>
+        </Tracker>
+        <Tracker label={t('predict.bet.fastestLap')} wide>
+          <p className={cn('font-display text-2xl font-bold tracking-wider', state.fastestLapDriverCode ? 'text-purple' : 'text-text-muted')}>
+            {state.fastestLapDriverCode ?? t('common.none')}
+            {state.fastestLapDuration !== null && (
+              <span className="ml-2 text-[15px] font-semibold tracking-normal text-text-secondary">
+                {t('live.lapSeconds', { seconds: state.fastestLapDuration.toFixed(3) })}
+              </span>
+            )}
+          </p>
+        </Tracker>
+        {state.dnfDriverCodes.length > 0 && (
+          <Tracker label={t('predict.bet.dnf')} wide>
+            <ul className="flex flex-wrap gap-1.5">
+              {state.dnfDriverCodes.map((code) => (
+                <li key={code} className="rounded-full border border-border-strong px-2.5 py-0.5 font-display text-[15px] font-semibold tracking-wider text-text-primary">
+                  {code}
+                </li>
+              ))}
+            </ul>
+          </Tracker>
+        )}
       </div>
     </Card>
   )
@@ -188,20 +233,22 @@ function BonusBetTrackersWidget({ state }: { state: RaceState | null }) {
 type FeedStatus = 'connecting' | 'live' | 'polling' | 'offline'
 
 function FeedBadge({ status }: { status: FeedStatus }) {
+  const t = useT()
   switch (status) {
     case 'live':
-      return <Badge variant="live" dot>Live</Badge>
+      return <Badge variant="live" dot>{t('home.live')}</Badge>
     case 'polling':
-      return <Badge variant="warning">Updating every 10 s</Badge>
+      return <Badge variant="warning">{t('live.polling')}</Badge>
     case 'offline':
-      return <Badge variant="danger">Offline</Badge>
+      return <Badge variant="danger">{t('live.offline')}</Badge>
     default:
-      return <Badge variant="default">Connecting…</Badge>
+      return <Badge variant="default">{t('live.connecting')}</Badge>
   }
 }
 
 export function LiveRaceDashboardPage() {
-  usePageTitle('Live race')
+  const t = useT()
+  usePageTitle(t('live.title'))
   const { raceId } = useParams<{ raceId: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuthStore()
@@ -211,6 +258,7 @@ export function LiveRaceDashboardPage() {
   const [driverNames, setDriverNames] = useState<Map<string, string>>(new Map())
   const [prediction, setPrediction] = useState<Prediction | null>(null)
   const [projected, setProjected] = useState<ProjectedStanding[]>([])
+  const [projectedStatus, setProjectedStatus] = useState<ProjectedStatus>('loading')
   const [raceState, setRaceState] = useState<RaceState | null>(null)
   const [polled, setPolled] = useState<{ positions: LiveDriverPosition[]; at: Date } | null>(null)
   const [pollFailed, setPollFailed] = useState(false)
@@ -313,8 +361,8 @@ export function LiveRaceDashboardPage() {
     let cancelled = false
     if (leagueId && raceNumber > 0) {
       getProjectedScores(raceId, leagueId, raceNumber)
-        .then((p) => { if (!cancelled) setProjected(p) })
-        .catch(() => { if (!cancelled) setProjected([]) })
+        .then((p) => { if (!cancelled) { setProjected(p); setProjectedStatus('ready') } })
+        .catch(() => { if (!cancelled) { setProjected([]); setProjectedStatus('error') } })
     }
     getLiveRaceState().then((st) => { if (!cancelled) setRaceState(st) }).catch(() => {})
     return () => { cancelled = true }
@@ -329,23 +377,24 @@ export function LiveRaceDashboardPage() {
         ? 'offline'
         : 'polling'
 
-  if (loading) return <div className="flex justify-center py-20"><Loader /></div>
+  if (loading) return <div className="flex justify-center py-20"><Loader label={t('live.loading')} /></div>
 
   // The calendar knows the race and it is not running: nothing live to show.
   if (race && !isLiveRace && !socketIsFeeding) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
-        <h1 className="text-2xl font-bold">{race.name}</h1>
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-4 lg:py-8">
+        <h1 className="font-display text-[28px] font-semibold leading-tight text-text-primary">
+          {t('predict.titleRound', { country: race.country, round: race.round })}
+        </h1>
         <Card>
-          <div className="p-4 text-sm text-text-secondary">
-            {race.status === 'finished' ? (
-              <>This race has finished. See your points in <Link to="/history" className="text-brand underline underline-offset-2">History</Link>.</>
-            ) : race.status === 'cancelled' ? (
-              <>This race was cancelled.</>
-            ) : (
-              <>This race isn’t live yet. The live view opens when the race starts. <Link to="/" className="text-brand underline underline-offset-2">Back to Home</Link></>
-            )}
-          </div>
+          <p className="text-sm text-text-secondary">
+            {race.status === 'finished' ? t('live.finished') : race.status === 'cancelled' ? t('live.cancelled') : t('live.notYet')}
+          </p>
+          {race.status === 'finished' ? (
+            <LinkButton to="/history" variant="secondary" className="mt-4">{t('live.seeHistory')}</LinkButton>
+          ) : (
+            <LinkButton to="/" variant="secondary" className="mt-4">{t('live.backHome')}</LinkButton>
+          )}
         </Card>
       </div>
     )
@@ -363,85 +412,113 @@ export function LiveRaceDashboardPage() {
     setSearchParams(next, { replace: true })
   }
 
+  const feedNote = feedStatus === 'offline'
+    ? t('live.offlineNote')
+    : feedStatus === 'polling' && polled !== null && positions.length === 0
+      ? t('live.noTimingYet')
+      : ''
+
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold">Live Race</h1>
-          {race && <p className="text-sm text-text-secondary truncate">{race.name}</p>}
-        </div>
-        <FeedBadge status={feedStatus} />
-      </div>
-
-      <p className="text-sm text-text-secondary empty:hidden" role="status" aria-live="polite">
-        {feedStatus === 'offline'
-          ? 'Live timing is unreachable. The page keeps trying every 10 seconds.'
-          : feedStatus === 'polling' && polled !== null && positions.length === 0
-            ? 'No live timing yet. Positions appear here once the session is running.'
-            : ''}
-      </p>
-
-      {/* Highlight legend (#118) */}
-      <div className="flex items-center gap-4 text-xs text-text-secondary px-1">
-        <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-green-500/40 inline-block" />
-          Exact
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-orange-500/40 inline-block" />
-          Within 2
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-white/10 inline-block" />
-          Out of range
-        </span>
-      </div>
-
-      {/* Side-by-side grid (#116 + #118) */}
-      <Card>
-        <div className="p-4 space-y-0.5">
-          <div className="flex items-center gap-3 px-3 pb-2 border-b border-white/10 text-xs text-text-secondary uppercase tracking-wide">
-            <span className="w-6 text-right">Pick</span>
-            <span className="flex-1">Driver</span>
-            <span className="w-8 text-right">Live</span>
-            <span className="w-8 text-right">Δ</span>
-          </div>
-          {predictionFailed ? (
-            <div className="py-4">
-              <ErrorState message="Couldn’t load your prediction." onRetry={() => setReload((n) => n + 1)} />
-            </div>
-          ) : rankedDrivers.length === 0 ? (
-            <p className="text-center py-6 text-text-secondary text-sm">
-              No prediction submitted for this race.
+    <div className="mx-auto max-w-3xl space-y-4 px-4 py-4 lg:py-8">
+      {/* Scoreboard: stays dark in light mode, like the Home hero. */}
+      <section className="ink relative overflow-hidden rounded-2xl bg-surface p-5 lg:p-7" aria-labelledby="live-title">
+        <Stripes className="h-[150px] w-[150px] lg:h-[220px] lg:w-[220px]" />
+        <div className="relative flex items-center gap-3">
+          <FeedBadge status={feedStatus} />
+          {race && (
+            <p className="font-display text-sm font-semibold uppercase tracking-[0.08em] text-brand">
+              {t('home.round', { round: race.round })}
             </p>
-          ) : (
-            rankedDrivers.map((code, idx) => (
-              <PositionRow
-                key={code}
-                predictedPos={idx + 1}
-                driverCode={code}
-                driverName={driverNames.get(code)}
-                actualPos={livePositionMap.get(code) ?? null}
-              />
-            ))
           )}
         </div>
+        {/* The big title is the country; the race's name stays in plain text (docs/DESIGN.md). */}
+        <h1 id="live-title" className="relative mt-1.5 font-display text-[44px] font-bold italic uppercase leading-none text-text-primary lg:text-[56px]">
+          {race ? race.country : t('live.title')}
+        </h1>
+        {race && <p className="relative mt-1.5 text-[13px] text-text-secondary">{race.name}</p>}
+
+        {myProjected !== undefined && (
+          <dl className="relative mt-6 flex gap-8 border-t border-border pt-4">
+            <div>
+              <dt className="font-display text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">{t('live.projectedRacePoints')}</dt>
+              <dd className="mt-1 font-display text-[44px] font-bold leading-none tabular-nums text-text-primary">{myProjected.projectedRacePoints}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="truncate font-display text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">
+                {selectedLeague ? t('live.leagueTotal', { league: selectedLeague.name }) : t('live.leagueTotalPlain')}
+              </dt>
+              <dd className="mt-1 font-display text-[44px] font-bold leading-none tabular-nums text-text-secondary">
+                {myProjected.currentLeaguePoints + myProjected.projectedRacePoints}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </section>
+
+      <p className="text-sm text-text-secondary empty:hidden" role="status" aria-live="polite">{feedNote}</p>
+
+      {/* Your picks against the live order (#116 + #118) */}
+      <Card
+        header={
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h2 className="font-semibold text-text-primary">{t('live.yourPicks')}</h2>
+            <ul className="flex items-center gap-3 text-[13px] text-text-secondary" aria-label={t('live.legend')}>
+              <li className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm bg-success" />
+                {t('live.exact')}
+              </li>
+              <li className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm bg-warning" />
+                {t('live.within2')}
+              </li>
+            </ul>
+          </div>
+        }
+        noPadding
+        className="overflow-hidden"
+      >
+        {predictionFailed ? (
+          <div className="p-3">
+            <ErrorState message={t('home.predictionError')} onRetry={() => setReload((n) => n + 1)} />
+          </div>
+        ) : rankedDrivers.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-text-secondary">{t('home.noPredictionLocked')}</p>
+        ) : (
+          <>
+            <div className="flex items-center gap-3 border-b border-border px-3 py-1.5 pl-[15px] font-display text-xs font-semibold uppercase tracking-[0.08em] text-text-muted" aria-hidden="true">
+              <span className="w-7 text-center">{t('live.colPick')}</span>
+              <span className="flex-1">{t('live.colDriver')}</span>
+              <span className="w-10 text-right">{t('live.colLive')}</span>
+              <span className="w-12 text-right">{t('live.colDelta')}</span>
+            </div>
+            <ol className="divide-y divide-border">
+              {rankedDrivers.map((code, idx) => (
+                <PositionRow
+                  key={code}
+                  predictedPos={idx + 1}
+                  driverCode={code}
+                  driverName={driverNames.get(code)}
+                  actualPos={livePositionMap.get(code) ?? null}
+                />
+              ))}
+            </ol>
+          </>
+        )}
       </Card>
 
       {/* League picker: one prediction scores in every league */}
       {leagues.length === 0 ? (
         <Card>
-          <p className="p-4 text-sm text-text-secondary">
-            Join a league to see projected standings with your friends.{' '}
-            <Link to="/leagues" className="text-brand underline underline-offset-2">Browse leagues</Link>
+          <p className="text-sm text-text-secondary">
+            {t('live.joinLeague')}
+            <Link to="/leagues" className="ml-1 font-semibold text-text-primary underline underline-offset-2">{t('home.browseLeagues')}</Link>
           </p>
         </Card>
       ) : leagues.length > 1 ? (
         <label className="flex items-center gap-3 text-sm text-text-secondary">
-          League
+          {t('predict.league')}
           <select
-            className="rounded-md border border-border bg-surface px-3 py-1.5 text-text-primary"
+            className="h-11 rounded-xl border border-border-strong bg-surface-raised px-3 text-text-primary"
             value={leagueId}
             onChange={(e) => chooseLeague(e.target.value)}
           >
@@ -452,27 +529,9 @@ export function LiveRaceDashboardPage() {
         </label>
       ) : null}
 
-      {/* Projected score (current user) */}
-      {myProjected !== undefined && (
-        <Card>
-          <div className="p-4 flex items-center justify-between">
-            <span className="text-sm text-text-secondary">Projected race points</span>
-            <span className="text-2xl font-bold tabular-nums">{myProjected.projectedRacePoints}</span>
-          </div>
-          <div className="px-4 pb-4 flex items-center justify-between">
-            <span className="text-sm text-text-secondary">
-              {selectedLeague ? `${selectedLeague.name} total (projected)` : 'League total (projected)'}
-            </span>
-            <span className="text-lg font-semibold tabular-nums text-text-secondary">
-              {myProjected.currentLeaguePoints + myProjected.projectedRacePoints}
-            </span>
-          </div>
-        </Card>
-      )}
-
-      {/* Live leaderboard (#117) */}
-      {projected.length > 0 && (
-        <LiveLeaderboardWidget entries={projected} currentUserId={user?.id} />
+      {/* Projected standings (#117) */}
+      {leagueId && (projected.length > 0 || lastUpdate !== null) && (
+        <LiveLeaderboardWidget entries={projected} status={projectedStatus} currentUserId={user?.id} />
       )}
 
       {/* Bonus bet trackers (#119) */}
@@ -480,8 +539,8 @@ export function LiveRaceDashboardPage() {
 
       {/* Last update timestamp */}
       {lastUpdate && (
-        <p className="text-center text-xs text-text-secondary pt-1">
-          Last update: {formatTime(lastUpdate)}
+        <p className="pt-1 text-center text-[13px] text-text-muted">
+          {t('live.lastUpdate', { time: formatTime(lastUpdate) })}
         </p>
       )}
     </div>

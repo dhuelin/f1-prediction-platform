@@ -1,10 +1,12 @@
 package com.f1predict.auth.api;
 
+import com.f1predict.auth.model.User;
 import com.f1predict.auth.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -27,5 +29,11 @@ public class AuthDirectoryService implements AuthDirectory {
     @Override
     public boolean exists(UUID userId) {
         return userId != null && userRepository.existsById(userId);
+    }
+
+    @Override
+    public Optional<String> email(UUID userId) {
+        if (userId == null) return Optional.empty();
+        return userRepository.findById(userId).map(User::getEmail);
     }
 }

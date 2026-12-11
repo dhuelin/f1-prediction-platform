@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   testflight:
-    uses: dhuelin/app-ci/.github/workflows/ios-testflight.yml@feature/expo-workspace
+    uses: dhuelin/app-ci/.github/workflows/ios-testflight.yml@v1
     secrets: inherit
     with:
       # mobile/ios only exists after prebuild, so archive from mobile.

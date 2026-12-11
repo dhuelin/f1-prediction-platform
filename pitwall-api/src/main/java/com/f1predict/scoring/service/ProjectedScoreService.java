@@ -96,7 +96,8 @@ public class ProjectedScoreService {
                         prediction.rankedDriverCodes(), currentOrder, config);
             }
 
-            int currentPoints = raceScoreRepository.sumPointsByUserIdAndLeagueId(member.userId(), leagueId);
+            int currentPoints = raceScoreRepository.sumPointsByUserIdAndLeagueId(member.userId(), leagueId)
+                    + member.catchUpPoints();
             return new ProjectedStandingEntry(member.userId(),
                     usernames.getOrDefault(member.userId(), "(unknown)"), projectedPoints, currentPoints);
         }).toList();

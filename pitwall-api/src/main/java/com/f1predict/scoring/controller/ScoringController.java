@@ -48,7 +48,8 @@ public class ScoringController {
         if (!userId.equals(requesterId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only read your own balance");
         }
-        return raceScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId);
+        return raceScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId)
+            + leagueLookup.catchUpPoints(leagueId, userId);
     }
 
     /** Average points in a league: public leagues, or members of a private one. */

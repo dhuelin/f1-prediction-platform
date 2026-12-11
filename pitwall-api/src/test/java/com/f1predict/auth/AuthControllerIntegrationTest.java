@@ -202,6 +202,27 @@ class AuthControllerIntegrationTest {
     }
 
     @Test
+    void emailsAreCaseInsensitive() throws Exception {
+        mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"casey@example.com","username":"casey","password":"securepass123"}
+                    """))
+            .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"Casey@Example.com","username":"casey2","password":"securepass123"}
+                    """))
+            .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"CASEY@example.com","password":"securepass123"}
+                    """))
+            .andExpect(status().isOk());
+    }
+
+    @Test
     void googleOAuth_newUser_returns200WithTokens() throws Exception {
         var claims = new com.f1predict.auth.service.GoogleTokenVerifier.GoogleClaims(
             "google-sub-123", "googleuser@example.com", "Google User", true);

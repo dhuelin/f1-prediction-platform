@@ -7,6 +7,8 @@ interface AuthState {
   user: User | null
   accessToken: string | null
   isLoading: boolean
+  /** Set when the user just deleted their account; the sign-in screen shows it once. */
+  accountDeleted: boolean
   /**
    * Persist the tokens and load the profile.
    *
@@ -15,7 +17,12 @@ interface AuthState {
    * passed `resp.user`, which was always undefined.
    */
   signIn: (accessToken: string, refreshToken: string) => Promise<void>
-  clearAuth: () => Promise<void>
+  /**
+   * Sign out locally. With accountDeleted the server already removed the
+   * account and its push devices, so there is nothing to unregister.
+   */
+  clearAuth: (options?: { accountDeleted?: boolean }) => Promise<void>
+  dismissAccountDeleted: () => void
   setUser: (user: User) => void
   loadFromStorage: () => Promise<void>
 }
@@ -24,26 +31,30 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   accessToken: null,
   isLoading: true,
+  accountDeleted: false,
 
   signIn: async (accessToken, refreshToken) => {
     await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken)
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken)
     const { getMe } = await import('@/api/auth')
     const user = await getMe()
-    set({ user, accessToken })
+    set({ user, accessToken, accountDeleted: false })
     // Register for push after login — non-blocking; imported lazily to avoid circular dep
     import('@/notifications/push').then(m => m.registerForPushNotifications()).catch(console.warn)
   },
 
-  clearAuth: async () => {
-    if (useAuthStore.getState().accessToken) {
+  clearAuth: async (options) => {
+    const accountDeleted = options?.accountDeleted ?? false
+    if (!accountDeleted && useAuthStore.getState().accessToken) {
       const { unregisterPushNotifications } = await import('@/notifications/push')
       await unregisterPushNotifications()
     }
     await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)
-    set({ user: null, accessToken: null })
+    set({ user: null, accessToken: null, accountDeleted })
   },
+
+  dismissAccountDeleted: () => set({ accountDeleted: false }),
 
   setUser: (user) => set({ user }),
 

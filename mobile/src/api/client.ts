@@ -42,6 +42,12 @@ function rejectRefreshSubscribers(err: unknown) {
 async function clearAuth() {
   await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)
+  // Leave the signed-in screens too (e.g. the account was deleted on another
+  // device). Set state directly: the store's clearAuth would call the API
+  // again to unregister push and land back here. Lazy import: the store
+  // imports this module.
+  const { useAuthStore } = await import('@/store/authStore')
+  useAuthStore.setState({ user: null, accessToken: null })
 }
 
 apiClient.interceptors.response.use(

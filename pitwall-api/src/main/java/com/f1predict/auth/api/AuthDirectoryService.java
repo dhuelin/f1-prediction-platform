@@ -23,4 +23,9 @@ public class AuthDirectoryService implements AuthDirectory {
             .map(u -> new UserSummary(u.getId(), u.getUsername()))
             .toList();
     }
+
+    @Override
+    public boolean exists(UUID userId) {
+        return userId != null && userRepository.existsById(userId);
+    }
 }

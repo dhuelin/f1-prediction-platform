@@ -19,4 +19,7 @@ public interface AuthDirectory {
      * rather than returned as null, so callers must tolerate a shorter list.
      */
     List<UserSummary> getUsers(Collection<UUID> userIds);
+
+    /** Whether the account still exists. False once it has been deleted. */
+    boolean exists(UUID userId);
 }

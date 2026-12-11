@@ -192,6 +192,12 @@ public class ScoringOrchestrator {
             scores.add(score);
         }
 
+        // An account deleted or a member removed while this ran must not get its
+        // scores written back after its own clean-up (#204): check membership again.
+        Set<UUID> stillMembers = new java.util.HashSet<>();
+        leagueLookup.getMembers(leagueId).forEach(m -> stillMembers.add(m.userId()));
+        scores.removeIf(s -> !stillMembers.contains(s.getUserId()));
+
         raceScoreRepository.saveAll(scores);
         standingsService.recalculate(leagueId, raceId, sessionType);
     }

@@ -112,11 +112,12 @@ export default function ProfileScreen() {
               Alert.alert('Delete account', 'Couldn’t delete your account. Please try again.')
               return
             }
-            Alert.alert('Account deleted', 'Your account and data have been erased.')
+            // The sign-in screen confirms the deletion once the app is signed out.
             try {
-              await clearAuth()
+              await clearAuth({ accountDeleted: true })
             } catch {
-              // Account is already gone server-side; local sign-out failures are harmless.
+              // The account is gone server-side; leave the signed-in screens anyway.
+              useAuthStore.setState({ user: null, accessToken: null, accountDeleted: true })
             }
           },
         },

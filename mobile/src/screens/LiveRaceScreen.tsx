@@ -67,10 +67,10 @@ function PositionRow({
   return (
     <View style={[styles.row, hl]}>
       <Text style={[styles.cell, styles.cellPos]}>{predictedPos}</Text>
-      <Text style={[styles.cell, styles.cellCode]} numberOfLines={1}>
-        {driverCode}
-        {driverName ? <Text style={styles.driverName}>  {driverName}</Text> : null}
-      </Text>
+      <View style={styles.cellDriver}>
+        <Text style={[styles.cell, styles.cellCode]}>{driverCode}</Text>
+        {driverName ? <Text style={[styles.cell, styles.driverName]} numberOfLines={1}>{driverName}</Text> : null}
+      </View>
       <Text style={[styles.cell, styles.cellLive]}>
         {actualPos !== null ? `P${actualPos}` : '—'}
       </Text>
@@ -156,6 +156,7 @@ export default function LiveRaceScreen({ route }: Props) {
   // Opened from Home's live card with only the race: load the pick, the
   // user's leagues and driver names here (#181).
   const [rankedDriverCodes, setRankedDriverCodes] = useState<string[]>(route.params.rankedDriverCodes ?? [])
+  const [predictionLoading, setPredictionLoading] = useState(!route.params.rankedDriverCodes)
   const [leagues, setLeagues] = useState<League[]>([])
   const [chosenLeagueId, setChosenLeagueId] = useState<string | undefined>(route.params.leagueId)
   const [driverNames, setDriverNames] = useState<Map<string, string>>(new Map())
@@ -167,6 +168,7 @@ export default function LiveRaceScreen({ route }: Props) {
       getPrediction(raceId)
         .then((p) => { if (!cancelled) setRankedDriverCodes(p?.rankedDriverCodes ?? []) })
         .catch(() => {})
+        .finally(() => { if (!cancelled) setPredictionLoading(false) })
     }
     getMyLeagues().then((ls) => { if (!cancelled) setLeagues(ls) }).catch(() => {})
     getDrivers()
@@ -222,11 +224,13 @@ export default function LiveRaceScreen({ route }: Props) {
       <View style={styles.card}>
         <View style={styles.columnHeaders}>
           <Text style={[styles.columnHeader, styles.cellPos]}>Pred</Text>
-          <Text style={[styles.columnHeader, styles.cellCode]}>Driver</Text>
+          <Text style={[styles.columnHeader, styles.cellDriver]}>Driver</Text>
           <Text style={[styles.columnHeader, styles.cellLive]}>Live</Text>
           <Text style={[styles.columnHeader, styles.cellDelta]}>Δ</Text>
         </View>
-        {rankedDriverCodes.length === 0 ? (
+        {predictionLoading ? (
+          <ActivityIndicator color={colors.primary} style={{ paddingVertical: spacing.lg }} />
+        ) : rankedDriverCodes.length === 0 ? (
           <Text style={styles.empty}>No prediction for this race.</Text>
         ) : (
           rankedDriverCodes.map((code, idx) => (
@@ -327,10 +331,11 @@ const styles = StyleSheet.create({
 
   cell: { color: colors.textPrimary, fontSize: typography.sizes.sm },
   cellPos: { width: 28, textAlign: 'right', color: colors.textSecondary },
-  cellCode: { flex: 1, fontFamily: 'monospace', fontWeight: typography.weights.semibold, marginLeft: spacing.sm, letterSpacing: 2 },
+  cellCode: { fontFamily: 'monospace', fontWeight: typography.weights.semibold, letterSpacing: 2 },
   cellLive: { width: 36, textAlign: 'right' },
   cellDelta: { width: 36, textAlign: 'right', fontSize: typography.sizes.xs },
-  driverName: { fontFamily: undefined, fontWeight: typography.weights.normal, letterSpacing: 0, color: colors.textSecondary },
+  cellDriver: { flex: 1, flexDirection: 'row', alignItems: 'baseline', marginLeft: spacing.sm, gap: spacing.sm },
+  driverName: { flex: 1, color: colors.textSecondary },
 
   chips: { gap: spacing.xs },
   chip: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.full, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

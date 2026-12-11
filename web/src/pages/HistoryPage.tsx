@@ -47,13 +47,18 @@ function pointsByLeague(scores: MyRaceScore[]): Map<string, number> {
   return map
 }
 
-/** "+23 pts", or "+12–23 pts" when the leagues' rules scored it differently. */
+/** "+23", "−5" (lost bets can make a race negative) or "0". */
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0'
+}
+
+/** "+23 pts", or "+12 to +23 pts" when the leagues' rules scored it differently. */
 function racePointsLabel(scores: MyRaceScore[]): string | null {
   const values = [...pointsByLeague(scores).values()]
   if (values.length === 0) return null
   const min = Math.min(...values)
   const max = Math.max(...values)
-  return min === max ? `+${max} pts` : `+${min}–${max} pts`
+  return min === max ? `${signed(max)} pts` : `${signed(min)} to ${signed(max)} pts`
 }
 
 /** Exact picks out of all picks, e.g. "3 of 10 exact". */
@@ -111,8 +116,8 @@ function Comparison({
         <tr className="text-left text-xs uppercase tracking-wider text-text-muted">
           <th scope="col" className="w-8 pb-2 font-semibold">Pos</th>
           <th scope="col" className="pb-2 font-semibold">Your pick</th>
-          <th scope="col" className="w-20 pb-2 text-right font-semibold">Finished</th>
-          <th scope="col" className="hidden pb-2 pl-4 font-semibold sm:table-cell">Result</th>
+          <th scope="col" className="w-28 pb-2 text-right font-semibold">Pick finished</th>
+          <th scope="col" className="hidden pb-2 pl-4 font-semibold sm:table-cell">Actual at this position</th>
         </tr>
       </thead>
       <tbody>
@@ -135,10 +140,10 @@ function Comparison({
               </td>
               <td className={cn('py-1.5 text-right tabular-nums text-xs font-semibold', tone)}>
                 {actual === undefined ? (
-                  'Not classified'
+                  <span className="whitespace-nowrap">Not classified</span>
                 ) : diff === 0 ? (
                   <span>
-                    P{actual.position} <span aria-label="exact">✓</span>
+                    P{actual.position} <span aria-hidden="true">✓</span><span className="sr-only">exact</span>
                   </span>
                 ) : (
                   `P${actual.position} (${diff! > 0 ? '+' : ''}${diff})`
@@ -192,9 +197,9 @@ function PointsBreakdown({ scores, leagues }: { scores: MyRaceScore[]; leagues: 
           </span>
           <span className="shrink-0 tabular-nums">
             <span className="text-xs text-text-muted">
-              {s.topNPoints} picks + {s.bonusPoints} bets ={' '}
+              {s.topNPoints} picks {s.bonusPoints < 0 ? '−' : '+'} {Math.abs(s.bonusPoints)} bets ={' '}
             </span>
-            <span className="font-semibold text-f1-red">{s.totalPoints} pts</span>
+            <span className="font-semibold text-f1-red">{signed(s.totalPoints)} pts</span>
           </span>
         </li>
       ))}
@@ -205,15 +210,19 @@ function PointsBreakdown({ scores, leagues }: { scores: MyRaceScore[]; leagues: 
 // ---------------------------------------------------------------------------
 // Race accordion item
 // ---------------------------------------------------------------------------
+/** Why a race row may have no points to show. */
+type ScoresState = 'ok' | 'failed' | 'no-leagues'
+
 interface RaceAccordionProps {
   detail: RaceDetail
+  scoresState: ScoresState
   leagues: LeagueName[]
   driverNames: Map<string, string>
   open: boolean
   onToggle: () => void
 }
 
-function RaceAccordion({ detail, leagues, driverNames, open, onToggle }: RaceAccordionProps) {
+function RaceAccordion({ detail, scoresState, leagues, driverNames, open, onToggle }: RaceAccordionProps) {
   const { race, prediction, results, scores } = detail
   const points = racePointsLabel(scores)
   const exact = exactCount(prediction, results)
@@ -249,7 +258,15 @@ function RaceAccordion({ detail, leagues, driverNames, open, onToggle }: RaceAcc
           {points ? (
             <span className="text-sm font-bold text-f1-red tabular-nums">{points}</span>
           ) : (
-            <Badge variant="finished" size="sm">{prediction ? 'Not scored yet' : 'No points'}</Badge>
+            <Badge variant="finished" size="sm">
+              {scoresState === 'failed' || detail.predictionFailed
+                ? 'Points unavailable'
+                : scoresState === 'no-leagues'
+                  ? 'No league'
+                  : prediction
+                    ? 'Not scored yet'
+                    : 'No points'}
+            </Badge>
           )}
           <svg
             className={cn('h-4 w-4 text-text-muted transition-transform duration-200', open && 'rotate-180')}
@@ -316,6 +333,7 @@ export function HistoryPage() {
   const [openRaceId, setOpenRaceId] = useState<string | null>(null)
   const [leagueNames, setLeagueNames] = useState<LeagueName[]>([])
   const [driverNames, setDriverNames] = useState<Map<string, string>>(new Map())
+  const [scoresState, setScoresState] = useState<ScoresState>('ok')
 
   useEffect(() => {
     let cancelled = false
@@ -386,6 +404,13 @@ export function HistoryPage() {
         setDetails([...raceDetails].sort((a, b) => b.race.round - a.race.round))
         setLeagueTotals(totals)
         setLeagueNames(leagues.map((l) => ({ id: l.id, name: l.name })))
+        setScoresState(
+          scoresResult.status === 'rejected'
+            ? 'failed'
+            : leaguesResult.status === 'fulfilled' && leagues.length === 0
+              ? 'no-leagues'
+              : 'ok',
+        )
         if (driversResult.status === 'fulfilled') {
           setDriverNames(new Map(driversResult.value.map((d) => [d.code, d.name])))
         }
@@ -445,10 +470,16 @@ export function HistoryPage() {
         </Card>
       ) : (
         <div className="space-y-3">
+          {scoresState === 'failed' && (
+            <Card>
+              <ErrorState message="Couldn’t load your points." onRetry={() => setReload((n) => n + 1)} />
+            </Card>
+          )}
           {details.map((detail) => (
             <RaceAccordion
               key={detail.race.id}
               detail={detail}
+              scoresState={scoresState}
               leagues={leagueNames}
               driverNames={driverNames}
               open={openRaceId === detail.race.id}

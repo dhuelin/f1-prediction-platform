@@ -13,6 +13,8 @@ export function ordinal(n: number): string {
   }
 }
 
+const pts = (n: number) => (n === 1 ? '1 pt' : `${n} pts`)
+
 /**
  * "2nd of 6 · 14 pts behind Sophie", "1st of 6 · 5 pts ahead of Max" or
  * "Joint 1st of 6". Null when the user has no standing in the league yet.
@@ -41,14 +43,14 @@ export function rankSummary(
     const rival = ahead[ahead.length - 1]
     const name = nameOf(rival.userId)
     const gap = rival.totalPoints - me.totalPoints
-    return `${place} · ${gap} pts behind ${name ?? `${ordinal(rival.rank)} place`}`
+    return `${place} · ${pts(gap)} behind ${name ?? `${ordinal(rival.rank)} place`}`
   }
 
   const behind = sorted.find((s) => s.totalPoints < me.totalPoints)
   if (behind) {
     const name = nameOf(behind.userId)
     const gap = me.totalPoints - behind.totalPoints
-    return `${place} · ${gap} pts ahead of ${name ?? `${ordinal(behind.rank)} place`}`
+    return `${place} · ${pts(gap)} ahead of ${name ?? `${ordinal(behind.rank)} place`}`
   }
   return place
 }

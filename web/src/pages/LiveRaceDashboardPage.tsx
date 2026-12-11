@@ -7,7 +7,6 @@ import { Loader } from '@/components/ui/Loader'
 import { ErrorState } from '@/components/ui/StateMessage'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { useAuthStore } from '@/store/authStore'
-import { errorMessage } from '@/lib/errors'
 import { getPrediction } from '@/api/predictions'
 import { getProjectedScores } from '@/api/scoring'
 import { getMyLeagues } from '@/api/leagues'
@@ -216,12 +215,15 @@ export function LiveRaceDashboardPage() {
   const [pollFailed, setPollFailed] = useState(false)
   const [socketGraceOver, setSocketGraceOver] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [predictionFailed, setPredictionFailed] = useState(false)
   const [reload, setReload] = useState(0)
+  // Ticks while waiting, so a socket that goes quiet is noticed.
+  const [now, setNow] = useState(() => Date.now())
 
   // The league in the URL, else the user's first league. Old links still carry
   // ?leagueId=&raceNumber=; the round now comes from the calendar.
-  const leagueId = searchParams.get('leagueId') ?? leagues[0]?.id ?? ''
+  const urlLeagueId = searchParams.get('leagueId')
+  const leagueId = leagues.some((l) => l.id === urlLeagueId) ? urlLeagueId! : (leagues[0]?.id ?? '')
   const raceNumber = race?.round ?? Number(searchParams.get('raceNumber') ?? '0')
 
   // Live positions from WebSocket
@@ -233,9 +235,12 @@ export function LiveRaceDashboardPage() {
     if (!raceId) return
     let cancelled = false
     setLoading(true)
-    setError(null)
+    setPredictionFailed(false)
     Promise.all([
-      getPrediction(raceId),
+      getPrediction(raceId).catch(() => {
+        if (!cancelled) setPredictionFailed(true)
+        return null
+      }),
       getCalendar().then((c) => c.races.find((r) => r.id === raceId) ?? null).catch(() => null),
       getMyLeagues().catch(() => [] as League[]),
       getDrivers().catch(() => []),
@@ -247,9 +252,6 @@ export function LiveRaceDashboardPage() {
         setLeagues(ls)
         setDriverNames(new Map(drivers.map((d) => [d.code, d.name])))
       })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(errorMessage(err))
-      })
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
@@ -257,17 +259,30 @@ export function LiveRaceDashboardPage() {
   }, [raceId, reload])
 
   // "Connecting…" must not last forever: after a grace period without a
-  // socket message, poll the REST endpoint instead.
+  // socket message (at first, or because the socket went quiet), poll the
+  // REST endpoint instead.
   useEffect(() => {
-    if (liveEvent) return
     setSocketGraceOver(false)
     const id = setTimeout(() => setSocketGraceOver(true), SOCKET_GRACE_MS)
     return () => clearTimeout(id)
   }, [topic, liveEvent])
 
-  const socketIsFeeding = connected && liveEvent !== null
   useEffect(() => {
-    if (socketIsFeeding) return
+    const id = setInterval(() => setNow(Date.now()), 5_000)
+    return () => clearInterval(id)
+  }, [])
+
+  const socketIsFeeding =
+    connected &&
+    liveEvent !== null &&
+    now - new Date(liveEvent.timestamp).getTime() < SOCKET_GRACE_MS * 3
+  // Poll only for a race that is running, and only once the socket had its
+  // chance: each poll can reach OpenF1, so idle tabs must not hammer it.
+  // Calendar unavailable: assume live rather than show nothing.
+  const isLiveRace = race === null || race.status === 'live'
+  const shouldPoll = isLiveRace && !socketIsFeeding && socketGraceOver
+  useEffect(() => {
+    if (!shouldPoll) return
     let cancelled = false
     const poll = () => {
       getLivePositions()
@@ -286,7 +301,7 @@ export function LiveRaceDashboardPage() {
       cancelled = true
       clearInterval(id)
     }
-  }, [socketIsFeeding])
+  }, [shouldPoll])
 
   const positions = socketIsFeeding ? liveEvent.positions : (polled?.positions ?? [])
   const lastUpdate = socketIsFeeding ? new Date(liveEvent.timestamp) : (polled?.at ?? null)
@@ -294,27 +309,42 @@ export function LiveRaceDashboardPage() {
   // Projected standings + race state on each update
   useEffect(() => {
     if (!raceId || lastUpdate === null) return
+    let cancelled = false
     if (leagueId && raceNumber > 0) {
-      getProjectedScores(raceId, leagueId, raceNumber).then(setProjected).catch(() => setProjected([]))
+      getProjectedScores(raceId, leagueId, raceNumber)
+        .then((p) => { if (!cancelled) setProjected(p) })
+        .catch(() => { if (!cancelled) setProjected([]) })
     }
-    getLiveRaceState().then(setRaceState).catch(() => {})
+    getLiveRaceState().then((st) => { if (!cancelled) setRaceState(st) }).catch(() => {})
+    return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [raceId, leagueId, raceNumber, lastUpdate?.getTime()])
 
   const feedStatus: FeedStatus = socketIsFeeding
     ? 'live'
-    : pollFailed && socketGraceOver
-      ? 'offline'
-      : socketGraceOver || polled !== null
-        ? 'polling'
-        : 'connecting'
+    : !socketGraceOver
+      ? 'connecting'
+      : pollFailed
+        ? 'offline'
+        : 'polling'
 
   if (loading) return <div className="flex justify-center py-20"><Loader /></div>
-  if (error) {
+
+  // The calendar knows the race and it is not running: nothing live to show.
+  if (race && !isLiveRace && !socketIsFeeding) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-6">
+      <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+        <h1 className="text-2xl font-bold">{race.name}</h1>
         <Card>
-          <ErrorState message={`Couldn’t load your prediction. ${error}`} onRetry={() => setReload((n) => n + 1)} />
+          <div className="p-4 text-sm text-text-secondary">
+            {race.status === 'finished' ? (
+              <>This race has finished. See your points in <Link to="/history" className="text-f1-red hover:underline">History</Link>.</>
+            ) : race.status === 'cancelled' ? (
+              <>This race was cancelled.</>
+            ) : (
+              <>This race isn’t live yet. The live view opens when the race starts. <Link to="/" className="text-f1-red hover:underline">Back to Home</Link></>
+            )}
+          </div>
         </Card>
       </div>
     )
@@ -343,16 +373,13 @@ export function LiveRaceDashboardPage() {
         <FeedBadge status={feedStatus} />
       </div>
 
-      {feedStatus === 'offline' && (
-        <p className="text-sm text-text-secondary" role="status">
-          Live timing is unreachable. The page keeps trying every 10 seconds.
-        </p>
-      )}
-      {feedStatus !== 'live' && feedStatus !== 'connecting' && polled !== null && positions.length === 0 && !pollFailed && (
-        <p className="text-sm text-text-secondary" role="status">
-          No live timing yet. Positions appear here once the session is running.
-        </p>
-      )}
+      <p className="text-sm text-text-secondary empty:hidden" role="status" aria-live="polite">
+        {feedStatus === 'offline'
+          ? 'Live timing is unreachable. The page keeps trying every 10 seconds.'
+          : feedStatus === 'polling' && polled !== null && positions.length === 0
+            ? 'No live timing yet. Positions appear here once the session is running.'
+            : ''}
+      </p>
 
       {/* Highlight legend (#118) */}
       <div className="flex items-center gap-4 text-xs text-secondary px-1">
@@ -379,7 +406,11 @@ export function LiveRaceDashboardPage() {
             <span className="w-8 text-right">Live</span>
             <span className="w-8 text-right">Δ</span>
           </div>
-          {rankedDrivers.length === 0 ? (
+          {predictionFailed ? (
+            <div className="py-4">
+              <ErrorState message="Couldn’t load your prediction." onRetry={() => setReload((n) => n + 1)} />
+            </div>
+          ) : rankedDrivers.length === 0 ? (
             <p className="text-center py-6 text-secondary text-sm">
               No prediction submitted for this race.
             </p>

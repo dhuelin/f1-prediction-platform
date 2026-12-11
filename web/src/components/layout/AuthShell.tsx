@@ -3,10 +3,10 @@ import { Emblem, Stripes, Wordmark } from '@/components/brand/Brand'
 import { Disclaimer } from '@/components/layout/Disclaimer'
 
 export interface AuthShellProps {
-  /** The page name, for the (visually hidden) heading. */
+  /** The page name: the heading, visually hidden when there is a subtitle. */
   title: string
-  /** One line under the wordmark. */
-  subtitle: string
+  /** One line under the wordmark. Without it, the title is shown there. */
+  subtitle?: string
   children: React.ReactNode
 }
 
@@ -24,8 +24,14 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
         <div className="mt-4">
           <Wordmark tone="onDark" height={40} />
         </div>
-        <h1 className="sr-only">{title}</h1>
-        <p className="mb-7 mt-3 text-[17px] text-text-secondary">{subtitle}</p>
+        {subtitle ? (
+          <>
+            <h1 className="sr-only">{title}</h1>
+            <p className="mb-7 mt-3 text-[17px] text-text-secondary">{subtitle}</p>
+          </>
+        ) : (
+          <h1 className="mb-7 mt-3 font-sans text-[17px] font-normal tracking-normal text-text-secondary">{title}</h1>
+        )}
         {children}
         <Disclaimer className="mt-auto pt-10 text-center md:mt-0" />
       </main>

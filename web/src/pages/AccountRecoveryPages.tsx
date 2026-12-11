@@ -10,30 +10,37 @@ import { cn } from '@/lib/utils'
 import { useT, type MessageId } from '@/i18n'
 
 /** The auth shell plus the way back to Sign in that every recovery page needs. */
-function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+function Shell({ title, hideBack = false, children }: { title: string; hideBack?: boolean; children: React.ReactNode }) {
   const t = useT()
   usePageTitle(title)
   return (
-    <AuthShell title={title} subtitle={title}>
+    <AuthShell title={title}>
       {children}
-      <p className="mt-5 text-center text-sm">
+      {!hideBack && <p className="mt-5 text-center text-sm">
         <Link
           to="/login"
           className="inline-flex min-h-11 items-center font-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
         >
           {t('recovery.backToSignIn')}
         </Link>
-      </p>
+      </p>}
     </AuthShell>
   )
 }
 
-function Banner({ kind, children }: { kind: 'error' | 'success'; children: React.ReactNode }) {
+function Banner({ kind, inForm = false, children }: { kind: 'error' | 'success'; inForm?: boolean; children: React.ReactNode }) {
+  // A success banner replaces the form that had focus: move focus to it so
+  // keyboard and screen reader users land on the result.
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (kind === 'success') ref.current?.focus() }, [kind])
   return (
     <div
+      ref={ref}
+      tabIndex={kind === 'success' ? -1 : undefined}
       role={kind === 'error' ? 'alert' : 'status'}
       className={cn(
-        'mb-4 rounded-xl border px-4 py-3 text-sm',
+        !inForm && 'mb-4',
+        'rounded-xl border px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-border-strong',
         kind === 'error' ? 'border-danger/40 bg-brand-tint text-danger' : 'border-success/30 bg-success-tint text-success',
       )}
     >
@@ -79,7 +86,7 @@ export function ForgotPasswordPage() {
         </Banner>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-          {error && <Banner kind="error">{error}</Banner>}
+          {error && <Banner kind="error" inForm>{error}</Banner>}
           <p className="text-sm text-text-secondary">
             {t('recovery.forgotIntro')}
           </p>
@@ -158,7 +165,7 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <Shell title={t('recovery.resetTitle')}>
+    <Shell title={t('recovery.resetTitle')} hideBack={done}>
       {done ? (
         <>
           <Banner kind="success">{t('recovery.changed')}</Banner>
@@ -167,7 +174,7 @@ export function ResetPasswordPage() {
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
           {error && (
-            <Banner kind="error">
+            <Banner kind="error" inForm>
               {error}
               <Link to="/forgot-password" className="ml-1 font-semibold underline underline-offset-2">{t('recovery.newLink')}</Link>
             </Banner>

@@ -88,7 +88,7 @@ and alerts on Telegram.
 - [ ] **Firebase config files**: download `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from Firebase project settings when FCM is wired into the build.
 - [ ] **FCM server credentials**: Firebase → Project settings → Service accounts → generate a private key. Store it as `FIREBASE_CREDENTIALS_JSON` on the server, never in git.
 - [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).
-- [ ] **Google sign-in audience**: the backend accepts one `GOOGLE_CLIENT_ID`, but ID tokens from iOS carry the iOS client ID and those from Android the Android client ID. The verifier must accept a list of client IDs.
+- [ ] **Google sign-in audience**: `GOOGLE_CLIENT_ID` is a comma-separated list (#199). Set it to the iOS and web client IDs, and add the Android one once its signing SHA-1 exists. A token is accepted when its audience is any of them.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
 - [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play App content (privacy policy, app access, ads, content rating, target audience, data safety). Fill them once the issues in the "Before submission" table of `mobile/store/README.md` have shipped in mobile (#180, #181, #208, #220, #221).
 - [ ] **Store graphics**: Play icon 512x512, App Store icon 1024x1024, Play feature graphic 1024x500, phone screenshots for both stores.

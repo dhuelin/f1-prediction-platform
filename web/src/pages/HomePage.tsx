@@ -15,7 +15,6 @@ import { errorMessage } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
-import { rankSummary } from '@/lib/standing'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
 import type { Race, Prediction, League, MyRaceScore } from '@/api/types'
 
@@ -107,7 +106,8 @@ function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: (
       <p className="mb-2 font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted">
         {t('home.locksIn')}
       </p>
-      <div className="flex gap-2" role="timer" aria-label={t('home.countdownLabel', { days: countdown.days, hours: countdown.hours, minutes: countdown.minutes })}>
+      <p className="sr-only">{t('home.countdownLabel', { days: countdown.days, hours: countdown.hours, minutes: countdown.minutes })}</p>
+      <div className="flex gap-2" aria-hidden="true">
         <CountdownTile label={t('home.days')} value={countdown.days} tone={tone} />
         <CountdownTile label={t('home.hours')} value={countdown.hours} tone={tone} />
         <CountdownTile label={t('home.minutes')} value={countdown.minutes} tone={tone} />
@@ -123,8 +123,12 @@ interface LeagueSnapshot {
   /** Null before the first scored race. */
   rank: number | null
   members: number
-  /** "2nd of 6 · 14 pts behind Sophie"; null before the first scored race. */
-  summary: string | null
+  /** Shares the rank with another member. */
+  tied: boolean
+  /** Points to first place; 0 for the leader. */
+  gapToLeader: number
+  /** The leader's margin over second place; 0 otherwise. */
+  leadBy: number
 }
 
 function LeagueRow({ league, snapshot, lastRound }: { league: League; snapshot: LeagueSnapshot | null; lastRound: number | null }) {
@@ -142,17 +146,25 @@ function LeagueRow({ league, snapshot, lastRound }: { league: League; snapshot: 
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold text-text-primary">{league.name}</span>
-        {snapshot?.summary && <span className="block truncate text-[13px] text-text-muted">{snapshot.summary}</span>}
+        {snapshot && (
+          <span className="block truncate text-[13px] text-text-muted">
+            {snapshot.members <= 1 ? t('home.inviteFriends')
+              : snapshot.rank === null ? t('home.noScoreYet')
+              : snapshot.tied ? t('home.joint', { rank: snapshot.rank })
+              : snapshot.gapToLeader > 0 ? t('home.offFirst', { points: snapshot.gapToLeader })
+              : t('home.leadingBy', { points: snapshot.leadBy })}
+          </span>
+        )}
       </span>
       {lastRound !== null && lastRound > 0 && snapshot && snapshot.members > 1 && (
         <Badge variant="success" size="sm">
-          <span className="sr-only">{t('home.lastRoundGain')}</span>
-          {t('home.gain', { points: lastRound })}
+          <span className="sr-only">{t('home.lastRoundGain', { points: lastRound })}</span>
+          <span aria-hidden="true">{t('home.gain', { points: lastRound })}</span>
         </Badge>
       )}
       <span className="shrink-0 font-display text-2xl font-bold tabular-nums text-text-primary">
-        {snapshot !== null ? snapshot.points : t('common.none')}
-        <span className="sr-only">{t('common.pts')}</span>
+        <span aria-hidden="true">{snapshot !== null ? snapshot.points : t('common.none')}</span>
+        {snapshot !== null && <span className="sr-only">{t('common.points', { count: snapshot.points })}</span>}
       </span>
       <Icon name="chevronRight" size={18} className="text-text-muted" />
     </Link>
@@ -212,7 +224,7 @@ function RaceHero({
             <Skeleton className="h-10 w-full" />
           ) : status === 'error' ? (
             <ErrorState message={t('home.predictionError')} onRetry={onRetryPrediction} />
-          ) : status === 'submitted' ? (
+          ) : status === 'submitted' || status === 'locked' ? (
             <div className="flex items-center gap-3">
               <Icon name="check" size={20} className="text-success" />
               <div className="min-w-0 flex-1">
@@ -221,11 +233,13 @@ function RaceHero({
                   <p className="text-[13px] text-text-muted">{t('home.topRanked', { count: prediction.rankedDriverCodes.length })}</p>
                 )}
               </div>
-              {canPredict && (
+              {canPredict && status === 'submitted' ? (
                 <LinkButton to={`/predict/${race.id}`} variant="outline" size="md">{t('home.edit')}</LinkButton>
+              ) : (
+                <Badge variant="locked">{t('home.locked')}</Badge>
               )}
             </div>
-          ) : status === 'locked' || !canPredict ? (
+          ) : !canPredict ? (
             <p className="text-sm text-text-secondary">{t('home.noPredictionLocked')}</p>
           ) : (
             <LinkButton to={`/predict/${race.id}`} variant="primary" size="lg" className="w-full">
@@ -366,14 +380,18 @@ export function HomePage() {
           results.forEach((result, i) => {
             if (result.status !== 'fulfilled') return
             const [standings, members] = result.value
-            const names = new Map(members.map((m) => [m.userId, m.username]))
+            const byPoints = standings.map((st) => st.totalPoints).sort((a, b) => b - a)
+            const top = byPoints[0] ?? 0
+            const second = byPoints[1] ?? 0
             const me = standings.find((st) => st.userId === user.id)
             const memberCount = members.length || shown[i].memberCount
             map.set(shown[i].id, {
               points: me?.totalPoints ?? 0,
               rank: me?.rank ?? null,
               members: Math.max(memberCount, standings.length),
-              summary: rankSummary(standings, user.id, memberCount, (id) => names.get(id)),
+              tied: me !== undefined && standings.some((st) => st.userId !== user.id && st.totalPoints === me.totalPoints),
+              gapToLeader: me ? Math.max(0, top - me.totalPoints) : 0,
+              leadBy: me && me.totalPoints === top ? top - second : 0,
             })
           })
           setSnapshots(map)
@@ -391,17 +409,17 @@ export function HomePage() {
   const lastRoundPoints = (leagueId: string): number | null => {
     if (!lastRace) return null
     const mine = scores.filter((sc) => sc.raceId === lastRace.id && sc.leagueId === leagueId)
-    return mine.length === 0 ? null : mine.reduce((sum, sc) => sum + sc.totalPoints, 0)
+    return mine.length === 0 ? null : mine.reduce((sum, sc) => sum + (sc.cancelled ? 0 : sc.totalPoints), 0)
   }
 
   return (
     <div className="mx-auto max-w-[1120px] px-4 py-4 lg:py-8">
-      <h1 className="sr-only">{t('home.title', { name: user?.displayName ?? '' })}</h1>
+      <h1 className="sr-only">{t('nav.home')}</h1>
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-8">
           {upcoming.state === 'loading' ? (
-            <div className="rounded-2xl bg-surface p-5 lg:p-7">
+            <div className="ink rounded-2xl bg-surface p-5 lg:p-7">
               <SkeletonGroup label={t('home.loadingRace')} className="space-y-3">
                 <Skeleton className="h-4 w-40" />
                 <Skeleton className="h-12 w-56" />
@@ -451,7 +469,7 @@ export function HomePage() {
               <EmptyState
                 title={t('home.noLeaguesTitle')}
                 description={t('home.noLeaguesBody')}
-                action={<LinkButton to="/leagues" variant="primary" size="md">{t('home.browseLeagues')}</LinkButton>}
+                action={<LinkButton to="/leagues" variant="outline" size="md">{t('home.browseLeagues')}</LinkButton>}
               />
             ) : (
               leagues.data.slice(0, 5).map((league) => (

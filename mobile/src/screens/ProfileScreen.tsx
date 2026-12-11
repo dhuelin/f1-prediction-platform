@@ -116,7 +116,8 @@ export default function ProfileScreen() {
             try {
               await clearAuth({ accountDeleted: true })
             } catch {
-              // Account is already gone server-side; local sign-out failures are harmless.
+              // The account is gone server-side; leave the signed-in screens anyway.
+              useAuthStore.setState({ user: null, accessToken: null, accountDeleted: true })
             }
           },
         },

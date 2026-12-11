@@ -2,6 +2,7 @@ package com.f1predict.auth.api;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -22,4 +23,7 @@ public interface AuthDirectory {
 
     /** Whether the account still exists. False once it has been deleted. */
     boolean exists(UUID userId);
+
+    /** The account's email address (normalised, lower case), empty once it has been deleted. */
+    Optional<String> email(UUID userId);
 }

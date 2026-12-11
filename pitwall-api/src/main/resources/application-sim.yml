@@ -6,3 +6,6 @@ pitwall:
     enabled: true
     # User ids (UUIDs, see GET /auth/me) allowed to drive the simulation (/sim/*), comma-separated.
     admins: ${PITWALL_SIM_ADMINS:}
+    # Emails allowed too (PITWALL_SIM_ADMIN_EMAILS, comma-separated): the test site
+    # names accounts before they are signed up (docker-compose.test.yml.tpl).
+    admin-emails: ${PITWALL_SIM_ADMIN_EMAILS:}

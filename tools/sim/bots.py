@@ -4,7 +4,8 @@
 Registers fake users, puts them in a few public leagues and has them predict
 every session (with the odd bonus bet), so a simulated season ends with full
 standings next to the real testers. Runs only against an API in simulation
-mode: it first calls /sim/state as a sim admin and stops if that fails.
+mode: it first calls /sim/state and stops if that fails (production has no /sim).
+Moving the clock (`season`) needs a sim admin.
 
     export PITWALL_API=http://localhost:8080
     export PITWALL_EMAIL=you@example.com PITWALL_PASSWORD=...   # a sim admin (see docs/SIMULATION.md)
@@ -111,8 +112,11 @@ def env(name):
 
 
 def admin_account():
+    email = env("PITWALL_EMAIL")
+    # An admin on the bots' own domain (the test site's) signs itself up on first use.
+    username = email.split("@")[0] if email.endswith("@" + BOT_DOMAIN) else None
     try:
-        return Account(env("PITWALL_EMAIL"), env("PITWALL_PASSWORD"))
+        return Account(email, env("PITWALL_PASSWORD"), username=username)
     except urllib.error.URLError as e:
         sys.exit(f"cannot reach {API}: {e.reason}")
 

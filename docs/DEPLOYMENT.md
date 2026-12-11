@@ -37,9 +37,9 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
 - nginx proxies `/invites/*` (public invite previews, #179) with its own
-  rate limit (`pitwall_invites`, 2 r/s per address). The test server's
-  `nginx-test.conf` is not applied by CI: add `invites` to its location
-  regex on the box by hand.
+  rate limit (`pitwall_invites`, 2 r/s per address). The test site's
+  `nginx-test.conf` is not applied by CI (no sudo): install it as root when
+  it changes.
 - Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
   the owner sets them with
   `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`

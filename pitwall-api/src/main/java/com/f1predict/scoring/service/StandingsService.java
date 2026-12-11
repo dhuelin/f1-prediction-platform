@@ -7,6 +7,7 @@ import com.f1predict.scoring.model.LeagueStanding;
 import com.f1predict.scoring.publisher.ScoringEventPublisher;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
+import com.f1predict.scoring.repository.SeasonScoreRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,12 +24,15 @@ public class StandingsService {
     private final ScoringEventPublisher eventPublisher;
     private final Clock clock;
     private final LeagueLookup leagueLookup;
+    private final SeasonScoreRepository seasonScoreRepository;
 
     public StandingsService(RaceScoreRepository raceScoreRepository,
                             LeagueStandingRepository standingRepository,
                             ScoringEventPublisher eventPublisher,
                             Clock clock,
-                            LeagueLookup leagueLookup) {
+                            LeagueLookup leagueLookup,
+                            SeasonScoreRepository seasonScoreRepository) {
+        this.seasonScoreRepository = seasonScoreRepository;
         this.clock = clock;
         this.leagueLookup = leagueLookup;
         this.raceScoreRepository = raceScoreRepository;
@@ -47,12 +51,14 @@ public class StandingsService {
             .map(rs -> rs.getUserId())
             .collect(Collectors.toCollection(java.util.HashSet::new));
         userIds.addAll(catchUp.keySet());
+        seasonScoreRepository.findByLeagueId(leagueId).forEach(s -> userIds.add(s.getUserId()));
 
         // Upsert standings for each user
         List<LeagueStanding> standings = new ArrayList<>();
         for (UUID userId : userIds) {
             int total = raceScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId)
-                + catchUp.getOrDefault(userId, 0);
+                + catchUp.getOrDefault(userId, 0)
+                + seasonScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId);
             LeagueStanding standing = standingRepository
                 .findByUserIdAndLeagueId(userId, leagueId)
                 .orElse(new LeagueStanding());

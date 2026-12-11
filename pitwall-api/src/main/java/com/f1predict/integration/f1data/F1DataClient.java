@@ -2,7 +2,11 @@ package com.f1predict.integration.f1data;
 
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.Session;
+import com.f1predict.f1data.model.Driver;
+import com.f1predict.f1data.repository.DriverRepository;
 import com.f1predict.f1data.repository.RaceRepository;
+import com.f1predict.f1data.repository.RaceResultRepository;
+import com.f1predict.f1data.service.DriverStandings;
 import com.f1predict.f1data.repository.SessionRepository;
 import com.f1predict.f1data.service.LiveSessionService;
 import org.slf4j.Logger;
@@ -13,7 +17,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * The prediction and scoring domains' view of the F1 data domain.
@@ -31,10 +39,15 @@ public class F1DataClient {
     private final RaceRepository raceRepository;
     private final LiveSessionService liveSessionService;
     private final SessionRepository sessionRepository;
+    private final RaceResultRepository raceResultRepository;
+    private final DriverRepository driverRepository;
 
     public F1DataClient(RaceRepository raceRepository, LiveSessionService liveSessionService,
-                        SessionRepository sessionRepository) {
+                        SessionRepository sessionRepository, RaceResultRepository raceResultRepository,
+                        DriverRepository driverRepository) {
         this.raceRepository = raceRepository;
+        this.raceResultRepository = raceResultRepository;
+        this.driverRepository = driverRepository;
         this.sessionRepository = sessionRepository;
         this.liveSessionService = liveSessionService;
     }
@@ -137,6 +150,81 @@ public class F1DataClient {
         } catch (RuntimeException e) {
             log.warn("Live positions unavailable, projected score skipped", e);
             return Collections.emptyList();
+        }
+    }
+
+    /**
+     * Final order of both championships, by driver code and constructor name, and
+     * the last race (its id and round, whose league rules apply).
+     */
+    public record SeasonFinal(String lastRaceId, int lastRound, List<String> drivers, List<String> constructors) {}
+
+    /**
+     * The season's championship order once its last race has a result (or was
+     * cancelled); empty before that or when F1 data cannot be read. Computed from
+     * stored results like /f1/standings, so penalties applied outside the results
+     * are not in it.
+     */
+    public Optional<SeasonFinal> seasonFinal(int season) {
+        try {
+            Optional<Race> last = lastRaceIfOver(season);
+            if (last.isEmpty()) return Optional.empty();
+            String lastId = last.get().getId();
+
+            List<DriverStandings.Row> drivers = DriverStandings.compute(raceResultRepository.findByRace_Season(season));
+            Map<String, String> teams = new HashMap<>();
+            for (Driver d : driverRepository.findBySeason(season)) {
+                if (d.getCode() != null) teams.put(d.getCode(), d.getConstructorName());
+            }
+            return Optional.of(new SeasonFinal(lastId, last.get().getRound(),
+                drivers.stream().map(DriverStandings.Row::driverCode).toList(),
+                DriverStandings.constructors(drivers, teams).stream()
+                    .map(DriverStandings.ConstructorRow::constructor).toList()));
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for season {} standings, season picks not scored yet", season, e);
+            return Optional.empty();
+        }
+    }
+
+    /** True once the season's last race has a result or was cancelled; false when unknown. */
+    public boolean isSeasonOver(int season) {
+        try {
+            return lastRaceIfOver(season).isPresent();
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for season {}", season, e);
+            return false;
+        }
+    }
+
+    private Optional<Race> lastRaceIfOver(int season) {
+        Optional<Race> last = raceRepository.findBySeason(season).stream()
+            .max(Comparator.comparingInt(Race::getRound));
+        if (last.isEmpty()) return Optional.empty();
+        String lastId = last.get().getId();
+        boolean over = !raceResultRepository.findByRaceIdAndSessionType(lastId, Session.SessionType.RACE).isEmpty()
+            || getRuling(lastId, "RACE") == Session.Ruling.CANCELLED;
+        return over ? last : Optional.empty();
+    }
+
+    /** A driver to choose from in season picks. */
+    public record DriverOption(String code, String name, String team) {}
+
+    /**
+     * The season's drivers by number, or last season's while the new line-up
+     * isn't in yet; empty when F1 data cannot be read.
+     */
+    public List<DriverOption> seasonDrivers(int season) {
+        try {
+            List<Driver> drivers = driverRepository.findBySeason(season);
+            if (drivers.isEmpty()) drivers = driverRepository.findBySeason(season - 1);
+            return drivers.stream()
+                .filter(d -> d.getCode() != null)
+                .sorted(Comparator.comparingInt(d -> d.getDriverNumber() != null ? d.getDriverNumber() : 99))
+                .map(d -> new DriverOption(d.getCode(), d.getFirstName() + " " + d.getLastName(), d.getConstructorName()))
+                .toList();
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for the {} drivers", season, e);
+            return List.of();
         }
     }
 }

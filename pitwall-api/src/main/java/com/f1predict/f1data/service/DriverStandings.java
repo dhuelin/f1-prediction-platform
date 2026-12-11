@@ -22,7 +22,36 @@ public final class DriverStandings {
 
     public record Row(int position, String driverCode, int points, int wins) {}
 
+    /** A constructor's place, points (its drivers' points added up) and wins. */
+    public record ConstructorRow(int position, String constructor, int points, int wins) {}
+
     private DriverStandings() {}
+
+    /**
+     * Constructors' order from the drivers' rows, each driver counted for the team
+     * the season's driver list gives them. A driver who changed teams mid-season
+     * counts fully for the last one: like compute(), a close approximation.
+     */
+    public static List<ConstructorRow> constructors(List<Row> drivers, Map<String, String> teamOfDriver) {
+        Map<String, int[]> totals = new HashMap<>();
+        for (Row d : drivers) {
+            String team = teamOfDriver.get(d.driverCode());
+            if (team == null || team.isBlank()) continue;
+            int[] t = totals.computeIfAbsent(team, k -> new int[2]);
+            t[0] += d.points();
+            t[1] += d.wins();
+        }
+        List<Map.Entry<String, int[]>> sorted = new ArrayList<>(totals.entrySet());
+        sorted.sort(Comparator.<Map.Entry<String, int[]>>comparingInt(e -> -e.getValue()[0])
+            .thenComparingInt(e -> -e.getValue()[1])
+            .thenComparing(Map.Entry::getKey));
+        List<ConstructorRow> rows = new ArrayList<>(sorted.size());
+        for (int i = 0; i < sorted.size(); i++) {
+            Map.Entry<String, int[]> e = sorted.get(i);
+            rows.add(new ConstructorRow(i + 1, e.getKey(), e.getValue()[0], e.getValue()[1]));
+        }
+        return rows;
+    }
 
     public static List<Row> compute(List<RaceResult> results) {
         Map<String, int[]> totals = new HashMap<>(); // code -> {points, wins}

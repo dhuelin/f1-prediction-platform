@@ -91,8 +91,15 @@ function StandingRow({
           <span className="ml-1.5 text-xs text-text-muted">(you)</span>
         )}
       </span>
-      <span className="text-sm font-semibold text-text-primary tabular-nums">
-        {standing.totalPoints}
+      <span className="text-right">
+        <span className="block text-sm font-semibold text-text-primary tabular-nums">
+          {standing.totalPoints}
+        </span>
+        {standing.seasonPoints > 0 && (
+          <span className="block text-xs text-text-muted tabular-nums">
+            incl. {standing.seasonPoints} season picks
+          </span>
+        )}
       </span>
       <span className="w-14 text-right text-xs text-text-muted">pts</span>
     </div>
@@ -464,6 +471,10 @@ export function LeagueDetailPage() {
                 { label: 'Within Range', value: `${config.inRangePoints} pts` },
                 { label: 'Bet Multiplier', value: `${config.betMultiplier}x` },
                 { label: 'Sprint Scoring', value: config.sprintScoringEnabled ? 'Enabled' : 'Disabled' },
+                {
+                  label: 'Season Picks',
+                  value: config.seasonPicksEnabled ? `${config.seasonPickPoints} pts a pick` : 'Disabled',
+                },
                 {
                   label: 'Max Stake / Bet',
                   value: config.maxStakePerBet !== null ? `${config.maxStakePerBet} pts` : 'Unlimited',

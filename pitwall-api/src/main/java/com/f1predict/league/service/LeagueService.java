@@ -273,6 +273,8 @@ public class LeagueService implements LeagueDirectory {
         config.setActiveBets(req.activeBets() != null ? req.activeBets() : current.getActiveBets());
         config.setSprintScoringEnabled(req.sprintScoringEnabled() != null ? req.sprintScoringEnabled() : current.isSprintScoringEnabled());
         config.setMaxStakePerBet(req.maxStakePerBet());
+        config.setSeasonPicksEnabled(req.seasonPicksEnabled() != null ? req.seasonPicksEnabled() : current.isSeasonPicksEnabled());
+        config.setSeasonPickPoints(req.seasonPickPoints() != null ? req.seasonPickPoints() : current.getSeasonPickPoints());
 
         ScoringConfig saved = configRepository.save(config);
         return toConfigResponse(saved);
@@ -362,7 +364,9 @@ public class LeagueService implements LeagueDirectory {
             c.getBetMultiplier(),
             c.getActiveBets(),
             c.isSprintScoringEnabled(),
-            c.getMaxStakePerBet()
+            c.getMaxStakePerBet(),
+            c.isSeasonPicksEnabled(),
+            c.getSeasonPickPoints()
         );
     }
 
@@ -479,6 +483,8 @@ public class LeagueService implements LeagueDirectory {
                 c.getBetMultiplier(),
                 c.getActiveBets(),
                 c.isSprintScoringEnabled(),
-                c.getMaxStakePerBet()));
+                c.getMaxStakePerBet(),
+                c.isSeasonPicksEnabled(),
+                c.getSeasonPickPoints()));
     }
 }

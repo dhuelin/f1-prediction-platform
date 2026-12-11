@@ -41,6 +41,12 @@ public class ScoringConfig {
 
     private Integer maxStakePerBet;
 
+    @Column(nullable = false)
+    private boolean seasonPicksEnabled = true;
+
+    @Column(nullable = false)
+    private int seasonPickPoints = 20;
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
@@ -73,4 +79,10 @@ public class ScoringConfig {
 
     public Integer getMaxStakePerBet() { return maxStakePerBet; }
     public void setMaxStakePerBet(Integer maxStakePerBet) { this.maxStakePerBet = maxStakePerBet; }
+
+    public boolean isSeasonPicksEnabled() { return seasonPicksEnabled; }
+    public void setSeasonPicksEnabled(boolean seasonPicksEnabled) { this.seasonPicksEnabled = seasonPicksEnabled; }
+
+    public int getSeasonPickPoints() { return seasonPickPoints; }
+    public void setSeasonPickPoints(int seasonPickPoints) { this.seasonPickPoints = seasonPickPoints; }
 }

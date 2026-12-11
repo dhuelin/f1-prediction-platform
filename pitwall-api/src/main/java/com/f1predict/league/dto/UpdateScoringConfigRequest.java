@@ -15,5 +15,7 @@ public record UpdateScoringConfigRequest(
     @DecimalMin("1.0") @DecimalMax("10.0") BigDecimal betMultiplier,  // NUMERIC(3,1)
     String activeBets,        // JSON string, null = keep existing
     Boolean sprintScoringEnabled,
-    @Min(1) Integer maxStakePerBet    // null = unlimited
+    @Min(1) Integer maxStakePerBet,   // null = unlimited
+    Boolean seasonPicksEnabled,       // null = keep existing
+    @Min(0) @Max(100) Integer seasonPickPoints  // null = keep existing
 ) {}

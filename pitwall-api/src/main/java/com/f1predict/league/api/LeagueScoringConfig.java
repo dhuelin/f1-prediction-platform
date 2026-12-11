@@ -15,5 +15,7 @@ public record LeagueScoringConfig(
     BigDecimal betMultiplier,
     String activeBetsJson,
     boolean sprintScoringEnabled,
-    Integer maxStakePerBet
+    Integer maxStakePerBet,
+    boolean seasonPicksEnabled,
+    int seasonPickPoints
 ) {}

@@ -24,6 +24,10 @@ reviewer agent per PR, one word per state, lean CI. Workflows that exist in
   `mobile/` changed. Android still uses EAS (`mobile-release.yml`) and skips
   until an Expo account exists. CI fails if `version` in `mobile/app.json` or
   `mobile/package.json` differs from `VERSION`.
+- Until the first App Store / Play release, `VERSION` stays `1.0.0`:
+  TestFlight builds differ only by build number (run number + 100), and
+  production releases go out by release PR without a version tag. `v1.0.0`
+  is tagged at the store launch. (`v1.1.0` marks the 2026-12-11 release.)
 - Keep the backend small: the launch user base is small. It is one Spring
   Boot app plus Postgres (#172), sized for a 4 GB server. Domains talk
   in-process (Spring events, small interfaces); auth, CORS and rate limits

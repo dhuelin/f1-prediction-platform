@@ -77,13 +77,16 @@ class LeagueRuleSetTest {
         assertThat(c.getActiveBets()).isEqualTo(d.getActiveBets());
         assertThat(c.isSprintScoringEnabled()).isTrue();
         assertThat(c.getSeasonPickPoints()).isEqualTo(d.getSeasonPickPoints());
+        assertThat(c.isSeasonPicksEnabled()).isTrue();
+        assertThat(c.getMaxStakePerBet()).isNull();
     }
 
     @Test
     void casual_top5_noBets_noSprints() {
         ScoringConfig c = create("casual", null, null);
         assertThat(c.getPredictionDepth()).isEqualTo(5);
-        assertThat(c.getInRangePoints()).isEqualTo(2);
+        assertThat(c.getOffsetTiers()).isEqualTo("[{\"offset\":1,\"points\":5},{\"offset\":2,\"points\":3}]");
+        assertThat(c.getInRangePoints()).isEqualTo(1);
         assertThat(c.getActiveBets()).doesNotContain("true");
         assertThat(c.isSprintScoringEnabled()).isFalse();
         assertThat(c.isSeasonPicksEnabled()).isTrue();
@@ -99,11 +102,11 @@ class LeagueRuleSetTest {
     }
 
     @Test
-    void highStakes_tripleBets() {
+    void highStakes_tripleBets_cappedStake() {
         ScoringConfig c = create("HIGH_STAKES", null, null);
         assertThat(c.getBetMultiplier()).isEqualByComparingTo(new BigDecimal("3.0"));
         assertThat(c.getActiveBets()).doesNotContain("false");
-        assertThat(c.getMaxStakePerBet()).isNull();
+        assertThat(c.getMaxStakePerBet()).isEqualTo(25);
     }
 
     @Test

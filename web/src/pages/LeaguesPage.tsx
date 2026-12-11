@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
+import { Icon } from '@/components/ui/Icon'
 import { Loader } from '@/components/ui/Loader'
 import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
 import { errorMessage, httpStatus } from '@/lib/errors'
@@ -464,16 +465,16 @@ export function LeaguesPage() {
 
           {createStep === 1 && (
             <div className="space-y-5">
-              <fieldset>
+              <fieldset aria-describedby="rules-hint">
                 <legend className="text-sm font-medium text-text-primary">{t('leagues.rulesLegend')}</legend>
-                <p className="mt-1 text-xs text-text-secondary">{t('leagues.rulesHint')}</p>
+                <p id="rules-hint" className="mt-1 text-xs text-text-secondary">{t('leagues.rulesHint')}</p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {RULE_SETS.map((r) => (
                     <label
                       key={r.id}
                       className={cn(
-                        'cursor-pointer rounded-md border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-brand-fill',
-                        createRules === r.id ? 'border-brand-fill bg-brand-fill/5 text-text-primary' : 'border-border text-text-secondary',
+                        'relative cursor-pointer rounded-md border px-3 py-2 pr-8 text-sm focus-within:ring-2 focus-within:ring-brand-fill',
+                        createRules === r.id ? 'border-2 border-brand-fill bg-brand-fill/5 text-text-primary' : 'border-border text-text-secondary',
                       )}
                     >
                       <input
@@ -483,6 +484,11 @@ export function LeaguesPage() {
                         checked={createRules === r.id}
                         onChange={() => setCreateRules(r.id)}
                       />
+                      {createRules === r.id && (
+                        <span className="absolute right-2 top-2 text-brand" aria-hidden="true">
+                          <Icon name="check" size={18} />
+                        </span>
+                      )}
                       <span className="font-semibold text-text-primary">{t(r.name)}</span>
                       <span className="mt-0.5 block text-xs">{t(r.summary)}</span>
                     </label>

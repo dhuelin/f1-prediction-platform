@@ -1,12 +1,13 @@
 import React, { useCallback, useState } from 'react'
 import {
   Alert, FlatList, KeyboardAvoidingView, Modal,
-  Platform, StyleSheet, Switch, Text, TouchableOpacity, View,
+  Platform, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Badge, Button, Card, Loader, TextInput } from '@/components/ui'
+import Icon from '@/components/ui/Icon'
 import { useTheme } from '@/hooks/useTheme'
 import { createLeague, getMyLeagues, joinLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
@@ -27,6 +28,7 @@ const RULE_SETS: { id: RuleSet; name: MessageId; summary: MessageId }[] = [
 export default function LeaguesScreen() {
   const { colors: c } = useTheme()
   const t = useT()
+  const { height: screenHeight } = useWindowDimensions()
   const navigation = useNavigation<Nav>()
   const [leagues, setLeagues] = useState<League[]>([])
   const [loading, setLoading] = useState(true)
@@ -160,7 +162,11 @@ export default function LeaguesScreen() {
           style={styles.modalOverlay}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={[styles.modalSheet, { backgroundColor: c.surface }]}>
+          <ScrollView
+            style={[styles.modalSheetScroll, { backgroundColor: c.surface, maxHeight: screenHeight * 0.9 }]}
+            contentContainerStyle={styles.modalSheet}
+            keyboardShouldPersistTaps="handled"
+          >
             <Text style={[styles.modalTitle, { color: c.textPrimary }]}>{t('leagues.createTitle')}</Text>
             <TextInput
               label={t('leagues.nameLabel')}
@@ -172,7 +178,7 @@ export default function LeaguesScreen() {
             <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginBottom: spacing.sm }}>
               {t('leagues.rulesHint')}
             </Text>
-            <View accessibilityRole="radiogroup" style={styles.ruleList}>
+            <View accessibilityRole="radiogroup" accessibilityLabel={t('leagues.rulesLegend')} style={styles.ruleList}>
               {RULE_SETS.map(r => {
                 const selected = createRules === r.id
                 return (
@@ -180,12 +186,21 @@ export default function LeaguesScreen() {
                     key={r.id}
                     onPress={() => setCreateRules(r.id)}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected }}
+                    accessibilityState={{ checked: selected }}
                     style={[
                       styles.ruleOption,
-                      { borderColor: selected ? c.primary : c.border, backgroundColor: selected ? c.surfaceElevated : 'transparent' },
+                      {
+                        borderColor: selected ? c.primary : c.border,
+                        borderWidth: selected ? 2 : 1,
+                        backgroundColor: selected ? c.surfaceElevated : 'transparent',
+                      },
                     ]}
                   >
+                    {selected && (
+                      <View style={styles.ruleCheck} importantForAccessibility="no" accessibilityElementsHidden>
+                        <Icon name="check" color={c.primary} size={18} />
+                      </View>
+                    )}
                     <Text style={{ color: c.textPrimary, fontWeight: '700' }}>{t(r.name)}</Text>
                     <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginTop: 2 }}>{t(r.summary)}</Text>
                   </TouchableOpacity>
@@ -206,8 +221,14 @@ export default function LeaguesScreen() {
               />
             </View>
             <Button label={t('leagues.createSubmit')} onPress={handleCreate} loading={actionLoading} fullWidth />
-            <Button label={t('common.cancel')} onPress={() => setShowCreate(false)} variant="ghost" fullWidth style={{ marginTop: 8 }} />
-          </View>
+            <Button
+              label={t('common.cancel')}
+              onPress={() => { setShowCreate(false); setCreateRules('CLASSIC') }}
+              variant="ghost"
+              fullWidth
+              style={{ marginTop: 8 }}
+            />
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </ScreenWrapper>
@@ -232,6 +253,8 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.lg },
   sectionLabel: { fontSize: typography.sizes.base, fontWeight: '600', marginBottom: 2 },
   ruleList: { gap: spacing.sm, marginBottom: spacing.md },
-  ruleOption: { borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, minHeight: 44 },
+  ruleOption: { borderRadius: 10, paddingVertical: 10, paddingLeft: 12, paddingRight: 36, minHeight: 44 },
+  ruleCheck: { position: 'absolute', right: 10, top: 10 },
+  modalSheetScroll: { flexGrow: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   modalTitle: { fontSize: typography.sizes.xl, fontWeight: '700', marginBottom: spacing.md },
 })

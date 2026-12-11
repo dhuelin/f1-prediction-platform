@@ -1,6 +1,9 @@
 package com.f1predict.league;
 
+import com.f1predict.league.dto.CreateLeagueRequest;
+import com.f1predict.league.dto.UpdateScoringConfigRequest;
 import com.f1predict.league.repository.LeagueMemberRepository;
+import com.f1predict.league.service.LeagueService;
 import com.f1predict.league.repository.LeagueRepository;
 import com.f1predict.league.repository.ScoringConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +22,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -44,6 +48,7 @@ class LeagueControllerIntegrationTest {
     @Autowired LeagueRepository leagueRepository;
     @Autowired LeagueMemberRepository memberRepository;
     @Autowired ScoringConfigRepository configRepository;
+    @Autowired LeagueService leagueService;
 
     private final UUID adminId = UUID.randomUUID();
     private final UUID memberId = UUID.randomUUID();
@@ -293,5 +298,26 @@ class LeagueControllerIntegrationTest {
                 .header("X-User-Id", adminId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.adminUserId").value(memberId.toString()));
+    }
+
+    /** #298: a change made between seasons is next season's version, last season's rules stay. */
+    @Test
+    void ruleChangeForNextSeason_keepsLastSeasonsRules() {
+        UUID leagueId = leagueService.createLeague(adminId, new CreateLeagueRequest("Seasons League", "PUBLIC")).id();
+        var first = configRepository.findAll().get(0);
+        first.setEffectiveFromSeason(2026);
+        configRepository.save(first);
+        leagueService.updateConfig(leagueId, adminId,
+            new UpdateScoringConfigRequest(10, 8, null, 1, null, null, null, null, null, null), 2026, 12);
+
+        leagueService.updateConfig(leagueId, adminId,
+            new UpdateScoringConfigRequest(5, 12, null, 1, null, null, null, null, null, null), 2027, 1);
+
+        assertThat(configRepository.findAll()).hasSize(3);
+        assertThat(leagueService.getConfig(leagueId).predictionDepth()).isEqualTo(5);
+        assertThat(leagueService.getConfig(leagueId).effectiveFromSeason()).isEqualTo(2027);
+        assertThat(leagueService.getEffectiveConfig(leagueId, 2026, 3).orElseThrow().exactPositionPoints()).isEqualTo(10);
+        assertThat(leagueService.getEffectiveConfig(leagueId, 2026, 24).orElseThrow().exactPositionPoints()).isEqualTo(8);
+        assertThat(leagueService.getEffectiveConfig(leagueId, 2027, 5).orElseThrow().exactPositionPoints()).isEqualTo(12);
     }
 }

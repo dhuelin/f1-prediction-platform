@@ -5,6 +5,7 @@ import java.util.UUID;
 
 public record ScoringConfigResponse(
     UUID id,
+    int effectiveFromSeason,
     int effectiveFromRace,
     int predictionDepth,
     int exactPositionPoints,

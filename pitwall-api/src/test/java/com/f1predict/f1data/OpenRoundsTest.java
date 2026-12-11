@@ -69,4 +69,16 @@ class OpenRoundsTest {
         when(races.findBySeason(2028)).thenReturn(List.of());
         assertThat(openRounds.firstOpenRound().state()).isEqualTo(OpenRounds.State.NONE_OPEN);
     }
+
+    @Test
+    void betweenSeasons_nextSeasonsFirstRoundIsOpen() {
+        when(races.findBySeason(2027)).thenReturn(List.of(race(2027, 24, "2027-03-01T14:00:00Z", false)));
+        when(races.findBySeason(2028)).thenReturn(List.of(race(2028, 1, "2028-03-10T14:00:00Z", false)));
+        when(sessions.findByRaceIdAndSessionType(any(), any())).thenReturn(List.of());
+
+        OpenRounds.Result open = openRounds.firstOpenRound();
+        assertThat(open.state()).isEqualTo(OpenRounds.State.OPEN);
+        assertThat(open.season()).isEqualTo(2028);
+        assertThat(open.round()).isEqualTo(1);
+    }
 }

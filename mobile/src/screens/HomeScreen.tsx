@@ -14,6 +14,7 @@ import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { colors, spacing, typography } from '@/theme/tokens'
 import { useFocusEffect } from '@react-navigation/native'
 import { maybeAskForRating } from '@/review/ratingPrompt'
+import SeasonPicksCard from '@/components/SeasonPicksCard'
 import type { Race, League } from '@/api/types'
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'Home'>
@@ -182,6 +183,8 @@ export default function HomeScreen() {
           <Text style={[styles.emptyText, { color: c.textMuted }]}>No upcoming races found.</Text>
         </Card>
       )}
+
+      <SeasonPicksCard />
 
       {leagueSnapshots.length > 0 && (
         <View style={{ marginTop: spacing.md }}>

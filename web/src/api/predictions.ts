@@ -4,6 +4,7 @@ import type {
   Prediction,
   SessionType,
   SubmitBetRequest,
+  SeasonPicks,
   SubmitPredictionRequest,
 } from './types'
 
@@ -80,5 +81,20 @@ export async function replaceBets(
     { bets },
     { params: { sessionType } },
   )
+  return data
+}
+
+/** Season picks for the season they are about now (#216). */
+export async function getCurrentSeasonPicks(): Promise<SeasonPicks> {
+  const { data } = await apiClient.get<SeasonPicks>('/predictions/season/current')
+  return data
+}
+
+export async function saveSeasonPicks(
+  season: number,
+  drivers: string[],
+  constructors: string[],
+): Promise<SeasonPicks> {
+  const { data } = await apiClient.put<SeasonPicks>(`/predictions/season/${season}`, { drivers, constructors })
   return data
 }

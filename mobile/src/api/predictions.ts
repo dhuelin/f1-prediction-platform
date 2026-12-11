@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { BonusBet, Prediction, SessionType, SubmitBetRequest } from './types'
+import type { BonusBet, Prediction, SeasonPicks, SessionType, SubmitBetRequest } from './types'
 
 export async function getPrediction(raceId: string, sessionType: SessionType = 'RACE'): Promise<Prediction | null> {
   try {
@@ -43,5 +43,16 @@ export async function getBets(raceId: string, sessionType: SessionType = 'RACE')
  */
 export async function replaceBets(raceId: string, bets: SubmitBetRequest[], sessionType: SessionType = 'RACE'): Promise<BonusBet[]> {
   const { data } = await apiClient.put<BonusBet[]>(`/predictions/${raceId}/bets`, { bets }, { params: { sessionType } })
+  return data
+}
+
+/** Season picks for the season they are about now (#216). */
+export async function getCurrentSeasonPicks(): Promise<SeasonPicks> {
+  const { data } = await apiClient.get<SeasonPicks>('/predictions/season/current')
+  return data
+}
+
+export async function saveSeasonPicks(season: number, drivers: string[], constructors: string[]): Promise<SeasonPicks> {
+  const { data } = await apiClient.put<SeasonPicks>(`/predictions/season/${season}`, { drivers, constructors })
   return data
 }

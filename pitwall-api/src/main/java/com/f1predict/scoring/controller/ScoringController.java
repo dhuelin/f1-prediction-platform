@@ -24,11 +24,14 @@ public class ScoringController {
     private final ProjectedScoreService projectedScoreService;
 
     private final LeagueLookup leagueLookup;
+    private final com.f1predict.scoring.repository.SeasonScoreRepository seasonScoreRepository;
 
     public ScoringController(LeagueStandingRepository standingRepository,
                               RaceScoreRepository raceScoreRepository,
                               ProjectedScoreService projectedScoreService,
-                              LeagueLookup leagueLookup) {
+                              LeagueLookup leagueLookup,
+                              com.f1predict.scoring.repository.SeasonScoreRepository seasonScoreRepository) {
+        this.seasonScoreRepository = seasonScoreRepository;
         this.standingRepository = standingRepository;
         this.raceScoreRepository = raceScoreRepository;
         this.projectedScoreService = projectedScoreService;
@@ -65,9 +68,13 @@ public class ScoringController {
     public List<StandingEntry> getStandings(@PathVariable UUID leagueId,
                                             @RequestHeader("X-User-Id") UUID requesterId) {
         requireView(leagueId, requesterId);
+        java.util.Map<UUID, Integer> seasonPoints = new java.util.HashMap<>();
+        seasonScoreRepository.findByLeagueId(leagueId)
+            .forEach(s -> seasonPoints.merge(s.getUserId(), s.getTotalPoints(), Integer::sum));
         return standingRepository.findByLeagueIdOrderByRankAsc(leagueId)
             .stream()
-            .map(s -> new StandingEntry(s.getUserId(), s.getTotalPoints(), s.getRank()))
+            .map(s -> new StandingEntry(s.getUserId(), s.getTotalPoints(), s.getRank(),
+                seasonPoints.getOrDefault(s.getUserId(), 0)))
             .toList();
     }
 

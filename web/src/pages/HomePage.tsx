@@ -11,6 +11,7 @@ import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import { rankSummary } from '@/lib/standing'
+import { SeasonPicksCard } from '@/components/SeasonPicksCard'
 import type { Race, Prediction, League } from '@/api/types'
 
 const COUNTRY_FLAGS: Record<string, string> = {
@@ -426,6 +427,7 @@ export function HomePage() {
               </Card>
             </>
           )}
+          <SeasonPicksCard />
         </div>
 
         {/* League snapshots */}

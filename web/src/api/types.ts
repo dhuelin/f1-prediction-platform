@@ -193,6 +193,10 @@ export interface LeagueScoringConfig {
   activeBets: string
   sprintScoringEnabled: boolean
   maxStakePerBet: number | null
+  /** Season picks (#216) count in this league. */
+  seasonPicksEnabled: boolean
+  /** Points for each season pick in its exact place; half in the top 3 elsewhere. */
+  seasonPickPoints: number
 }
 
 /** PUT /leagues/{id}/config — every field optional except the three the API requires. */
@@ -205,6 +209,8 @@ export interface UpdateScoringConfigRequest {
   activeBets?: string
   sprintScoringEnabled?: boolean
   maxStakePerBet?: number | null
+  seasonPicksEnabled?: boolean
+  seasonPickPoints?: number
 }
 
 // --- Standings & Scoring ---
@@ -212,8 +218,28 @@ export interface UpdateScoringConfigRequest {
 /** One row of GET /scores/leagues/{id}/standings. */
 export interface Standing {
   userId: string
+  /** Includes seasonPoints. */
   totalPoints: number
   rank: number
+  /** Points from season picks (#216), added after the last race; 0 before. */
+  seasonPoints: number
+}
+
+/** GET /predictions/season/current and GET|PUT /predictions/season/{season} (#216). */
+export interface SeasonPicks {
+  season: number
+  /** Driver codes, champion first; empty before the first save. */
+  drivers: string[]
+  /** Constructor names, champion first; empty before the first save. */
+  constructors: string[]
+  /** The opener's qualifying; null while the calendar isn't known. */
+  lockedAt: string | null
+  locked: boolean
+  updatedAt: string | null
+  driverOptions: { code: string; name: string; team: string }[]
+  constructorOptions: string[]
+  /** Whose line-up the options are: last season's until the new one is published. */
+  lineupSeason: number
 }
 
 /** GET /scores/races/{raceId}/projected */

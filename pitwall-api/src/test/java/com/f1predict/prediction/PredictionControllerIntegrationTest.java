@@ -52,6 +52,10 @@ class PredictionControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         predictionRepository.deleteAll();
+        Mockito.when(f1DataClient.seasonDrivers(Mockito.anyInt())).thenReturn(new F1DataClient.Lineup(2027, java.util.List.of(
+            new F1DataClient.DriverOption("NOR", "Lando Norris", "McLaren"),
+            new F1DataClient.DriverOption("VER", "Max Verstappen", "Red Bull"),
+            new F1DataClient.DriverOption("LEC", "Charles Leclerc", "Ferrari"))));
     }
 
     @Test
@@ -408,5 +412,54 @@ class PredictionControllerIntegrationTest {
                 .content("{\"bets\":[]}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    // ── Season picks (#216) ───────────────────────────────────────────────
+
+    @Test
+    void seasonPicks_saveThenRead() throws Exception {
+        int season = java.time.Year.now().getValue() + 1;
+        mockMvc.perform(get("/predictions/season/" + season).header("X-User-Id", userId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.drivers").isEmpty())
+            .andExpect(jsonPath("$.locked").value(false));
+
+        mockMvc.perform(put("/predictions/season/" + season)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"drivers":["NOR","VER","LEC"],"constructors":["McLaren","Ferrari","Red Bull"]}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/predictions/season/" + season).header("X-User-Id", userId.toString()))
+            .andExpect(jsonPath("$.drivers[0]").value("NOR"))
+            .andExpect(jsonPath("$.constructors[2]").value("Red Bull"));
+    }
+
+    @Test
+    void seasonPicks_afterTheOpenersQualifying_returns409() throws Exception {
+        int season = java.time.Year.now().getValue() + 1;
+        Mockito.when(f1DataClient.getPredictionDeadline(season + "-01", "RACE"))
+            .thenReturn(Instant.now().minusSeconds(60));
+        mockMvc.perform(put("/predictions/season/" + season)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"drivers":["NOR","VER","LEC"],"constructors":["McLaren","Ferrari","Red Bull"]}
+                    """))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void seasonPicks_needThreeOfEach() throws Exception {
+        int season = java.time.Year.now().getValue() + 1;
+        mockMvc.perform(put("/predictions/season/" + season)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"drivers":["NOR","VER"],"constructors":["McLaren","Ferrari","Red Bull"]}
+                    """))
+            .andExpect(status().isBadRequest());
     }
 }

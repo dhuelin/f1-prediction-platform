@@ -35,6 +35,29 @@ public class DriverSyncService {
             driverRepository.save(driver);
             written++;
         }
+        syncTeams(season);
         return written;
+    }
+
+    /**
+     * The team each driver drives for, from the official standings: this season's
+     * once it has started, last season's before (season picks offer that line-up
+     * until the new one is out). A failure leaves the teams as they were.
+     */
+    private void syncTeams(int season) {
+        try {
+            feed.fetchStandings(season).or(() -> feed.fetchStandings(season - 1)).ifPresent(st -> {
+                for (F1Feed.DriverTeam dt : st.drivers()) {
+                    if (dt.team() == null) continue;
+                    driverRepository.findById(dt.code()).ifPresent(d -> {
+                        d.setConstructorName(dt.team());
+                        driverRepository.save(d);
+                    });
+                }
+            });
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(DriverSyncService.class)
+                .warn("Couldn't read the {} standings for driver teams: {}", season, e.getMessage());
+        }
     }
 }

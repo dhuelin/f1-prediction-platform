@@ -36,4 +36,21 @@ class DriverStandingsTest {
         assertThat(rows.get(3).points()).isZero();
         assertThat(rows).extracting(DriverStandings.Row::position).containsExactly(1, 2, 3, 4);
     }
+
+    @Test
+    void constructorsAddUpTheirDriversPoints() {
+        List<DriverStandings.Row> drivers = List.of(
+            new DriverStandings.Row(1, "VER", 300, 9),
+            new DriverStandings.Row(2, "NOR", 280, 6),
+            new DriverStandings.Row(3, "PIA", 250, 4),
+            new DriverStandings.Row(4, "LEC", 240, 3),
+            new DriverStandings.Row(5, "PER", 10, 0),
+            new DriverStandings.Row(6, "XXX", 5, 0));   // not in the driver list: left out
+        List<DriverStandings.ConstructorRow> rows = DriverStandings.constructors(drivers, java.util.Map.of(
+            "VER", "Red Bull", "PER", "Red Bull", "NOR", "McLaren", "PIA", "McLaren", "LEC", "Ferrari"));
+        assertThat(rows).extracting(DriverStandings.ConstructorRow::constructor)
+            .containsExactly("McLaren", "Red Bull", "Ferrari");
+        assertThat(rows.get(0).points()).isEqualTo(530);
+        assertThat(rows.get(1).wins()).isEqualTo(9);
+    }
 }

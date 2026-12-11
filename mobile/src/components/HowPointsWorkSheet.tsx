@@ -124,6 +124,16 @@ export default function HowPointsWorkSheet({ visible, onClose, leagues }: Props)
               A race stopped early can score half points; a cancelled race scores nothing.
             </Text>
           </View>
+          {config.seasonPicksEnabled !== false && (
+            <View>
+              <Text style={[styles.h2, { color: c.textPrimary }]}>Season picks</Text>
+              <Text style={[styles.body, { color: c.textSecondary }]}>
+                Before the opener’s qualifying, pick the top 3 of the drivers’ and constructors’ championships.
+                After the last race, each pick in its exact place scores {config.seasonPickPoints ?? 20} points,
+                and half that if they finished in the top 3 in another place.
+              </Text>
+            </View>
+          )}
         </ScrollView>
       </View>
     </Modal>

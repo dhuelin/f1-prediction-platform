@@ -85,7 +85,9 @@ public class LeagueLookup {
                 activeBets.path("scDeployed").asBoolean(true),
                 activeBets.path("scCount").asBoolean(true),
                 c.sprintScoringEnabled(),
-                c.maxStakePerBet()
+                c.maxStakePerBet(),
+                c.seasonPicksEnabled(),
+                c.seasonPickPoints()
             );
         } catch (Exception e) {
             log.warn("Failed to parse scoring config for league — using defaults", e);

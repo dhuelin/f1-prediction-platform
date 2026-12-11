@@ -61,6 +61,8 @@ export default function LeagueSettingsScreen() {
   const [bets, setBets] = useState<Record<string, boolean>>({})
   const [sprints, setSprints] = useState(true)
   const [maxStake, setMaxStake] = useState('')
+  const [seasonPicks, setSeasonPicks] = useState(true)
+  const [seasonPoints, setSeasonPoints] = useState('20')
 
   const fill = (cfg: LeagueScoringConfig) => {
     setDepth(String(cfg.predictionDepth))
@@ -71,6 +73,8 @@ export default function LeagueSettingsScreen() {
     setBets(parseBets(cfg.activeBets))
     setSprints(cfg.sprintScoringEnabled)
     setMaxStake(cfg.maxStakePerBet == null ? '' : String(cfg.maxStakePerBet))
+    setSeasonPicks(cfg.seasonPicksEnabled ?? true)
+    setSeasonPoints(String(cfg.seasonPickPoints ?? 20))
   }
 
   const load = async () => {
@@ -104,8 +108,9 @@ export default function LeagueSettingsScreen() {
     const mText = multiplier.trim().replace(',', '.')
     const m = /^\d+(\.\d+)?$/.test(mText) ? Number.parseFloat(mText) : Number.NaN
     const stake = maxStake.trim() === '' ? null : int(maxStake, 1, 10000)
+    const sp = int(seasonPoints, 0, 100)
     if (d === null) return setFormError('Drivers to rank must be a whole number from 1 to 20.')
-    if (e === null || r === null || tierPoints.some(p => p === null)) return setFormError('Points must be whole numbers from 0 to 100.')
+    if (e === null || r === null || sp === null || tierPoints.some(p => p === null)) return setFormError('Points must be whole numbers from 0 to 100.')
     if (!Number.isFinite(m) || m < 1 || m > 10) return setFormError('Bet multiplier must be between 1 and 10.')
     if (maxStake.trim() !== '' && stake === null) return setFormError('Max stake must be a whole number of 1 or more, or empty for no limit.')
     setFormError(null)
@@ -121,6 +126,8 @@ export default function LeagueSettingsScreen() {
         activeBets: JSON.stringify(Object.fromEntries(BETS.map(b => [b.key, bets[b.key] !== false]))),
         sprintScoringEnabled: sprints,
         maxStakePerBet: stake,
+        seasonPicksEnabled: seasonPicks,
+        seasonPickPoints: sp,
       })
       Alert.alert('Scoring rules saved', `They apply from round ${nextRace.round}, ${nextRace.name}.`)
       navigation.goBack()
@@ -200,6 +207,14 @@ export default function LeagueSettingsScreen() {
           {BETS.map(b => switchRow(b.label, bets[b.key] !== false, v => setBets(prev => ({ ...prev, [b.key]: v }))))}
           <TextInput label="Multiplier on a won bet (1–10)" value={multiplier} onChangeText={setMultiplier} keyboardType="decimal-pad" />
           <TextInput label="Max stake per bet (empty = no limit)" value={maxStake} onChangeText={setMaxStake} keyboardType="number-pad" />
+        </Card>
+
+        <Card style={styles.card}>
+          <Text style={[styles.section, { color: c.textMuted }]}>SEASON PICKS</Text>
+          {switchRow('Count season picks', seasonPicks, setSeasonPicks, 'Top 3 of both championships, scored with the rules in force at the last race.')}
+          {seasonPicks && (
+            <TextInput label="Points per pick in its exact place (half in the top 3 elsewhere)" value={seasonPoints} onChangeText={setSeasonPoints} keyboardType="number-pad" />
+          )}
         </Card>
 
         {formError && (

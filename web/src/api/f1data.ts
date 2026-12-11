@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { Calendar, Driver, RaceResult } from './types'
+import type { Calendar, Driver, DriverStandings, RaceResult } from './types'
 
 export async function getCalendar(): Promise<Calendar> {
   const { data } = await apiClient.get<Calendar>('/f1/calendar/current')
@@ -43,5 +43,11 @@ export async function getLiveRaceState(): Promise<RaceState> {
 
 export async function getNextRace() {
   const { data } = await apiClient.get('/f1/races/next')
+  return data
+}
+
+/** Without a season: this year, or last year before the first result is in. */
+export async function getDriverStandings(): Promise<DriverStandings> {
+  const { data } = await apiClient.get<DriverStandings>('/f1/standings/drivers')
   return data
 }

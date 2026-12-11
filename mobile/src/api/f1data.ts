@@ -60,3 +60,14 @@ export async function getLiveRaceState(): Promise<LiveRaceState> {
     return { scCount: 0, vscCount: 0, fastestLapDriverCode: null, fastestLapDuration: null, dnfDriverCodes: [] }
   }
 }
+
+export interface DriverStandings {
+  season: number
+  drivers: Array<{ position: number; driverCode: string; points: number; wins: number }>
+}
+
+/** Drivers' order from stored results: this year, or last year before the first result. */
+export async function getDriverStandings(): Promise<DriverStandings> {
+  const { data } = await apiClient.get<DriverStandings>('/f1/standings/drivers')
+  return data
+}

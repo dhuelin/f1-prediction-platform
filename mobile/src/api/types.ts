@@ -65,6 +65,8 @@ export interface Race {
   round: number
   season: number
   status: RaceStatus
+  /** Weekend with a sprint race (its own prediction, locking earlier). */
+  sprintWeekend?: boolean
 }
 
 export interface RaceResult {

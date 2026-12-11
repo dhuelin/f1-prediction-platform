@@ -64,3 +64,21 @@ export async function submitBet(
   )
   return data
 }
+
+/**
+ * Replaces all of the user's bets for this race in one request: either every
+ * bet is saved or none is. An invalid bet returns 422 with a message that
+ * starts with the bet's name.
+ */
+export async function replaceBets(
+  raceId: string,
+  bets: SubmitBetRequest[],
+  sessionType: SessionType = 'RACE',
+): Promise<BonusBet[]> {
+  const { data } = await apiClient.put<BonusBet[]>(
+    `/predictions/${raceId}/bets`,
+    { bets },
+    { params: { sessionType } },
+  )
+  return data
+}

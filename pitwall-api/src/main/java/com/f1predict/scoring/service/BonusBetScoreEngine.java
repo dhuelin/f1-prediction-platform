@@ -61,12 +61,14 @@ public class BonusBetScoreEngine {
 
     private boolean evaluate(BetData bet, RaceResultData result) {
         return switch (bet.betType()) {
-            case "FASTEST_LAP" -> bet.betValue() != null && bet.betValue().equals(result.fastestLapDriver());
+            case "FASTEST_LAP" -> bet.betValue() != null && bet.betValue().equalsIgnoreCase(result.fastestLapDriver());
             case "DNF_DSQ_DNS" -> result.dnfDsqDnsDrivers() != null
                 && result.dnfDsqDnsDrivers().contains(bet.betValue());
             case "SC_DEPLOYED" -> {
                 boolean scHappened = result.safetyCarsDeployed() > 0;
-                yield "true".equalsIgnoreCase(bet.betValue()) == scHappened;
+                // Older clients sent YES/NO; the API now stores true/false.
+                String v = bet.betValue() == null ? "" : bet.betValue().trim();
+                yield ("true".equalsIgnoreCase(v) || "yes".equalsIgnoreCase(v)) == scHappened;
             }
             case "SC_COUNT" -> {
                 try {

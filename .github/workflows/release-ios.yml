@@ -30,6 +30,10 @@ jobs:
       workspace: ios/PitwallGuru.xcworkspace
       scheme: PitwallGuru
       team-id: P46W22T3X8
+      # Xcode 27 builds must use the UIScene life cycle on iOS 27, which Expo
+      # SDK 55 lacks: 1.1.0 (2), built with Xcode 27, crashed at launch.
+      # Stay on Xcode 26 until the move to Expo SDK 58 (#274).
+      xcode-version: '26'
       node-version: '22'
       node-cache-dependency-path: mobile/package-lock.json
       # Build numbers = run number + 100, clear of the hand-made builds 1 and 2.

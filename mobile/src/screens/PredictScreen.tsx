@@ -542,8 +542,8 @@ export default function PredictScreen() {
     </View>
   )
 
-  // Locked or saved: read-only summary.
-  if (isLocked || (showSummary && savedCodes)) {
+  // Locked (by the server or by the clock) or saved: read-only summary.
+  if (isLocked || closed || (showSummary && savedCodes)) {
     const codes = savedCodes ?? []
     return (
       <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
@@ -551,7 +551,10 @@ export default function PredictScreen() {
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}>
           {intro}
           <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>{isLocked ? 'Your locked prediction' : `Your top ${codes.length}`}</Text>
+            <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>{isLocked || closed ? 'Your locked prediction' : `Your top ${codes.length}`}</Text>
+            {codes.length === 0 && (
+              <Text style={[styles.body, { color: c.textMuted }]}>Predictions are locked. You didn’t make one for this race.</Text>
+            )}
             {codes.map((code, i) => (
               <View key={code} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
                 <Text style={[styles.pos, { color: rawColors.primary }]}>{i + 1}</Text>

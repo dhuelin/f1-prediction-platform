@@ -243,6 +243,11 @@ function PickerSheet({ visible, title, options, selected, onChoose, onClose }: {
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={{ padding: spacing.md, paddingBottom: insets.bottom + spacing.xl }}>
+          {options.length === 0 && (
+            <Text style={{ color: c.textMuted, fontSize: typography.sizes.base, paddingVertical: spacing.lg, textAlign: 'center' }}>
+              Nothing to pick yet. The list fills in once the season’s line-up is known.
+            </Text>
+          )}
           {options.map(o => (
             <Pressable
               key={o.value}

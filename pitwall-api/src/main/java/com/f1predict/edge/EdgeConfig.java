@@ -1,5 +1,6 @@
 package com.f1predict.edge;
 
+import com.f1predict.auth.api.AuthDirectory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -47,8 +48,10 @@ public class EdgeConfig {
     }
 
     @Bean
-    public FilterRegistrationBean<EdgeFilter> edgeFilterRegistration(@Value("${jwt.secret}") String jwtSecret) {
-        FilterRegistrationBean<EdgeFilter> bean = new FilterRegistrationBean<>(new EdgeFilter(jwtSecret, joinLimiter));
+    public FilterRegistrationBean<EdgeFilter> edgeFilterRegistration(@Value("${jwt.secret}") String jwtSecret,
+                                                                   AuthDirectory authDirectory) {
+        FilterRegistrationBean<EdgeFilter> bean = new FilterRegistrationBean<>(
+            new EdgeFilter(jwtSecret, joinLimiter, authDirectory::exists));
         bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
         return bean;
     }

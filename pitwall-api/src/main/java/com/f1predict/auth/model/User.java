@@ -42,7 +42,7 @@ public class User {
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = Emails.normalise(email);
     }
 
     public String getPasswordHash() {

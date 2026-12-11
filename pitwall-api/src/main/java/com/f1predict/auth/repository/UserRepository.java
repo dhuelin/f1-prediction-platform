@@ -1,5 +1,6 @@
 package com.f1predict.auth.repository;
 
+import com.f1predict.auth.model.Emails;
 import com.f1predict.auth.model.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -7,8 +8,22 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
-    Optional<User> findByEmail(String email);
+    /** Case-insensitive: the address is normalised the way User.setEmail stores it. */
+    default Optional<User> findByEmail(String email) {
+        return findUserByEmail(Emails.normalise(email));
+    }
+
+    /** Case-insensitive, like {@link #findByEmail}. */
+    default boolean existsByEmail(String email) {
+        return existsUserByEmail(Emails.normalise(email));
+    }
+
+    /** Exact match on the stored (normalised) address; use findByEmail. */
+    Optional<User> findUserByEmail(String email);
+
+    /** Exact match on the stored (normalised) address; use existsByEmail. */
+    boolean existsUserByEmail(String email);
+
     Optional<User> findByUsername(String username);
-    boolean existsByEmail(String email);
     boolean existsByUsername(String username);
 }

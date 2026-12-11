@@ -110,6 +110,27 @@ class ScoringOrchestratorTest {
     }
 
     @Test
+    void memberDeletedWhileScoring_getsNoScoreWritten() {
+        // #204: the account is deleted (and its scores cleaned up) after the
+        // member list was read but before the scores are saved.
+        UUID deleted = UUID.randomUUID();
+        when(leagueClient.getMembers(leagueId)).thenReturn(
+            List.of(new LeagueMemberData(userId, 0), new LeagueMemberData(deleted, 0)),
+            List.of(new LeagueMemberData(userId, 0)));
+        when(predictionClient.getPredictions("2026-10", "RACE")).thenReturn(List.of(
+            new PredictionData(userId, "RACE", List.of("VER"), List.of(), null),
+            new PredictionData(deleted, "RACE", List.of("VER"), List.of(), null)));
+
+        orchestrator.scoreRace("2026-10", SessionCompleteEvent.SessionType.RACE,
+            List.of(new RaceResultFinalEvent.DriverResult("VER", 1, RaceResultFinalEvent.DriverStatus.CLASSIFIED)),
+            null, 0, false, false, 10);
+
+        ArgumentCaptor<List<RaceScore>> captor = ArgumentCaptor.forClass(List.class);
+        verify(raceScoreRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(RaceScore::getUserId).containsExactly(userId);
+    }
+
+    @Test
     void partialDistance_halvesAllPoints() {
         // VER predicted 1st, actually 1st → 10 topN pts; no bets
         when(predictionClient.getPredictions("2026-01", "RACE")).thenReturn(List.of(

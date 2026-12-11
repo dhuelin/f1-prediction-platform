@@ -12,6 +12,7 @@ public interface RaceScoreRepository extends JpaRepository<RaceScore, UUID> {
     List<RaceScore> findByLeagueId(UUID leagueId);
     List<RaceScore> findByUserId(UUID userId);
     List<RaceScore> findByUserIdAndLeagueId(UUID userId, UUID leagueId);
+    List<RaceScore> findByUserIdAndRaceId(UUID userId, String raceId);
 
     @Query("SELECT COALESCE(SUM(r.totalPoints), 0) FROM RaceScore r WHERE r.userId = :userId AND r.leagueId = :leagueId")
     int sumPointsByUserIdAndLeagueId(UUID userId, UUID leagueId);

@@ -16,6 +16,18 @@ export async function getRaceResults(raceId: string): Promise<RaceResult[]> {
   return data
 }
 
+export interface LiveDriverPosition {
+  driverNumber: number
+  driverCode: string
+  position: number
+}
+
+/** Latest positions of the running session; empty when nothing is live. */
+export async function getLivePositions(): Promise<LiveDriverPosition[]> {
+  const { data } = await apiClient.get<{ positions: LiveDriverPosition[] }>('/f1/live/positions')
+  return data.positions ?? []
+}
+
 export interface RaceState {
   scCount: number
   vscCount: number

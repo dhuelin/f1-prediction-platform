@@ -1,5 +1,7 @@
 package com.f1predict.scoring.service;
 
+import com.f1predict.auth.api.AuthDirectory;
+import com.f1predict.auth.api.UserSummary;
 import com.f1predict.integration.f1data.F1DataClient;
 import com.f1predict.integration.f1data.LivePositionData;
 import com.f1predict.scoring.internal.LeagueLookup;
@@ -8,10 +10,14 @@ import com.f1predict.scoring.dto.*;
 import com.f1predict.scoring.repository.RaceScoreRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ProjectedScoreService {
@@ -23,12 +29,15 @@ public class ProjectedScoreService {
     private final LeagueLookup leagueLookup;
     private final ProximityScoreEngine proximityEngine;
     private final RaceScoreRepository raceScoreRepository;
+    private final AuthDirectory auth;
 
     public ProjectedScoreService(F1DataClient f1DataClient,
                                   PredictionLookup predictionLookup,
                                   LeagueLookup leagueLookup,
                                   ProximityScoreEngine proximityEngine,
-                                  RaceScoreRepository raceScoreRepository) {
+                                  RaceScoreRepository raceScoreRepository,
+                                  AuthDirectory auth) {
+        this.auth = auth;
         this.f1DataClient = f1DataClient;
         this.predictionLookup = predictionLookup;
         this.leagueLookup = leagueLookup;
@@ -40,8 +49,17 @@ public class ProjectedScoreService {
      * Computes projected race points for each league member based on current live positions.
      * Bonus bets are excluded — live bet state is unavailable mid-race.
      * Results are not persisted; they are ephemeral snapshots.
+     *
+     * Only members may ask: the entries carry usernames, and a private league's
+     * roster is members-only (as on GET /leagues/{id}/members).
      */
-    public List<ProjectedStandingEntry> computeProjected(String raceId, UUID leagueId, int raceNumber) {
+    public List<ProjectedStandingEntry> computeProjected(String raceId, UUID leagueId, int raceNumber,
+                                                         UUID requesterId) {
+        List<LeagueMemberData> members = leagueLookup.getMembers(leagueId);
+        if (members.stream().noneMatch(m -> m.userId().equals(requesterId))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a member of this league");
+        }
+
         List<LivePositionData> livePositions = f1DataClient.getLivePositions();
         if (livePositions.isEmpty()) {
             log.debug("No live positions available — projected score unavailable for race {}", raceId);
@@ -59,8 +77,12 @@ public class ProjectedScoreService {
             return List.of();
         }
 
-        List<LeagueMemberData> members = leagueLookup.getMembers(leagueId);
         ScoringConfigData config = leagueLookup.getConfig(leagueId, raceNumber);
+
+        Map<UUID, String> usernames = auth
+                .getUsers(members.stream().map(LeagueMemberData::userId).toList())
+                .stream()
+                .collect(Collectors.toMap(UserSummary::userId, UserSummary::username));
 
         return members.stream().map(member -> {
             PredictionData prediction = predictions.stream()
@@ -75,7 +97,8 @@ public class ProjectedScoreService {
             }
 
             int currentPoints = raceScoreRepository.sumPointsByUserIdAndLeagueId(member.userId(), leagueId);
-            return new ProjectedStandingEntry(member.userId(), projectedPoints, currentPoints);
+            return new ProjectedStandingEntry(member.userId(),
+                    usernames.getOrDefault(member.userId(), "(unknown)"), projectedPoints, currentPoints);
         }).toList();
     }
 }

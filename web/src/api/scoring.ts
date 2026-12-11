@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { ProjectedStanding } from './types'
+import type { MyRaceScore, ProjectedStanding } from './types'
 
 /**
  * A user's total points balance in a league.
@@ -32,5 +32,11 @@ export async function getProjectedScores(
     `/scores/races/${raceId}/projected`,
     { params: { leagueId, raceNumber } },
   )
+  return data
+}
+
+/** Every race score of the signed-in user, one per race, league and session. */
+export async function getMyRaceScores(): Promise<MyRaceScore[]> {
+  const { data } = await apiClient.get<MyRaceScore[]>('/scores/me/races')
   return data
 }

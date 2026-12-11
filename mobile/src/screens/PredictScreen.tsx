@@ -589,6 +589,9 @@ export default function PredictScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled">
         {intro}
 
+        {/* After the lock nothing here can be changed, not only Save. */}
+        <View pointerEvents={closed ? 'none' : 'auto'} accessibilityElementsHidden={closed}
+          importantForAccessibility={closed ? 'no-hide-descendants' : 'auto'} style={closed ? { opacity: 0.5 } : undefined}>
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>{`Your top ${depth} (${picks.length}/${depth})`}</Text>
           <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.xs }]}>Start from:</Text>
@@ -699,6 +702,7 @@ export default function PredictScreen() {
             })}
           </View>
         )}
+        </View>
       </ScrollView>
 
       <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + spacing.md }]}>

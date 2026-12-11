@@ -46,8 +46,13 @@ export const useAuthStore = create<AuthState>((set) => ({
   clearAuth: async (options) => {
     const accountDeleted = options?.accountDeleted ?? false
     if (!accountDeleted && useAuthStore.getState().accessToken) {
+      // Bounded: getDevicePushTokenAsync can stall (simulator, APNs hiccup),
+      // and sign-out must never hang on it.
       const { unregisterPushNotifications } = await import('@/notifications/push')
-      await unregisterPushNotifications()
+      await Promise.race([
+        unregisterPushNotifications(),
+        new Promise<void>(resolve => setTimeout(resolve, 3000)),
+      ])
     }
     await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)

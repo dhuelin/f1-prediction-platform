@@ -620,6 +620,7 @@ jobs:
           ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'mkdir -p ~/f1predict-test'
           scp docker-compose.yml docker-compose.test.yml \
             infra/backup-db.sh infra/consolidate-databases.sh \
+            .github/deploy/nginx-test.conf \
             ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:~/f1predict-test/
 
       - name: Bootstrap test .env (generate secrets if missing)
@@ -781,23 +782,44 @@ jobs:
               -f docker-compose.yml -f docker-compose.test.yml up -d pitwall-api
           '
 
-      - name: Check nginx config for test.pitwall.guru
+      - name: Install nginx config for test.pitwall.guru
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
+          # Keeps the test site in step with .github/deploy/nginx-test.conf, the
+          # same safe way the production step does: back up, install, nginx -t,
+          # reload only on success, otherwise restore. Before this the test site
+          # was a hand-made copy that never got repo changes (e.g. /invites, #179).
+          # Touches the test site only, and never fails the deploy.
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
-            if [ -f /etc/nginx/sites-enabled/nginx-test.conf ] || \
-               nginx -T 2>/dev/null | grep -q "test.pitwall.guru"; then
-              echo "  nginx: test.pitwall.guru configured ✓"
-            else
-              echo "::warning::nginx not yet configured for test.pitwall.guru."
-              echo "  One-time setup required (run once as root on the VPS):"
-              echo "    sudo cp ~/f1predict-test/../nginx-test.conf /etc/nginx/sites-enabled/nginx-test.conf"
-              echo "    sudo nginx -t && sudo systemctl reload nginx"
-              echo "  Config file: .github/deploy/nginx-test.conf in this repo"
+            set -uo pipefail
+            if ! sudo -n true 2>/dev/null; then
+              echo "::warning::test nginx config not installed -- the deploy user cannot sudo."
+              echo "  Apply ~/f1predict-test/nginx-test.conf by hand (replace DEPLOY_USER in its root path)."
+              exit 0
             fi
-          ' || true
+
+            # Install over whichever enabled file already serves test.pitwall.guru,
+            # so there is never a second server block for the same name.
+            SITE=$(sudo grep -l "server_name test.pitwall.guru" /etc/nginx/sites-enabled/* 2>/dev/null | head -n1)
+            SITE=${SITE:-/etc/nginx/sites-enabled/nginx-test.conf}
+            PREV=~/f1predict-test/nginx-test.conf.prev   # outside sites-enabled, see the prod step
+
+            TMP=$(mktemp)
+            sed "s|/home/DEPLOY_USER|$HOME|g" ~/f1predict-test/nginx-test.conf > "$TMP"
+            sudo cp -a "$SITE" "$PREV" 2>/dev/null || true
+            sudo install -m 644 "$TMP" "$SITE"
+            rm -f "$TMP"
+
+            if sudo nginx -t 2>&1 | sed "s/^/    /"; then
+              sudo systemctl reload nginx && echo "  nginx: test site installed at $SITE and reloaded"
+            else
+              echo "::error::nginx -t failed with the test config; restoring the previous one, not reloading"
+              if [ -f "$PREV" ]; then sudo install -m 644 "$PREV" "$SITE"; else sudo rm -f "$SITE"; fi
+              exit 1
+            fi
+          ' || echo "::warning::test nginx step did not complete -- see above. Production is unaffected."
 
       - name: Post-deploy smoke test (test env)
         env:

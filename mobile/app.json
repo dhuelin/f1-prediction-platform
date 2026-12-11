@@ -41,8 +41,7 @@
       [
         "expo-build-properties",
         {
-          "ios": { "deploymentTarget": "16.4" },
-          "android": { "compileSdkVersion": 35, "targetSdkVersion": 35 }
+          "ios": { "deploymentTarget": "16.4" }
         }
       ],
       ["./plugins/withPodsDeploymentTarget", { "target": "16.4" }]

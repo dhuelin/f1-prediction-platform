@@ -6,7 +6,6 @@ import apiClient from '@/api/client'
 // ---- Foreground notification behaviour ----
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
     shouldShowBanner: true,

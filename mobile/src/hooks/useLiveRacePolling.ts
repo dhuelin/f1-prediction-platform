@@ -55,7 +55,7 @@ export function useLiveRacePolling({
 
   // Track last serialized positions to skip no-op updates.
   const lastPositionsRef = useRef<string>('')
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState)
+  const appStateRef = useRef<string | null | undefined>(AppState.currentState)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // The league being shown. Switching league must replace the leaderboard at

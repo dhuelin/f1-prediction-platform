@@ -50,7 +50,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             to="/"
             className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-text-primary hover:opacity-80 transition-opacity"
           >
-            <img src="/favicon.svg" alt="" width={26} height={26} className="rounded-md" />
+            <img src="/logo-mark.png" alt="" width={28} height={28} className="rounded-md" />
             <span>Pitwall <span className="text-brand">Guru</span></span>
           </Link>
 

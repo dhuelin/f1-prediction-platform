@@ -77,6 +77,7 @@ export function RegisterPage() {
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="mb-8 text-center">
+          <img src="/logo-mark.png" alt="" width={72} height={72} className="mx-auto mb-4 rounded-2xl" />
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
             Pitwall <span className="text-brand">Guru</span>
           </h1>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AccessibilityInfo, Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { AccessibilityInfo, Alert, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Google from 'expo-auth-session/providers/google'
@@ -95,6 +95,7 @@ export default function LoginScreen({ navigation }: Props) {
   return (
     <ScreenWrapper scrollable padded>
       <View style={styles.header}>
+        <Image source={require('../../../assets/logo-mark.png')} style={styles.logo} accessibilityIgnoresInvertColors />
         <Text style={[styles.title, { color: colors.primary }]}>PITWALL GURU</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Sign in to your account</Text>
       </View>
@@ -183,6 +184,7 @@ export default function LoginScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   header: { marginBottom: 32, marginTop: 24 },
+  logo: { width: 88, height: 88, borderRadius: 20, alignSelf: 'center', marginBottom: 16 },
   title: { fontSize: 32, fontWeight: '800', letterSpacing: 2, textAlign: 'center' },
   subtitle: { fontSize: 15, textAlign: 'center', marginTop: 8 },
   disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 32 },

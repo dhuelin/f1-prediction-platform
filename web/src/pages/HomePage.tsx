@@ -8,6 +8,7 @@ import * as scoringApi from '@/api/scoring'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
 import { LinkButton } from '@/components/ui/Button'
+import { Stripes } from '@/components/brand/Brand'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
@@ -195,20 +196,21 @@ function RaceHero({
   const live = race.status === 'live'
   return (
     <section className="ink relative overflow-hidden rounded-2xl bg-surface p-5 lg:p-7" aria-labelledby="next-race">
-      <div className="flex items-center gap-3">
+      <Stripes className="h-[150px] w-[150px] lg:h-[250px] lg:w-[250px]" />
+      <div className="relative flex items-center gap-3">
         {live && <Badge variant="live" dot>{t('home.live')}</Badge>}
         <p className="font-display text-sm font-semibold uppercase tracking-[0.08em] text-brand">
           {t('home.roundDate', { round: race.round, date: formatDate(race.raceDateTime) })}
         </p>
       </div>
-      <h2 id="next-race" className="mt-1.5 font-display text-[44px] font-bold italic uppercase leading-none text-text-primary lg:text-[56px]">
+      <h2 id="next-race" className="relative mt-1.5 font-display text-[44px] font-bold italic uppercase leading-none text-text-primary lg:text-[56px]">
         {race.country}
       </h2>
-      <p className="mt-1.5 text-[13px] text-text-secondary">
+      <p className="relative mt-1.5 text-[13px] text-text-secondary">
         {t('home.raceLine', { name: race.name, circuit: race.circuitName, city: race.city })}
       </p>
 
-      <div className="mt-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:gap-8">
+      <div className="relative mt-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:gap-8">
         {live ? (
           <p className="max-w-sm text-sm text-text-secondary">{t('home.liveBody')}</p>
         ) : (

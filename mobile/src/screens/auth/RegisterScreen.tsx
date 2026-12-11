@@ -8,11 +8,13 @@ import { useAuthStore } from '@/store/authStore'
 import { register } from '@/api/auth'
 import { typography } from '@/theme/tokens'
 import type { AuthStackParamList } from '@/navigation/AuthNavigator'
+import { useT } from '@/i18n'
 
 type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'Register'> }
 
 export default function RegisterScreen({ navigation }: Props) {
   const { colors } = useTheme()
+  const t = useT()
   const { signIn } = useAuthStore()
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
@@ -21,15 +23,15 @@ export default function RegisterScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(false)
 
   const handleRegister = async () => {
-    if (!displayName || !email || !password || !confirm) { Alert.alert('Error', 'All fields required'); return }
-    if (password !== confirm) { Alert.alert('Error', 'Passwords do not match'); return }
-    if (password.length < 8) { Alert.alert('Error', 'Password must be at least 8 characters'); return }
+    if (!displayName || !email || !password || !confirm) { Alert.alert(t('common.error'), t('register.allRequired')); return }
+    if (password !== confirm) { Alert.alert(t('common.error'), t('register.passwordMismatch')); return }
+    if (password.length < 8) { Alert.alert(t('common.error'), t('register.passwordTooShort')); return }
     setLoading(true)
     try {
       const resp = await register(email.trim().toLowerCase(), password, displayName.trim())
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      Alert.alert('Registration Failed', e?.response?.data?.message ?? 'Please try again')
+      Alert.alert(t('register.failedTitle'), e?.response?.data?.message ?? t('common.tryAgain'))
     } finally {
       setLoading(false)
     }
@@ -38,19 +40,20 @@ export default function RegisterScreen({ navigation }: Props) {
   return (
     <ScreenWrapper scrollable padded>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.primary }]}>CREATE ACCOUNT</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{t('register.title')}</Text>
       </View>
 
-      <TextInput label="Display Name" value={displayName} onChangeText={setDisplayName} autoComplete="name" placeholder="Max Verstappen" />
-      <TextInput label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" placeholder="you@example.com" />
-      <TextInput label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" placeholder="••••••••" />
-      <TextInput label="Confirm Password" value={confirm} onChangeText={setConfirm} secureTextEntry placeholder="••••••••" />
+      <TextInput label={t('register.displayNameLabel')} value={displayName} onChangeText={setDisplayName} autoComplete="name" placeholder={t('register.displayNamePlaceholder')} />
+      <TextInput label={t('login.emailLabel')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" placeholder={t('login.emailPlaceholder')} />
+      <TextInput label={t('login.passwordLabel')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" placeholder="••••••••" />
+      <TextInput label={t('register.confirmLabel')} value={confirm} onChangeText={setConfirm} secureTextEntry placeholder="••••••••" />
 
-      <Button label="Create Account" onPress={handleRegister} loading={loading} fullWidth />
+      <Button label={t('register.submit')} onPress={handleRegister} loading={loading} fullWidth />
 
       <TouchableOpacity onPress={() => navigation.navigate('Login')} style={{ marginTop: 24, alignItems: 'center' }}>
         <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.sm }}>
-          Already have an account? <Text style={{ color: colors.primary, fontWeight: '600' }}>Sign In</Text>
+          {t('register.haveAccount')}{' '}
+          <Text style={{ color: colors.brandText, fontWeight: '600' }}>{t('login.submit')}</Text>
         </Text>
       </TouchableOpacity>
     </ScreenWrapper>
@@ -59,5 +62,5 @@ export default function RegisterScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   header: { marginBottom: 32, marginTop: 24 },
-  title: { fontSize: 28, fontWeight: '800', letterSpacing: 1.5, textAlign: 'center' },
+  title: { fontFamily: typography.display, fontSize: 36, lineHeight: 38 },
 })

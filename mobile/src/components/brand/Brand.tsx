@@ -34,6 +34,7 @@ export function Wordmark({ height = 36 }: { height?: number }) {
         : require('../../../assets/wordmark-on-light.png')}
       style={{ height, width: Math.round(height * RATIO) }}
       resizeMode="contain"
+      accessible
       accessibilityRole="header"
       accessibilityLabel="Pitwall Guru"
       accessibilityIgnoresInvertColors

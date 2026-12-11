@@ -92,6 +92,7 @@
 
 /* Hero surfaces (Home hero, Live scoreboard, Sign in) stay dark in light mode. */
 .ink {
+  color-scheme: dark; /* autofill, caret and scrollbars match the dark surface */
   --c-bg: 13 15 17; /* #0D0F11 */
   --c-surface: 21 24 28; /* #15181C */
   --c-surface-raised: 29 33 38; /* #1D2126 */

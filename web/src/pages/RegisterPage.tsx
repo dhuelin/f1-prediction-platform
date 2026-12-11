@@ -63,7 +63,7 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthShell subtitle={t('register.subtitle')}>
+    <AuthShell title={t('register.pageTitle')} subtitle={t('register.subtitle')}>
           {/* API error banner */}
           {error && (
             <div
@@ -134,7 +134,7 @@ export function RegisterPage() {
           </form>
         <p className="mt-5 text-center text-sm text-text-secondary">
           {t('register.haveAccount')}{' '}
-          <Link to="/login" state={location.state} className="text-brand underline underline-offset-2">
+          <Link to="/login" state={location.state} className="font-semibold text-brand underline underline-offset-2">
             {t('login.submit')}
           </Link>
         </p>

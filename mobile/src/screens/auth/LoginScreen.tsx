@@ -96,9 +96,8 @@ export default function LoginScreen({ navigation }: Props) {
   }
 
   return (
-    <ScreenWrapper scrollable padded>
+    <ScreenWrapper scrollable padded backdrop={<Stripes style={styles.stripes} />}>
       <View style={styles.header}>
-        <Stripes style={styles.stripes} />
         <Emblem size={104} />
         <View style={styles.wordmark}><Wordmark height={38} /></View>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('login.tagline')}</Text>
@@ -187,9 +186,9 @@ export default function LoginScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  header: { marginBottom: 28, marginTop: 32 },
-  // Bleeds to the screen's top right corner, past the wrapper's 16 px padding.
-  stripes: { position: 'absolute', right: -16, top: -48 },
+  // In the wrapper's backdrop: the screen's top right corner, under the status bar.
+  stripes: { position: 'absolute', right: 0, top: 0 },
+  header: { marginBottom: 28, marginTop: 56 },
   wordmark: { marginTop: 16 },
   subtitle: { fontSize: 17, marginTop: 12 },
   disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 32 },

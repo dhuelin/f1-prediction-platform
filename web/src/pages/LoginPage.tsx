@@ -60,7 +60,7 @@ export function LoginPage() {
   }
 
   return (
-    <AuthShell subtitle={t('login.tagline')}>
+    <AuthShell title={t('login.pageTitle')} subtitle={t('login.tagline')}>
           {accountDeleted && (
             <div className="mb-4 rounded-xl border border-success/30 bg-success-tint px-4 py-3 text-sm text-success" role="status">
               {t('login.accountDeleted')}

@@ -20,6 +20,7 @@ translation glossary ([LOCALISATION.md](LOCALISATION.md)).
 | **League** | A group of players with its own scoring rules | Group, competition |
 | **Public league** / **Private league** | Anyone can find and join it / joined by invite only | Open, closed |
 | **Invite code** / **Invite link** | How someone joins a private league | Join code, key |
+| **Rule set** | A ready-made set of league rules picked when creating a league: Classic, Casual, Expert, High stakes | Preset, template, mode |
 | **Admin** | The member who manages a league's rules and members | Owner, host |
 | **Member** | A player in a league | Participant |
 | **Standings** | The league table, by points | Leaderboard, ranking |

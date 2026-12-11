@@ -1,0 +1,22 @@
+name: Cloudflare token check (temporary)
+on:
+  push:
+    branches: [bugfix/cf-token-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify token and account (read-only)
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "token set: $([ -n "$TOKEN" ] && echo yes || echo no), account set: $([ -n "$ACCOUNT" ] && echo yes || echo no)"
+          echo "--- user token verify"
+          curl -s -H "Authorization: Bearer $TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify | jq '{success, status: .result.status, errors}'
+          echo "--- account token verify"
+          curl -s -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/tokens/verify" | jq '{success, status: .result.status, errors}'
+          echo "--- pages projects"
+          curl -s -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/pages/projects" | jq '{success, errors, projects: [.result[]?.name]}'

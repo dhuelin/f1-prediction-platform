@@ -1,6 +1,8 @@
 package com.f1predict.auth.service;
 
 import com.f1predict.auth.dto.AuthResponse;
+import com.f1predict.auth.exception.EmailAlreadyExistsException;
+import com.f1predict.auth.exception.InvalidCredentialsException;
 import com.f1predict.auth.model.OAuthAccount;
 import com.f1predict.auth.model.User;
 import com.f1predict.auth.repository.OAuthAccountRepository;
@@ -22,8 +24,15 @@ public class OAuth2Service {
         this.authService = authService;
     }
 
+    /**
+     * Signs in with a provider account, creating or linking a user on first use.
+     *
+     * An existing user is linked by email only when both sides have verified that
+     * address: otherwise someone could register a victim's email with a password
+     * and take over the account when the victim later signs in with Google/Apple.
+     */
     @Transactional
-    public AuthResponse handleOAuth(String email, String providerSubject,
+    public AuthResponse handleOAuth(String email, boolean emailVerified, String providerSubject,
                                     OAuthAccount.OAuthProvider provider, String name) {
         return oauthAccountRepository
             .findByProviderAndProviderSubject(provider, providerSubject)
@@ -32,7 +41,16 @@ public class OAuth2Service {
                 // On first login email is always present; on repeat logins OAuthAccount already exists
                 // Guard defensively in case email is null
                 User user;
+                if (email != null && !emailVerified) {
+                    throw new InvalidCredentialsException("Your " + provider.name().charAt(0)
+                        + provider.name().substring(1).toLowerCase() + " email isn't verified.");
+                }
                 if (email != null) {
+                    userRepository.findByEmail(email).ifPresent(existing -> {
+                        if (!existing.isEmailVerified()) {
+                            throw new EmailAlreadyExistsException(email);
+                        }
+                    });
                     user = userRepository.findByEmail(email)
                         .orElseGet(() -> {
                             User newUser = new User();

@@ -8,6 +8,7 @@ import com.f1predict.auth.dto.RefreshRequest;
 import com.f1predict.auth.dto.RegisterRequest;
 import com.f1predict.auth.dto.ResetPasswordRequest;
 import com.f1predict.auth.dto.UserProfileResponse;
+import com.f1predict.auth.exception.InvalidTokenException;
 import com.f1predict.auth.model.OAuthAccount;
 import com.f1predict.auth.service.AppleTokenVerifier;
 import com.f1predict.auth.service.AuthService;
@@ -112,16 +113,26 @@ public class AuthController {
 
     @PostMapping("/oauth/google/callback")
     public AuthResponse googleCallback(@Valid @RequestBody OAuthCallbackRequest request) throws Exception {
-        var claims = googleTokenVerifier.verify(request.idToken());
+        GoogleTokenVerifier.GoogleClaims claims;
+        try {
+            claims = googleTokenVerifier.verify(request.idToken());
+        } catch (Exception e) {
+            throw new InvalidTokenException();   // 401, not 500, for a bad or expired token
+        }
         return oauth2Service.handleOAuth(
-            claims.email(), claims.subject(), OAuthAccount.OAuthProvider.GOOGLE, claims.name());
+            claims.email(), claims.emailVerified(), claims.subject(), OAuthAccount.OAuthProvider.GOOGLE, claims.name());
     }
 
     @PostMapping("/oauth/apple/callback")
     public AuthResponse appleCallback(@Valid @RequestBody OAuthCallbackRequest request) throws Exception {
-        var claims = appleTokenVerifier.verify(request.idToken());
+        AppleTokenVerifier.AppleClaims claims;
+        try {
+            claims = appleTokenVerifier.verify(request.idToken());
+        } catch (Exception e) {
+            throw new InvalidTokenException();
+        }
         return oauth2Service.handleOAuth(
-            claims.email(), claims.subject(), OAuthAccount.OAuthProvider.APPLE,
+            claims.email(), claims.emailVerified(), claims.subject(), OAuthAccount.OAuthProvider.APPLE,
             claims.name() != null ? claims.name() : "Apple User");
     }
 }

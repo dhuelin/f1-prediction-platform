@@ -184,6 +184,16 @@ export default function LeagueDetailScreen() {
             <Button label="Share invite" onPress={shareInvite} fullWidth />
           </View>
         )}
+        {isAdmin && league && (
+          <View style={styles.shareRow}>
+            <Button
+              label="Scoring rules"
+              variant="outline"
+              onPress={() => navigation.navigate('LeagueSettings', { leagueId: league.id, leagueName: league.name })}
+              fullWidth
+            />
+          </View>
+        )}
       </View>
 
       <FlatList

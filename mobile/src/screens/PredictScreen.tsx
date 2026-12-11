@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Badge, Button, Card, Loader } from '@/components/ui'
@@ -10,7 +10,7 @@ import { getConfig, getMyLeagues } from '@/api/leagues'
 import { getUserBalance } from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
 import { spacing, typography, colors as rawColors } from '@/theme/tokens'
-import type { BetType, BonusBet, Driver, League, Race, SubmitBetRequest } from '@/api/types'
+import type { BetType, BonusBet, Driver, League, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import { raceLabel, useShareCard } from '@/share/ShareCard'
 
 // Same model as the web predict page (#180): tap drivers in finishing order,
@@ -138,6 +138,12 @@ export default function PredictScreen() {
   const [notice, setNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [startingFrom, setStartingFrom] = useState<string | null>(null)
+  // Grand Prix or sprint. The sprint only exists on a sprint weekend; the ref
+  // lets load() read the choice without being re-created for it.
+  const [session, setSession] = useState<SessionType>('RACE')
+  const sessionRef = useRef<SessionType>('RACE')
+  // Leagues that score sprints (null = some configs didn't load).
+  const [sprintLeagueCount, setSprintLeagueCount] = useState<number | null>(null)
 
   // Unsaved edits: a tab switch must not reload over them.
   const dirty = useRef(false)
@@ -182,6 +188,7 @@ export default function PredictScreen() {
         for (const t of BET_TYPES) if (active[ACTIVE_BET_KEYS[t]] === true) types.add(t)
       }
       setEnabledBets(types)
+      setSprintLeagueCount(ok.length === l.length ? ok.filter(x => x.sprintScoringEnabled).length : null)
       if (userId && l.length > 0) {
         const bal = await Promise.allSettled(l.map(league => getUserBalance(userId, league.id)))
         const nums = bal.flatMap(b => (b.status === 'fulfilled' ? [b.value] : []))
@@ -200,15 +207,17 @@ export default function PredictScreen() {
       setSavedCodes(null)
       setSavedBets([])
       setShowSummary(false)
+      const st: SessionType = r?.sprintWeekend ? sessionRef.current : 'RACE'
+      setSession(st)
       if (r) {
-        const existing = await getPrediction(r.id)
+        const existing = await getPrediction(r.id, st)
         if (stale()) return
         if (existing) {
           setHasPrediction(true)
           setIsLocked(existing.locked)
           setSavedCodes(existing.rankedDriverCodes)
           setPicks(existing.rankedDriverCodes.slice(0, dep))
-          const existingBets = await getBets(r.id)
+          const existingBets = await getBets(r.id, st)
           if (stale()) return
           setSavedBets(existingBets)
           setBets(betsFromServer(existingBets))
@@ -221,6 +230,23 @@ export default function PredictScreen() {
       if (!stale()) setLoading(false)
     }
   }, [userId])
+
+  const switchSession = (next: SessionType) => {
+    if (next === session || saving) return
+    const go = () => {
+      sessionRef.current = next
+      dirty.current = false
+      void load()
+    }
+    if (dirty.current) {
+      Alert.alert('Switch without saving?', 'Your changes to this prediction will be lost.', [
+        { text: 'Keep editing', style: 'cancel' },
+        { text: 'Switch', style: 'destructive', onPress: go },
+      ])
+    } else {
+      go()
+    }
+  }
 
   // Reload when the tab gains focus, so a league joined elsewhere counts.
   useFocusEffect(useCallback(() => { if (!dirty.current) void load() }, [load]))
@@ -319,8 +345,8 @@ export default function PredictScreen() {
     setBetErrors({})
     let rankingSaved = false
     try {
-      if (hasPrediction) await updatePrediction(race.id, picks)
-      else await submitPrediction(race.id, picks)
+      if (hasPrediction) await updatePrediction(race.id, picks, session)
+      else await submitPrediction(race.id, picks, session)
       rankingSaved = true
       setHasPrediction(true)
       setSavedCodes(picks)
@@ -332,7 +358,7 @@ export default function PredictScreen() {
           ...bets,
           stakes: Object.fromEntries(BET_TYPES.map(t => [t, Math.max(1, Math.min(stakeMax, bets.stakes[t]))])) as Record<BetType, number>,
         }
-        setSavedBets(await replaceBets(race.id, [...betsToRequest(capped, enabledBets), ...kept]))
+        setSavedBets(await replaceBets(race.id, [...betsToRequest(capped, enabledBets), ...kept], session))
       }
       dirty.current = false
       setShowSummary(true)
@@ -358,7 +384,7 @@ export default function PredictScreen() {
 
   const sharePrediction = () => {
     if (!race || !savedCodes || savedCodes.length === 0) return
-    const raceTitle = raceLabel(race.name)
+    const raceTitle = `${raceLabel(race.name)}${session === 'SPRINT' ? ' Sprint' : ''}`
     void shareCard(
       () => ({
         eyebrow: raceTitle,
@@ -430,9 +456,19 @@ export default function PredictScreen() {
     )
   }
 
-  const lockMs = new Date(race.qualifyingDateTime).getTime() - Date.now()
+  const isSprint = session === 'SPRINT'
+  const lockIso = (isSprint ? race.sprintLockDateTime : null) ?? race.qualifyingDateTime
+  const lockSession = isSprint ? 'sprint qualifying' : 'qualifying'
+  const lockMs = new Date(lockIso).getTime() - Date.now()
   const closed = lockMs <= 0
-  const lockText = formatLockTime(race.qualifyingDateTime)
+  const lockText = formatLockTime(lockIso)
+  const leagueLine = isSprint
+    ? sprintLeagueCount === 0
+      ? 'None of your leagues scores sprints, so this prediction won’t earn points.'
+      : sprintLeagueCount === null
+        ? 'Counts in your leagues that score sprints.'
+        : `Counts in ${sprintLeagueCount === 1 ? '1 league' : `${sprintLeagueCount} leagues`} that score sprints. Each league scores its own top N.`
+    : `Counts in ${leagues.length === 1 ? 'your league' : `all ${leagues.length} of your leagues`}. Each league scores its own top N.`
 
   const chip = (label: string, on: boolean, onPress: () => void, opts: { disabled?: boolean; a11y?: string } = {}) => (
     <Pressable
@@ -480,14 +516,14 @@ export default function PredictScreen() {
   const intro = (
     <View style={styles.section}>
       <Text style={[styles.body, { color: !closed && lockMs < 3600_000 ? rawColors.error : c.textSecondary }]}>
-        {closed ? `Locked at qualifying: ${lockText}` : `Locks at qualifying: ${lockText} (${formatRelative(lockMs)})`}
+        {closed ? `Locked at ${lockSession}: ${lockText}` : `Locks at ${lockSession}: ${lockText} (${formatRelative(lockMs)})`}
       </Text>
       {race.sprintWeekend && (
-        <Text style={[styles.small, { color: c.textMuted }]}>Sprint weekend: this prediction is for the Grand Prix on Sunday.</Text>
+        <View style={[styles.wrap, { marginTop: spacing.xs }]} accessibilityLabel="Session">
+          {(['RACE', 'SPRINT'] as const).map(st => chip(st === 'RACE' ? 'Grand Prix' : 'Sprint', session === st, () => switchSession(st), { disabled: saving }))}
+        </View>
       )}
-      <Text style={[styles.small, { color: c.textMuted }]}>
-        {`Counts in ${leagues.length === 1 ? 'your league' : `all ${leagues.length} of your leagues`}. Each league scores its own top N.`}
-      </Text>
+      <Text style={[styles.small, { color: c.textMuted }]}>{leagueLine}</Text>
       {notice && <Text style={[styles.small, { color: c.textPrimary, marginTop: spacing.xs }]} accessibilityLiveRegion="polite">{notice}</Text>}
     </View>
   )

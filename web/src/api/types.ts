@@ -57,6 +57,8 @@ export interface Race {
   status: RaceStatus
   /** Weekend with a sprint race (its own prediction, locking earlier). */
   sprintWeekend?: boolean
+  /** When sprint predictions lock (sprint qualifying); only on sprint weekends. */
+  sprintLockDateTime?: string | null
 }
 
 export interface RaceResult {

@@ -11,7 +11,7 @@ interface Props extends TextInputProps {
   error?: string
 }
 
-const TextInput = forwardRef<RNTextInput, Props>(({ label, error, style, ...rest }, ref) => {
+const TextInput = forwardRef<React.ComponentRef<typeof RNTextInput>, Props>(({ label, error, style, ...rest }, ref) => {
   const { colors } = useTheme()
   return (
     <View style={styles.wrapper}>

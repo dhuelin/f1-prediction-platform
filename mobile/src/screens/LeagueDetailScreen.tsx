@@ -237,7 +237,7 @@ export default function LeagueDetailScreen() {
             <View style={styles.footer}>
               <Button label="Leave league" variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
             </View>
-          ) : null
+          ) : undefined
         }
       />
       {shareHost}

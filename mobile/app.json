@@ -41,11 +41,10 @@
       [
         "expo-build-properties",
         {
-          "ios": { "deploymentTarget": "16.0" },
-          "android": { "compileSdkVersion": 35, "targetSdkVersion": 35 }
+          "ios": { "deploymentTarget": "16.4" }
         }
       ],
-      ["./plugins/withPodsDeploymentTarget", { "target": "16.0" }]
+      ["./plugins/withPodsDeploymentTarget", { "target": "16.4" }]
     ],
     "extra": {
       "eas": { "projectId": "YOUR_EAS_PROJECT_ID" }

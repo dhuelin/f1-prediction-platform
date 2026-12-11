@@ -10,13 +10,23 @@ import { Badge, Button, Card, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { createLeague, getMyLeagues, joinLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
-import type { League } from '@/api/types'
+import type { League, RuleSet } from '@/api/types'
+import { useT, type MessageId } from '@/i18n'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
 type Nav = NativeStackNavigationProp<LeagueStackParamList, 'Leagues'>
 
+/** The rule sets offered when creating a league (#291); the server owns the numbers. */
+const RULE_SETS: { id: RuleSet; name: MessageId; summary: MessageId }[] = [
+  { id: 'CLASSIC', name: 'leagues.rules.classic', summary: 'leagues.rules.classicSummary' },
+  { id: 'CASUAL', name: 'leagues.rules.casual', summary: 'leagues.rules.casualSummary' },
+  { id: 'EXPERT', name: 'leagues.rules.expert', summary: 'leagues.rules.expertSummary' },
+  { id: 'HIGH_STAKES', name: 'leagues.rules.highStakes', summary: 'leagues.rules.highStakesSummary' },
+]
+
 export default function LeaguesScreen() {
   const { colors: c } = useTheme()
+  const t = useT()
   const navigation = useNavigation<Nav>()
   const [leagues, setLeagues] = useState<League[]>([])
   const [loading, setLoading] = useState(true)
@@ -26,6 +36,7 @@ export default function LeaguesScreen() {
   const [newLeagueName, setNewLeagueName] = useState('')
   // Private by default: friends join with the invite code or link.
   const [createPublic, setCreatePublic] = useState(false)
+  const [createRules, setCreateRules] = useState<RuleSet>('CLASSIC')
   const [actionLoading, setActionLoading] = useState(false)
 
   const load = async () => {
@@ -38,7 +49,7 @@ export default function LeaguesScreen() {
   useFocusEffect(useCallback(() => { load() }, []))
 
   const handleJoin = async () => {
-    if (!inviteCode.trim()) { Alert.alert('Error', 'Enter an invite code'); return }
+    if (!inviteCode.trim()) { Alert.alert(t('common.error'), t('leagues.joinCodeRequired')); return }
     setActionLoading(true)
     try {
       const league = await joinLeague(inviteCode.trim().toUpperCase())
@@ -46,26 +57,28 @@ export default function LeaguesScreen() {
       setShowJoin(false)
       setInviteCode('')
     } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.message ?? 'Invalid invite code')
+      Alert.alert(t('common.error'), e?.response?.data?.message ?? t('leagues.joinCodeInvalid'))
     } finally { setActionLoading(false) }
   }
 
   const handleCreate = async () => {
-    if (!newLeagueName.trim()) { Alert.alert('Error', 'League name required'); return }
+    if (!newLeagueName.trim()) { Alert.alert(t('common.error'), t('leagues.nameRequired')); return }
     setActionLoading(true)
     try {
       const league = await createLeague({
         name: newLeagueName.trim(),
         visibility: createPublic ? 'PUBLIC' : 'PRIVATE',
+        rules: createRules,
       })
       setLeagues(prev => [...prev, league])
       setShowCreate(false)
       setNewLeagueName('')
       setCreatePublic(false)
+      setCreateRules('CLASSIC')
       // The league page shows the invite code and the share button.
       navigation.navigate('LeagueDetail', { leagueId: league.id, leagueName: league.name })
     } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.message ?? 'Failed to create league')
+      Alert.alert(t('common.error'), e?.response?.data?.message ?? t('leagues.createError'))
     } finally { setActionLoading(false) }
   }
 
@@ -75,12 +88,12 @@ export default function LeaguesScreen() {
     <ScreenWrapper>
       {/* Header — no extra paddingTop; ScreenWrapper's SafeAreaView handles the inset */}
       <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-        <Text style={[styles.title, { color: c.textPrimary }]}>My Leagues</Text>
+        <Text style={[styles.title, { color: c.textPrimary }]}>{t('leagues.myLeagues')}</Text>
         <View style={styles.headerActions}>
           <TouchableOpacity
             onPress={() => setShowJoin(true)}
             style={[styles.iconBtn, { backgroundColor: c.surfaceElevated }]}
-            accessibilityLabel="Join a league"
+            accessibilityLabel={t('leagues.joinA11y')}
             accessibilityRole="button"
           >
             <Text style={{ color: c.textPrimary, fontSize: 18, lineHeight: 22 }}>+</Text>
@@ -88,10 +101,10 @@ export default function LeaguesScreen() {
           <TouchableOpacity
             onPress={() => setShowCreate(true)}
             style={[styles.iconBtn, { backgroundColor: c.surfaceElevated }]}
-            accessibilityLabel="Create a league"
+            accessibilityLabel={t('leagues.createA11y')}
             accessibilityRole="button"
           >
-            <Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: '700', lineHeight: 16 }}>NEW</Text>
+            <Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: '700', lineHeight: 16 }}>{t('leagues.new')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -104,16 +117,18 @@ export default function LeaguesScreen() {
           <TouchableOpacity onPress={() => navigation.navigate('LeagueDetail', { leagueId: item.id, leagueName: item.name })}>
             <Card style={styles.leagueCard}>
               <Text style={[styles.leagueName, { color: c.textPrimary }]}>{item.name}</Text>
-              {item.founding && <View style={{ marginBottom: 4 }}><Badge label="Founding league" variant="primary" /></View>}
-              <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{item.memberCount} members · Code: {item.inviteCode}</Text>
+              {item.founding && <View style={{ marginBottom: 4 }}><Badge label={t('leagues.founding')} variant="primary" /></View>}
+              <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{item.inviteCode
+                  ? t('leagues.membersCode', { count: item.memberCount, code: item.inviteCode })
+                  : t('leagues.members', { count: item.memberCount })}</Text>
             </Card>
           </TouchableOpacity>
         )}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={[styles.emptyText, { color: c.textMuted }]}>You're not in any leagues yet.</Text>
-            <Button label="Join a League" onPress={() => setShowJoin(true)} variant="outline" />
-            <Button label="Create a League" onPress={() => setShowCreate(true)} style={{ marginTop: 8 }} />
+            <Text style={[styles.emptyText, { color: c.textMuted }]}>{t('leagues.empty')}</Text>
+            <Button label={t('leagues.joinALeague')} onPress={() => setShowJoin(true)} variant="outline" />
+            <Button label={t('leagues.createALeague')} onPress={() => setShowCreate(true)} style={{ marginTop: 8 }} />
           </View>
         }
       />
@@ -125,16 +140,16 @@ export default function LeaguesScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <View style={[styles.modalSheet, { backgroundColor: c.surface }]}>
-            <Text style={[styles.modalTitle, { color: c.textPrimary }]}>Join League</Text>
+            <Text style={[styles.modalTitle, { color: c.textPrimary }]}>{t('leagues.joinTitle')}</Text>
             <TextInput
-              label="Invite Code"
+              label={t('leagues.inviteCode')}
               value={inviteCode}
               onChangeText={setInviteCode}
               autoCapitalize="characters"
-              placeholder="ABC123"
+              placeholder={t('leagues.inviteCodePlaceholder')}
             />
-            <Button label="Join" onPress={handleJoin} loading={actionLoading} fullWidth />
-            <Button label="Cancel" onPress={() => setShowJoin(false)} variant="ghost" fullWidth style={{ marginTop: 8 }} />
+            <Button label={t('leagues.join')} onPress={handleJoin} loading={actionLoading} fullWidth />
+            <Button label={t('common.cancel')} onPress={() => setShowJoin(false)} variant="ghost" fullWidth style={{ marginTop: 8 }} />
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -146,30 +161,52 @@ export default function LeaguesScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <View style={[styles.modalSheet, { backgroundColor: c.surface }]}>
-            <Text style={[styles.modalTitle, { color: c.textPrimary }]}>Create League</Text>
+            <Text style={[styles.modalTitle, { color: c.textPrimary }]}>{t('leagues.createTitle')}</Text>
             <TextInput
-              label="League Name"
+              label={t('leagues.nameLabel')}
               value={newLeagueName}
               onChangeText={setNewLeagueName}
-              placeholder="Sunday Pitwall Crew"
+              placeholder={t('leagues.namePlaceholder')}
             />
+            <Text style={[styles.sectionLabel, { color: c.textPrimary }]}>{t('leagues.rulesLegend')}</Text>
+            <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginBottom: spacing.sm }}>
+              {t('leagues.rulesHint')}
+            </Text>
+            <View accessibilityRole="radiogroup" style={styles.ruleList}>
+              {RULE_SETS.map(r => {
+                const selected = createRules === r.id
+                return (
+                  <TouchableOpacity
+                    key={r.id}
+                    onPress={() => setCreateRules(r.id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    style={[
+                      styles.ruleOption,
+                      { borderColor: selected ? c.primary : c.border, backgroundColor: selected ? c.surfaceElevated : 'transparent' },
+                    ]}
+                  >
+                    <Text style={{ color: c.textPrimary, fontWeight: '700' }}>{t(r.name)}</Text>
+                    <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginTop: 2 }}>{t(r.summary)}</Text>
+                  </TouchableOpacity>
+                )
+              })}
+            </View>
             <View style={styles.switchRow}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: c.textPrimary, fontSize: typography.sizes.base }}>Public league</Text>
+                <Text style={{ color: c.textPrimary, fontSize: typography.sizes.base }}>{t('leagues.publicLabel')}</Text>
                 <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginTop: 2 }}>
-                  {createPublic
-                    ? 'Anyone can find and join it.'
-                    : 'Private: people join with your invite code or link.'}
+                  {createPublic ? t('leagues.publicHint') : t('leagues.privateHint')}
                 </Text>
               </View>
               <Switch
                 value={createPublic}
                 onValueChange={setCreatePublic}
-                accessibilityLabel="Public league"
+                accessibilityLabel={t('leagues.publicLabel')}
               />
             </View>
-            <Button label="Create" onPress={handleCreate} loading={actionLoading} fullWidth />
-            <Button label="Cancel" onPress={() => setShowCreate(false)} variant="ghost" fullWidth style={{ marginTop: 8 }} />
+            <Button label={t('leagues.createSubmit')} onPress={handleCreate} loading={actionLoading} fullWidth />
+            <Button label={t('common.cancel')} onPress={() => setShowCreate(false)} variant="ghost" fullWidth style={{ marginTop: 8 }} />
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -193,5 +230,8 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
   modalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: spacing.lg, paddingBottom: 40 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.lg },
+  sectionLabel: { fontSize: typography.sizes.base, fontWeight: '600', marginBottom: 2 },
+  ruleList: { gap: spacing.sm, marginBottom: spacing.md },
+  ruleOption: { borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, minHeight: 44 },
   modalTitle: { fontSize: typography.sizes.xl, fontWeight: '700', marginBottom: spacing.md },
 })

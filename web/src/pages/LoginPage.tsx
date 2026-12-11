@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { Disclaimer } from '@/components/layout/Disclaimer'
 
 interface FieldErrors {
   email?: string
@@ -20,6 +22,7 @@ function validate(email: string, password: string): FieldErrors {
 }
 
 export function LoginPage() {
+  usePageTitle('Sign in')
   const navigate = useNavigate()
   const location = useLocation()
   const { login, isLoading, error, clearError } = useAuthStore()
@@ -27,9 +30,13 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
-  const [forgotToast, setForgotToast] = useState(false)
+  const accountDeleted = (location.state as { accountDeleted?: boolean } | null)?.accountDeleted === true
 
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/'
+  // ?next= comes from an expired session (api/client); only same-site paths count.
+  const nextParam = new URLSearchParams(location.search).get('next')
+  const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : null
+  const from =
+    (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? safeNext ?? '/'
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -42,16 +49,14 @@ export function LoginPage() {
     clearError()
     try {
       await login(email, password)
-      navigate(from, { replace: true })
+      navigate(from, {
+        replace: true,
+        // Lets an invite link join right after sign-in.
+        state: { joinAfterAuth: (location.state as { joinAfterAuth?: boolean } | null)?.joinAfterAuth },
+      })
     } catch {
       // error is set in store
     }
-  }
-
-  function handleForgot(e: React.MouseEvent) {
-    e.preventDefault()
-    setForgotToast(true)
-    setTimeout(() => setForgotToast(false), 3000)
   }
 
   return (
@@ -65,12 +70,17 @@ export function LoginPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            <span className="text-f1-red">F1</span> Predict
+            Pitwall <span className="text-f1-red">Guru</span>
           </h1>
           <p className="mt-2 text-text-secondary">Sign in to your account</p>
         </div>
 
         <Card>
+          {accountDeleted && (
+            <div className="mb-4 rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-400" role="status">
+              Your account and its data have been deleted.
+            </div>
+          )}
           {/* API error banner */}
           {error && (
             <div
@@ -110,20 +120,13 @@ export function LoginPage() {
             />
 
             <div className="flex justify-end">
-              <a
-                href="#"
-                onClick={handleForgot}
+              <Link
+                to="/forgot-password"
                 className="text-sm text-text-secondary hover:text-f1-red transition-colors"
               >
                 Forgot password?
-              </a>
+              </Link>
             </div>
-
-            {forgotToast && (
-              <p className="text-sm text-text-secondary" role="status">
-                Password reset coming soon — contact your league admin.
-              </p>
-            )}
 
             <Button type="submit" variant="primary" loading={isLoading} className="w-full mt-1">
               Sign in
@@ -133,10 +136,12 @@ export function LoginPage() {
 
         <p className="mt-4 text-center text-sm text-text-secondary">
           Don&apos;t have an account?{' '}
-          <Link to="/register" className="text-f1-red hover:underline">
+          <Link to="/register" state={location.state} className="text-f1-red hover:underline">
             Create one
           </Link>
         </p>
+
+        <Disclaimer className="mt-8 text-center" />
       </div>
     </div>
   )

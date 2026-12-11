@@ -5,7 +5,9 @@ import { AppLayout } from '@/components/layout/AppLayout'
 
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from '@/pages/AccountRecoveryPages'
 import { HomePage } from '@/pages/HomePage'
+import { JoinPage } from '@/pages/JoinPage'
 import { LiveRaceDashboardPage } from '@/pages/LiveRaceDashboardPage'
 import { PredictPage } from '@/pages/PredictPage'
 import { LeaguesPage } from '@/pages/LeaguesPage'
@@ -31,6 +33,11 @@ export const router = createBrowserRouter([
     path: '/register',
     element: <RegisterPage />,
   },
+  { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/verify-email', element: <VerifyEmailPage /> },
+  // Invite links work logged out (#179).
+  { path: '/join/:key', element: <JoinPage /> },
 
   // --- Protected routes (wrapped in AppLayout) ---
   {

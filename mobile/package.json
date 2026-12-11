@@ -22,7 +22,9 @@
     "expo-linking": "55.0.10-canary-20260328-2049187",
     "expo-notifications": "55.0.15-canary-20260328-2049187",
     "expo-secure-store": "55.0.10-canary-20260328-2049187",
+    "expo-sharing": "55.0.15-canary-20260328-2049187",
     "expo-status-bar": "55.0.5-canary-20260328-2049187",
+    "expo-store-review": "55.0.10-canary-20260328-2049187",
     "expo-web-browser": "55.0.11-canary-20260328-2049187",
     "react": "19.2.0",
     "react-native": "0.83.4",
@@ -32,6 +34,7 @@
     "react-native-reanimated": "4.2.1",
     "react-native-safe-area-context": "~5.6.2",
     "react-native-screens": "~4.23.0",
+    "react-native-view-shot": "4.0.3",
     "zustand": "^5.0.12"
   },
   "devDependencies": {

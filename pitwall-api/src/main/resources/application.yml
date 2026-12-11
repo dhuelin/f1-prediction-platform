@@ -1,0 +1,99 @@
+server:
+  port: 8080
+
+spring:
+  # JavaMail waits forever by default; a hung relay must not pin a thread.
+  mail:
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+  application:
+    name: pitwall-api
+  datasource:
+    url: jdbc:postgresql://localhost:5432/pitwall_db
+    username: f1predict
+    password: f1predict  # dev default — override via env var in production
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    locations: classpath:db/migration
+  # NOTE: SecurityAutoConfiguration is deliberately NOT excluded here. The auth
+  # domain needs Spring Security for BCryptPasswordEncoder, and its SecurityConfig
+  # sets anyRequest().permitAll(). Authentication is com.f1predict.edge.EdgeFilter,
+  # which took over from the api-gateway.
+
+auth:
+  # Writes email-verification and password-reset tokens to the log so the flows can
+  # be completed locally without a mailer. Off by default: these are single-use
+  # credentials and a log is not a safe place for them. Set AUTH_LOG_DELIVERY_TOKENS
+  # for local development only — never in production.
+  log-delivery-tokens: ${AUTH_LOG_DELIVERY_TOKENS:false}
+
+app:
+  # Where links in emails (password reset, email verification) point.
+  web-base-url: ${APP_WEB_BASE_URL:http://localhost:5173}
+  mail-from: ${MAIL_FROM:Pitwall Guru <no-reply@pitwall.guru>}
+
+jwt:
+  secret: ${JWT_SECRET:change-me-in-production-use-256-bit-key-minimum}
+  access-token-expiry: 900
+  refresh-token-expiry: 2592000
+
+oauth2:
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:not-set}
+    client-secret: ${GOOGLE_CLIENT_SECRET:not-set}
+  apple:
+    client-id: ${APPLE_CLIENT_ID:not-set}
+    team-id: ${APPLE_TEAM_ID:not-set}
+    key-id: ${APPLE_KEY_ID:not-set}
+
+apns:
+  team-id: ${APNS_TEAM_ID:}
+  key-id: ${APNS_KEY_ID:}
+  bundle-id: ${APNS_BUNDLE_ID:dev.huelin.pitwallguru}
+  auth-key: ${APNS_AUTH_KEY:}
+  production: ${APNS_PRODUCTION:false}
+
+fcm:
+  credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
+
+pitwall:
+  # User ids (UUIDs, see GET /auth/me) allowed to use /f1/admin (race rulings), comma-separated.
+  admins: ${PITWALL_ADMINS:}
+  f1:
+    # Load the calendar and drivers at startup when the season has none yet
+    # (always on in a simulation; off by default so tests never call Jolpica).
+    sync-on-startup: ${F1_SYNC_ON_STARTUP:false}
+  results:
+    # How often finished sessions are checked for published results.
+    poll-ms: 300000
+    initial-delay-ms: 60000
+  sim:
+    # Season simulation (test environment only): a movable clock and a recorded
+    # season instead of the live feeds. NEVER enable in production.
+    enabled: ${PITWALL_SIM_ENABLED:false}
+    season: ${PITWALL_SIM_SEASON:2026}
+    # ISO instant to start the simulated clock at; empty = the week before round 1.
+    start: ${PITWALL_SIM_START:}
+
+f1:
+  jolpica:
+    base-url: https://api.jolpi.ca
+  openf1:
+    base-url: https://api.openf1.org
+
+cors:
+  # Browser origins allowed to call the API with credentials. Comma-separated
+  # in CORS_ALLOWED_ORIGINS to override.
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:https://app.pitwall.guru,https://app.test.pitwall.guru,http://localhost:3000,http://localhost:5173}
+
+management:
+  health:
+    # A slow or down mail relay must not mark the whole API unhealthy (and fail deploys).
+    mail:
+      enabled: false

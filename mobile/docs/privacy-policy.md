@@ -1,30 +1,47 @@
-# F1 Predict — Privacy Policy
+# Pitwall Guru: Privacy Policy
 
-*Last updated: 2026-03-29*
+<!-- Published at https://pitwall.guru/privacy from dhuelin/pitwall-launch (src/pages/privacy.astro). Change both together. -->
 
-## Data We Collect
-- **Account data:** email address, display name, encrypted password (if using email registration)
-- **OAuth tokens:** Google and Apple Sign-In tokens (not stored — used only to create a session)
-- **Prediction data:** your race predictions, bonus bets, and scores
-- **Device tokens:** push notification token (to send race reminders and results)
-- **Usage analytics:** prediction submissions, league joins, live dashboard views — no PII in raw events
+*Last updated: 2026-12-10*
 
-## Data We Do Not Collect
-- Location data
-- Contacts
-- Payment information (the app is free with no in-app purchases)
-- Advertising identifiers
+Pitwall Guru is run by Denis Huelin. This policy covers the iOS and Android
+apps and the website at pitwall.guru.
 
-## How We Use Your Data
-- To operate the prediction and league service
-- To send you push notifications you have opted into (race reminders, results)
-- To display your anonymised rank in league leaderboards
+## Data we collect
+- **Account:** email address, display name, and a hashed password if you
+  register with email. With Sign in with Apple or Google we receive your
+  account ID and email from them; we do not store their tokens.
+- **Game data:** your predictions, bonus bets, scores and league memberships.
+- **Device:** a push notification token, only if you allow notifications.
+- **Game statistics:** race-level totals, such as how many predictions were
+  made for a race. These are not linked to you.
+- **Waitlist:** if you join the waitlist on the website, your email address. It
+  is stored by Formspree (a US service) and used only to tell you when the app
+  is available; we delete the list after launch, or sooner if you email us.
 
-## Data Sharing
-We do not sell or share your personal data with third parties for advertising purposes. Push notifications are delivered via Apple APNs (iOS) and Google FCM (Android) — these providers receive only your device token.
+## Data we do not collect
+Location, contacts, photos, payment information or advertising identifiers.
+There are no ads and no third-party analytics or tracking in the app or on the
+website. Our hosting providers keep standard access logs (such as IP addresses)
+for security.
 
-## Data Deletion
-You may request deletion of your account and all associated data by emailing privacy@f1predict.app. Deletion is processed within 30 days.
+## Who can see what
+Members of your leagues see your display name, your rank and your points.
+In a public league, any signed-in player can see the member list and
+standings; private leagues are visible only to their members.
+
+## Sharing
+We never sell your data. Push notifications go through Apple (APNs) and
+Google (Firebase Cloud Messaging), which receive only your device token and
+the message. Our server is hosted by Hetzner.
+
+<a id="delete"></a>
+## Deleting your data
+Delete your account in the app on iPhone, Android or the web (Profile → Delete
+account). This removes your account, predictions, bets, scores and device
+tokens right away; copies in our server backups are removed within 30 days. If
+you no longer have the app, email privacy@pitwall.guru from your account's
+address and we delete it within 30 days.
 
 ## Contact
-privacy@f1predict.app
+privacy@pitwall.guru

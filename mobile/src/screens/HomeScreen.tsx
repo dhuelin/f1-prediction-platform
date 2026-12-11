@@ -9,6 +9,7 @@ import { getNextRace } from '@/api/f1data'
 import { getMyLeagues, getStandings } from '@/api/leagues'
 import { colors, spacing, typography } from '@/theme/tokens'
 import { useFocusEffect } from '@react-navigation/native'
+import { maybeAskForRating } from '@/review/ratingPrompt'
 import type { Race, League } from '@/api/types'
 
 export default function HomeScreen() {
@@ -29,7 +30,7 @@ export default function HomeScreen() {
         leagues.slice(0, 3).map(async (league: League) => {
           try {
             const s = await getStandings(league.id)
-            const me = s.standings.find((st: any) => st.userId === user?.id)
+            const me = s.find((st) => st.userId === user?.id)
             return { league, myRank: me?.rank ?? null, totalPoints: me?.totalPoints ?? 0 }
           } catch {
             return { league, myRank: null, totalPoints: 0 }
@@ -37,6 +38,10 @@ export default function HomeScreen() {
         })
       )
       setLeagueSnapshots(snapshots)
+      // Points in any league mean at least one race has been scored for this player.
+      // Asked after the screen has rendered, so the sheet never covers the loader.
+      const hasScoredRace = snapshots.some((s) => s.totalPoints > 0)
+      setTimeout(() => void maybeAskForRating(hasScoredRace), 1500)
     } catch {
       setError(true)
     } finally {
@@ -65,8 +70,7 @@ export default function HomeScreen() {
     <ScreenWrapper scrollable padded>
       <View style={styles.headerRow}>
         <Text style={[styles.greeting, { color: c.textPrimary }]}>
-          {/* displayName is "First Last" format per API contract */}
-          Hey, {user?.displayName?.split(' ')[0] ?? 'Racer'}!
+          Hey, {user?.username ?? 'Racer'}!
         </Text>
       </View>
 

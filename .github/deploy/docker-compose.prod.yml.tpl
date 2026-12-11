@@ -1,20 +1,27 @@
-# Production compose override — image tags are substituted by deploy.yml
+# Production compose override -- image tags are substituted by deploy.yml
 # Merge with docker-compose.yml: docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+#
+# ── Memory budget (fits a 2 vCPU / 4 GB server, e.g. Hetzner CX23) ────────────
+# Two containers. Every one has an explicit mem_limit: without it the JVM sees
+# the whole host and sizes its heap from that, which is what once OOM-killed
+# this server in a restart loop.
+#
+#   postgres      768m
+#   pitwall-api  1280m   (the whole backend: API, F1 data pollers, live WebSocket)
+#   ──────────────────
+#   prod total   2048m   (the test stack, when started, adds ~1.2 GB)
+#
+# mem_limit is a CEILING, not a reservation. The limits are here so a single
+# runaway process is killed alone instead of taking the host down, and so the
+# JVM sizes its heap from the cgroup rather than from host RAM.
+#
+# The launch page at pitwall.guru/ is served by host nginx straight from
+# /opt/f1predict/web-static (see nginx-pitwall.conf); no container needed.
 
 services:
-  # RabbitMQ is slow to start on production VPS — give it more time
-  rabbitmq:
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 60s
-
-  # Postgres healthcheck — generous for cold start
   postgres:
     restart: unless-stopped
+    mem_limit: 768m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U f1predict"]
       interval: 10s
@@ -22,90 +29,44 @@ services:
       retries: 10
       start_period: 30s
 
-  api-gateway:
-    image: IMAGE_PREFIX/api-gateway:IMAGE_TAG
+  pitwall-api:
+    image: IMAGE_PREFIX/pitwall-api:IMAGE_TAG
     restart: unless-stopped
+    mem_limit: 1280m
+    # Loopback only. Docker writes its own iptables rules for published ports,
+    # so a plain "8080:8080" is reachable from the internet even with ufw
+    # denying it. nginx on the host is the only thing that should reach this.
     ports:
-      - "8080:8080"
+      # deploy.yml overrides the bind with an unproxied port while it copies
+      # data from the old per-service databases, so no request can write to
+      # pitwall_db before the copy (see "Consolidate" in deploy.yml).
+      - "${PITWALL_API_BIND:-127.0.0.1:8080}:8080"
     environment:
       JWT_SECRET: "${JWT_SECRET}"
-    # In production, only wait for Redis (fast); backend services use service_started
-    # to avoid deadlock when Spring Boot takes 2-3 min to pass healthchecks on cold start
-    depends_on:
-      redis:
-        condition: service_healthy
-      auth-service:
-        condition: service_started
-      prediction-service:
-        condition: service_started
-      league-service:
-        condition: service_started
-      scoring-service:
-        condition: service_started
-      f1-data-service:
-        condition: service_started
-      notification-service:
-        condition: service_started
-
-  auth-service:
-    image: IMAGE_PREFIX/auth-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m -Xss512k"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID}"
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET}"
       APPLE_CLIENT_ID: "${APPLE_CLIENT_ID}"
       APPLE_TEAM_ID: "${APPLE_TEAM_ID}"
       APPLE_KEY_ID: "${APPLE_KEY_ID}"
-
-  prediction-service:
-    image: IMAGE_PREFIX/prediction-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-
-  league-service:
-    image: IMAGE_PREFIX/league-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-
-  scoring-service:
-    image: IMAGE_PREFIX/scoring-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-
-  f1-data-service:
-    image: IMAGE_PREFIX/f1-data-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-
-  notification-service:
-    image: IMAGE_PREFIX/notification-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
       APNS_TEAM_ID: "${APNS_TEAM_ID}"
       APNS_KEY_ID: "${APNS_KEY_ID}"
       APNS_BUNDLE_ID: "${APNS_BUNDLE_ID}"
       APNS_AUTH_KEY: "${APNS_AUTH_KEY}"
       APNS_PRODUCTION: "true"
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
+      # Owner user ids allowed to rule a race half points or cancelled (#192); empty = nobody.
+      PITWALL_ADMINS: "${PITWALL_ADMINS:-}"
+      # Password-reset and verification emails (#177). Any SMTP relay; blank host = no mail.
+      SPRING_MAIL_HOST: "${SPRING_MAIL_HOST}"
+      SPRING_MAIL_PORT: "${SPRING_MAIL_PORT:-587}"
+      SPRING_MAIL_USERNAME: "${SPRING_MAIL_USERNAME}"
+      SPRING_MAIL_PASSWORD: "${SPRING_MAIL_PASSWORD}"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      MAIL_FROM: "${MAIL_FROM:-Pitwall Guru <no-reply@pitwall.guru>}"
+      APP_WEB_BASE_URL: "${APP_WEB_BASE_URL:-https://app.pitwall.guru}"
 
-  analytics-service:
-    image: IMAGE_PREFIX/analytics-service:IMAGE_TAG
-    restart: unless-stopped
-
-  # Pitwall launch page — served from nginx:alpine mounting the pitwall-launch gh-pages clone
-  # The api-gateway routes /** to this container so pitwall.guru/ shows the landing page
-  web-static:
-    image: nginx:alpine
-    restart: unless-stopped
-    volumes:
-      - ./web-static:/usr/share/nginx/html:ro
-
-  # Full web app is dev-only (React/Vite build served locally); excluded from VPS
+  # Full web app is dev-only (Cloudflare Pages serves it in production)
   web:
     profiles: ["dev"]

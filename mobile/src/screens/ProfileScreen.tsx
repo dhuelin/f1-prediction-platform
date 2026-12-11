@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native'
+import { Alert, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { isAxiosError } from 'axios'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Avatar, Card, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { useThemeStore } from '@/store/themeStore'
-import { getMe } from '@/api/auth'
+import { deleteAccount, getMe, updateProfile } from '@/api/auth'
 import apiClient from '@/api/client'
 import { spacing, typography } from '@/theme/tokens'
 import type { User } from '@/api/types'
@@ -22,13 +23,24 @@ async function getNotificationPrefs(): Promise<NotificationPrefs> {
   return data
 }
 
-async function updateNotificationPrefs(prefs: Partial<NotificationPrefs>): Promise<void> {
+/**
+ * Replaces all four preferences.
+ *
+ * UpdatePreferencesRequest declares four primitive booleans, so any field left
+ * out of the body deserializes as false. Sending a single changed key therefore
+ * switched the other three notifications off.
+ */
+async function updateNotificationPrefs(prefs: NotificationPrefs): Promise<void> {
   await apiClient.put('/notifications/preferences', prefs)
 }
 
 export default function ProfileScreen() {
   const { colors: c } = useTheme()
-  const { user, clearAuth } = useAuthStore()
+  const { user, clearAuth, setUser } = useAuthStore()
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState('')
+  const [savingName, setSavingName] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const { scheme, toggleScheme } = useThemeStore()
   const [profile, setProfile] = useState<User | null>(user)
   const [loading, setLoading] = useState(!user)
@@ -52,9 +64,64 @@ export default function ProfileScreen() {
   const toggleNotifPref = async (key: keyof NotificationPrefs) => {
     const updated = { ...notifPrefs, [key]: !notifPrefs[key] }
     setNotifPrefs(updated)
-    updateNotificationPrefs({ [key]: updated[key] }).catch(() => {
+    updateNotificationPrefs(updated).catch(() => {
       setNotifPrefs(notifPrefs)
     })
+  }
+
+  const startEditName = () => {
+    setNameDraft(profile?.username ?? '')
+    setEditingName(true)
+  }
+
+  const saveName = async () => {
+    const name = nameDraft.trim()
+    if (name.length < 3 || name.length > 50) {
+      Alert.alert('Display name', 'Use 3 to 50 characters.')
+      return
+    }
+    setSavingName(true)
+    try {
+      const updated = await updateProfile(name)
+      setProfile(updated as User)
+      setUser(updated as User)
+      setEditingName(false)
+    } catch (err) {
+      const taken = isAxiosError(err) && err.response?.status === 409
+      Alert.alert('Display name', taken ? 'That name is already taken. Try another one.' : 'Couldn’t save your name. Please try again.')
+    } finally {
+      setSavingName(false)
+    }
+  }
+
+  const confirmDelete = () => {
+    Alert.alert(
+      'Delete account?',
+      'Your predictions, scores and league memberships are erased immediately. Leagues you run pass to their longest-standing member. This can’t be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete forever',
+          style: 'destructive',
+          onPress: async () => {
+            setDeleting(true)
+            try {
+              await deleteAccount()
+            } catch {
+              setDeleting(false)
+              Alert.alert('Delete account', 'Couldn’t delete your account. Please try again.')
+              return
+            }
+            Alert.alert('Account deleted', 'Your account and data have been erased.')
+            try {
+              await clearAuth()
+            } catch {
+              // Account is already gone server-side; local sign-out failures are harmless.
+            }
+          },
+        },
+      ],
+    )
   }
 
   const handleSignOut = () => {
@@ -69,8 +136,36 @@ export default function ProfileScreen() {
   return (
     <ScreenWrapper scrollable padded>
       <View style={styles.profileHeader}>
-        <Avatar name={profile?.displayName ?? 'User'} size={72} />
-        <Text style={[styles.displayName, { color: c.textPrimary }]}>{profile?.displayName}</Text>
+        <Avatar name={profile?.username ?? 'User'} size={72} />
+        {editingName ? (
+          <View style={styles.nameEditRow}>
+            <TextInput
+              value={nameDraft}
+              onChangeText={setNameDraft}
+              autoFocus
+              maxLength={50}
+              accessibilityLabel="Display name"
+              onSubmitEditing={saveName}
+              style={[styles.nameInput, { color: c.textPrimary, borderColor: c.border }]}
+            />
+            <TouchableOpacity onPress={saveName} disabled={savingName} accessibilityRole="button">
+              <Text style={[styles.link, { color: c.primary }]}>{savingName ? 'Saving…' : 'Save'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setEditingName(false)} disabled={savingName} accessibilityRole="button">
+              <Text style={[styles.link, { color: c.textMuted }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity
+            onPress={startEditName}
+            accessibilityRole="button"
+            accessibilityLabel={`Display name, ${profile?.username ?? ''}`}
+            accessibilityHint="Edit display name"
+          >
+            <Text style={[styles.displayName, { color: c.textPrimary }]}>{profile?.username}</Text>
+            <Text style={[styles.link, { color: c.primary, textAlign: 'center' }]}>Edit name</Text>
+          </TouchableOpacity>
+        )}
         <Text style={[styles.email, { color: c.textMuted }]}>{profile?.email}</Text>
       </View>
 
@@ -111,10 +206,21 @@ export default function ProfileScreen() {
 
       <Card style={styles.section}>
         <Text style={[styles.sectionTitle, { color: c.textMuted }]}>ACCOUNT</Text>
-        <TouchableOpacity style={styles.settingRow} onPress={handleSignOut}>
-          <Text style={[styles.settingLabel, { color: c.error }]}>Sign Out</Text>
+        <TouchableOpacity style={styles.settingRow} onPress={handleSignOut} accessibilityRole="button">
+          <Text style={[styles.settingLabel, { color: c.textPrimary }]}>Sign Out</Text>
         </TouchableOpacity>
       </Card>
+
+      <Card style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: c.textMuted }]}>DANGER ZONE</Text>
+        <TouchableOpacity style={styles.settingRow} onPress={confirmDelete} disabled={deleting} accessibilityRole="button">
+          <Text style={[styles.settingLabel, { color: c.error }]}>{deleting ? 'Deleting…' : 'Delete account'}</Text>
+        </TouchableOpacity>
+      </Card>
+
+      <Text style={[styles.disclaimer, { color: c.textMuted }]}>
+        Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies.
+      </Text>
     </ScreenWrapper>
   )
 }
@@ -127,4 +233,8 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: typography.sizes.xs, fontWeight: '700', letterSpacing: 1.5, marginBottom: spacing.sm },
   settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm, minHeight: 44 },
   settingLabel: { fontSize: typography.sizes.base },
+  nameEditRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  nameInput: { minWidth: 160, borderWidth: 1, borderRadius: 8, paddingHorizontal: spacing.sm, paddingVertical: 6, fontSize: typography.sizes.base },
+  link: { fontSize: typography.sizes.base, fontWeight: '600', paddingVertical: 6 },
+  disclaimer: { fontSize: typography.sizes.xs, textAlign: 'center', marginTop: spacing.md, marginBottom: spacing.xl },
 })

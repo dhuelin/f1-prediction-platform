@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import {
   Alert, FlatList, KeyboardAvoidingView, Modal,
   Platform, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native'
-import { useNavigation } from '@react-navigation/native'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Button, Card, Loader, TextInput } from '@/components/ui'
+import { Badge, Button, Card, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { createLeague, getMyLeagues, joinLeague } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
@@ -32,7 +32,8 @@ export default function LeaguesScreen() {
     finally { setLoading(false) }
   }
 
-  useEffect(() => { load() }, [])
+  // Reload on focus so a league you just left or created shows up correctly.
+  useFocusEffect(useCallback(() => { load() }, []))
 
   const handleJoin = async () => {
     if (!inviteCode.trim()) { Alert.alert('Error', 'Enter an invite code'); return }
@@ -95,6 +96,7 @@ export default function LeaguesScreen() {
           <TouchableOpacity onPress={() => navigation.navigate('LeagueDetail', { leagueId: item.id, leagueName: item.name })}>
             <Card style={styles.leagueCard}>
               <Text style={[styles.leagueName, { color: c.textPrimary }]}>{item.name}</Text>
+              {item.founding && <View style={{ marginBottom: 4 }}><Badge label="Founding league" variant="primary" /></View>}
               <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{item.memberCount} members · Code: {item.inviteCode}</Text>
             </Card>
           </TouchableOpacity>

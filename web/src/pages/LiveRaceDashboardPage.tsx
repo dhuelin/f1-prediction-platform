@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -6,7 +7,8 @@ import { Loader } from '@/components/ui/Loader'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { useAuthStore } from '@/store/authStore'
 import { getPrediction } from '@/api/predictions'
-import { getProjectedScores, type ProjectedEntry } from '@/api/scoring'
+import { getProjectedScores } from '@/api/scoring'
+import type { ProjectedStanding } from '@/api/types'
 import { getLiveRaceState, type RaceState } from '@/api/f1data'
 import type { Prediction } from '@/api/types'
 
@@ -72,7 +74,7 @@ function LiveLeaderboardWidget({
   entries,
   currentUserId,
 }: {
-  entries: ProjectedEntry[]
+  entries: ProjectedStanding[]
   currentUserId: string | undefined
 }) {
   const sorted = [...entries].sort(
@@ -165,6 +167,7 @@ function BonusBetTrackersWidget({ state }: { state: RaceState | null }) {
 // Main page
 // ----------------------------------------------------------------
 export function LiveRaceDashboardPage() {
+  usePageTitle('Live race')
   const { raceId } = useParams<{ raceId: string }>()
   const [searchParams] = useSearchParams()
   const leagueId = searchParams.get('leagueId') ?? ''
@@ -172,7 +175,7 @@ export function LiveRaceDashboardPage() {
   const { user } = useAuthStore()
 
   const [prediction, setPrediction] = useState<Prediction | null>(null)
-  const [projected, setProjected] = useState<ProjectedEntry[]>([])
+  const [projected, setProjected] = useState<ProjectedStanding[]>([])
   const [raceState, setRaceState] = useState<RaceState | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -207,7 +210,7 @@ export function LiveRaceDashboardPage() {
   if (loading) return <div className="flex justify-center py-20"><Loader /></div>
   if (error) return <p className="text-center py-10 text-red-400">{error}</p>
 
-  const rankedDrivers: string[] = prediction?.topN?.positions ?? []
+  const rankedDrivers: string[] = prediction?.rankedDriverCodes ?? []
   const myProjected = projected.find((e) => e.userId === user?.id)
 
   return (

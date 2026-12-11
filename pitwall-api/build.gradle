@@ -1,0 +1,39 @@
+plugins {
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.spring.dependency.management)
+}
+// Spring Boot's dependency-management BOM pins testcontainers.version (3.3.0
+// pins 1.19.8). Declaring a newer junit-jupiter and postgresql here is not
+// enough on its own: the BOM pulls the core org.testcontainers:testcontainers
+// artifact back down, leaving 1.21.4 modules on a 1.19.8 core. This is the
+// documented override, and it moves the whole family together.
+ext['testcontainers.version'] = libs.versions.testcontainers.get()
+
+
+// The whole backend: the former auth-, league-, prediction-, scoring-,
+// notification-, analytics- and f1-data-service modules and the api-gateway's
+// job (com.f1predict.edge). No broker and no cache: events are in-process and
+// the STOMP broker is Spring's in-memory one.
+dependencies {
+    implementation project(':common')
+    implementation libs.spring.boot.actuator
+    implementation libs.spring.boot.web
+    implementation libs.spring.boot.validation
+    implementation libs.spring.boot.data.jpa
+    implementation libs.spring.boot.security
+    implementation libs.spring.boot.oauth2.client
+    implementation libs.spring.boot.websocket
+    implementation libs.spring.boot.mail
+    implementation libs.flyway
+    implementation libs.flyway.postgres
+    implementation libs.jjwt.api
+    implementation libs.pushy
+    implementation libs.firebase.admin
+    runtimeOnly libs.jjwt.impl
+    runtimeOnly libs.jjwt.jackson
+    runtimeOnly libs.postgresql
+    testImplementation libs.spring.boot.test
+    testImplementation libs.testcontainers.junit
+    testImplementation libs.testcontainers.postgresql
+    testImplementation libs.wiremock
+}

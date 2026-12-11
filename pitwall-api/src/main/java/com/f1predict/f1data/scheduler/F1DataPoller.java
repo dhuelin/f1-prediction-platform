@@ -1,0 +1,102 @@
+package com.f1predict.f1data.scheduler;
+
+import com.f1predict.f1data.repository.RaceRepository;
+import com.f1predict.f1data.service.DriverSyncService;
+import com.f1predict.f1data.service.LiveSessionService;
+import com.f1predict.f1data.service.RaceCalendarService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.time.Year;
+
+@Component
+public class F1DataPoller {
+    private static final Logger log = LoggerFactory.getLogger(F1DataPoller.class);
+
+    private final RaceCalendarService calendarService;
+    private final DriverSyncService driverSyncService;
+    private final LiveSessionService liveSessionService;
+    private final RaceWeekendDetector weekendDetector;
+    private final RaceRepository raceRepository;
+    private final Clock clock;
+    private final boolean syncOnStartup;
+
+    public F1DataPoller(RaceCalendarService calendarService,
+                        DriverSyncService driverSyncService,
+                        LiveSessionService liveSessionService,
+                        RaceWeekendDetector weekendDetector,
+                        RaceRepository raceRepository,
+                        Clock clock,
+                        @Value("${pitwall.f1.sync-on-startup:false}") boolean syncOnStartup,
+                        @Value("${pitwall.sim.enabled:false}") boolean simulation) {
+        this.syncOnStartup = syncOnStartup || simulation;
+        this.calendarService = calendarService;
+        this.driverSyncService = driverSyncService;
+        this.liveSessionService = liveSessionService;
+        this.weekendDetector = weekendDetector;
+        this.raceRepository = raceRepository;
+        this.clock = clock;
+    }
+
+    private int season() {
+        return Year.now(clock).getValue();
+    }
+
+    /**
+     * A fresh database (new environment, new season, a season simulation) gets its
+     * calendar and drivers at startup instead of at the next 6am sync. On in a
+     * simulation; elsewhere only with pitwall.f1.sync-on-startup, so tests never
+     * call Jolpica.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void syncIfEmpty() {
+        if (!syncOnStartup) return;
+        int season = season();
+        if (!raceRepository.findBySeason(season).isEmpty()) return;
+        try {
+            calendarService.syncCalendar(season);
+            driverSyncService.syncDrivers(season);
+        } catch (Exception e) {
+            log.warn("Initial sync of season {} failed, the daily sync will retry: {}", season, e.getMessage());
+        }
+    }
+
+    // Off-weekend: daily sync at 6am
+    @Scheduled(cron = "0 0 6 * * *")
+    public void dailyCalendarSync() {
+        if (!weekendDetector.isRaceWeekend()) {
+            calendarService.syncCalendar(season());
+            driverSyncService.syncDrivers(season());
+        }
+    }
+
+    // Race weekend: every 5 minutes
+    @Scheduled(fixedDelay = 300_000)
+    public void raceWeekendPoll() {
+        if (weekendDetector.isRaceWeekend() && !weekendDetector.isSessionActive()) {
+            calendarService.syncCalendar(season());
+        }
+    }
+
+    // Active qualifying: every 30 seconds
+    @Scheduled(fixedDelay = 30_000)
+    public void qualifyingPoll() {
+        if (weekendDetector.isQualifyingActive()) {
+            liveSessionService.pollQualifyingState();
+        }
+    }
+
+    // Active race: every 5 seconds
+    @Scheduled(fixedDelay = 5_000)
+    public void liveRacePoll() {
+        if (weekendDetector.isRaceActive()) {
+            liveSessionService.pollLivePositions();
+        }
+    }
+}

@@ -1,0 +1,313 @@
+package com.f1predict.notification;
+
+import com.f1predict.notification.repository.DeviceTokenRepository;
+import com.f1predict.notification.repository.NotificationPreferencesRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+// The scheduled reminder run is off; tests call PredictionReminderJob.run() themselves.
+@SpringBootTest(properties = "pitwall.reminders.scheduled=false")
+// The edge filter (JWT -> X-User-Id) runs in front of the app in production;
+// these tests call the controllers as it would, with X-User-Id already set.
+// EdgeFilterTest covers the filter itself.
+@AutoConfigureMockMvc(addFilters = false)
+@Testcontainers
+class NotificationIntegrationTest {
+
+    @Container
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry r) {
+        r.add("spring.datasource.url", postgres::getJdbcUrl);
+        r.add("spring.datasource.username", postgres::getUsername);
+        r.add("spring.datasource.password", postgres::getPassword);
+        // Disable listener containers — tests call service methods directly, no broker needed
+    }
+
+    @Autowired MockMvc mockMvc;
+    @Autowired DeviceTokenRepository tokenRepository;
+    @Autowired NotificationPreferencesRepository preferencesRepository;
+    @MockBean com.f1predict.notification.push.PushDispatcher pushDispatcher;
+    @Autowired com.f1predict.notification.service.NotificationService notificationService;
+    @Autowired com.f1predict.notification.service.PredictionReminderJob reminderJob;
+    @Autowired com.f1predict.f1data.repository.RaceRepository raceRepository;
+    @Autowired com.f1predict.prediction.repository.PredictionRepository predictionRepository;
+    @Autowired org.springframework.context.ApplicationEventPublisher events;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    private final UUID userId = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        tokenRepository.deleteAll();
+        preferencesRepository.deleteAll();
+    }
+
+    @Test
+    void registerToken_returns201_andPersists() throws Exception {
+        mockMvc.perform(post("/notifications/devices")
+                .header("X-User-Id", userId.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"token":"abc123","platform":"FCM"}
+                    """))
+            .andExpect(status().isCreated());
+
+        assertThat(tokenRepository.findByUserId(userId)).hasSize(1);
+    }
+
+    @Test
+    void registerToken_duplicate_isIdempotent() throws Exception {
+        String body = "{\"token\":\"abc123\",\"platform\":\"FCM\"}";
+        mockMvc.perform(post("/notifications/devices")
+                .header("X-User-Id", userId.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+        mockMvc.perform(post("/notifications/devices")
+                .header("X-User-Id", userId.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+
+        assertThat(tokenRepository.findByUserId(userId)).hasSize(1);
+    }
+
+    @Test
+    void registerToken_movesDeviceToTheLatestUser() throws Exception {
+        UUID previousUser = UUID.randomUUID();
+        String body = "{\"token\":\"shared-device\",\"platform\":\"APNS\"}";
+        mockMvc.perform(post("/notifications/devices")
+                .header("X-User-Id", previousUser.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+        mockMvc.perform(post("/notifications/devices")
+                .header("X-User-Id", userId.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+
+        assertThat(tokenRepository.findByUserId(previousUser)).isEmpty();
+        assertThat(tokenRepository.findByUserId(userId)).hasSize(1);
+    }
+
+    @Test
+    void deleteToken_removes_fromDb() throws Exception {
+        mockMvc.perform(post("/notifications/devices")
+                .header("X-User-Id", userId.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"delete-me\",\"platform\":\"APNS\"}"))
+            .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/notifications/devices/delete-me")
+                .header("X-User-Id", userId.toString()))
+            .andExpect(status().isNoContent());
+
+        assertThat(tokenRepository.findByUserId(userId)).isEmpty();
+    }
+
+    @Test
+    void getPreferences_returnsDefaults_whenNotSet() throws Exception {
+        mockMvc.perform(get("/notifications/preferences")
+                .header("X-User-Id", userId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.predictionReminder").value(true))
+            .andExpect(jsonPath("$.raceStart").value(true))
+            .andExpect(jsonPath("$.resultsPublished").value(true))
+            .andExpect(jsonPath("$.scoreAmended").value(true));
+    }
+
+    @Test
+    void putPreferences_updatesAndReturns() throws Exception {
+        mockMvc.perform(put("/notifications/preferences")
+                .header("X-User-Id", userId.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"predictionReminder":false,"raceStart":true,
+                     "resultsPublished":true,"scoreAmended":false}
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.predictionReminder").value(false))
+            .andExpect(jsonPath("$.scoreAmended").value(false));
+
+        // Verify persisted
+        var stored = preferencesRepository.findByUserId(userId);
+        assertThat(stored).isPresent();
+        assertThat(stored.get().isPredictionReminder()).isFalse();
+        assertThat(stored.get().isScoreAmended()).isFalse();
+    }
+
+    @Test
+    void preLockReminder_skipsUsersWithPrefDisabled() {
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok2", com.f1predict.notification.model.DeviceToken.Platform.APNS));
+        var prefs = new com.f1predict.notification.model.NotificationPreferences(userId);
+        prefs.update(false, true, true, true);
+        preferencesRepository.save(prefs);
+
+        notificationService.sendPredictionReminder(
+            notificationService.predictionReminderRecipients(java.util.Set.of()), "2026-05", "Test Race", "RACE");
+
+        org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.never())
+            .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    void predictionLocked_sendsNothing() {
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok-lock", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+
+        events.publishEvent(new com.f1predict.common.events.PredictionLockedEvent(
+            "2026-05", com.f1predict.common.events.SessionCompleteEvent.SessionType.QUALIFYING, 3));
+
+        org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.never())
+            .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    void preLockReminder_onlyPlayersWithoutPrediction_exactlyOnceInsideWindow() {
+        java.time.Instant now = java.time.Instant.now();
+        String raceId = "2099-" + UUID.randomUUID().toString().substring(0, 8);
+        var race = new com.f1predict.f1data.model.Race();
+        race.setId(raceId);
+        race.setSeason(2099);
+        race.setRound(1);
+        race.setRaceName("Test Race");
+        race.setCircuitName("Test Circuit");
+        race.setCountry("Testland");
+        race.setRaceDate(now.plus(java.time.Duration.ofDays(1)));
+        race.setQualifyingDeadline(now.plus(java.time.Duration.ofMinutes(120)));
+        raceRepository.save(race);
+
+        UUID predicted = UUID.randomUUID();
+        var prediction = new com.f1predict.prediction.model.Prediction();
+        prediction.setUserId(predicted);
+        prediction.setRaceId(raceId);
+        prediction.setSessionType("RACE");
+        predictionRepository.save(prediction);
+
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            predicted, "tok-predicted", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok-missing", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+
+        try {
+            reminderJob.run();
+            reminderJob.run();
+
+            org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.times(1)).dispatch(
+                org.mockito.Mockito.argThat(tokens -> tokens.size() == 1
+                    && tokens.get(0).getToken().equals("tok-missing")),
+                org.mockito.Mockito.argThat(p -> p.title().equals("Predictions lock in 2 hours")
+                    && p.data().get("raceId").equals(raceId)
+                    && p.body().contains("Test Race")));
+        } finally {
+            predictionRepository.delete(prediction);
+            raceRepository.delete(race);
+            jdbc.update("DELETE FROM prediction_reminders WHERE race_id = ?", raceId);
+        }
+    }
+
+    @Test
+    void preLockReminder_notSentOutsideWindow() {
+        java.time.Instant now = java.time.Instant.now();
+        String raceId = "2099-" + UUID.randomUUID().toString().substring(0, 8);
+        var race = new com.f1predict.f1data.model.Race();
+        race.setId(raceId);
+        race.setSeason(2099);
+        race.setRound(2);
+        race.setRaceName("Later Race");
+        race.setCircuitName("Test Circuit");
+        race.setCountry("Testland");
+        race.setRaceDate(now.plus(java.time.Duration.ofDays(1)));
+        race.setQualifyingDeadline(now.plus(java.time.Duration.ofHours(5)));
+        raceRepository.save(race);
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok-later", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+
+        try {
+            reminderJob.run();
+            org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.never())
+                .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
+        } finally {
+            raceRepository.delete(race);
+        }
+    }
+
+    @Test
+    void onRaceResultFinal_sendsResultsPublished() {
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok3", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+
+        notificationService.sendResultsPublished("2026-06");
+
+        org.mockito.Mockito.verify(pushDispatcher).dispatch(
+            org.mockito.Mockito.anyList(),
+            org.mockito.Mockito.argThat(p -> p.title().equals("Results are in!")
+                && p.data().get("type").equals("RESULTS_PUBLISHED")));
+    }
+
+    @Test
+    void onResultAmended_sendsScoreAmended() {
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok4", com.f1predict.notification.model.DeviceToken.Platform.APNS));
+
+        notificationService.sendScoreAmended("2026-06", "POST_RACE_DSQ");
+
+        org.mockito.Mockito.verify(pushDispatcher).dispatch(
+            org.mockito.Mockito.anyList(),
+            org.mockito.Mockito.argThat(p -> p.title().equals("Scores updated")
+                && p.data().get("raceId").equals("2026-06")));
+    }
+
+    @Test
+    void noTokensRegistered_noPushDispatched() {
+        // tokenRepository is empty after setUp()
+        notificationService.sendResultsPublished("2026-07");
+        org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.never())
+            .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    void raceStartAlert_onlyOnQualifyingSessionComplete() {
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok5", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+
+        // RACE session type should NOT trigger race start alert
+        var eventListener = new com.f1predict.notification.listener.NotificationEventListener(notificationService);
+        eventListener.onSessionComplete(new com.f1predict.common.events.SessionCompleteEvent(
+            "2026-06", com.f1predict.common.events.SessionCompleteEvent.SessionType.RACE, "2026", 6));
+
+        org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.never())
+            .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    void raceStartAlert_triggeredByQualifyingSessionComplete() {
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok6", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+
+        var eventListener = new com.f1predict.notification.listener.NotificationEventListener(notificationService);
+        eventListener.onSessionComplete(new com.f1predict.common.events.SessionCompleteEvent(
+            "2026-06", com.f1predict.common.events.SessionCompleteEvent.SessionType.QUALIFYING, "2026", 6));
+
+        org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.times(1))
+            .dispatch(org.mockito.Mockito.anyList(),
+                org.mockito.Mockito.argThat(p -> p.title().equals("Race day!")));
+    }
+}

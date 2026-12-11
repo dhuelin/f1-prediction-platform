@@ -1,6 +1,5 @@
 import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
-import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 import apiClient from '@/api/client'
 
@@ -17,7 +16,7 @@ Notifications.setNotificationHandler({
 
 // ---- Deep link config (maps notification payloads to routes) ----
 export const linking = {
-  prefixes: [Linking.createURL('/'), 'f1predict://'],
+  prefixes: [Linking.createURL('/'), 'pitwallguru://'],
   config: {
     screens: {
       LeaguesTab: {
@@ -32,10 +31,39 @@ export const linking = {
 }
 
 /**
- * Request push permission and register token with the notification service.
+ * Sends a native device token to the backend. pitwall-api pushes straight to
+ * APNs and FCM, which only accept native tokens: an Expo push token
+ * (ExponentPushToken[...]) would be rejected by both (#220).
+ */
+async function registerDeviceToken(token: Notifications.DevicePushToken): Promise<void> {
+  if (token.type !== 'ios' && token.type !== 'android') return
+  try {
+    await apiClient.post('/notifications/devices', {
+      token: String(token.data),
+      platform: token.type === 'ios' ? 'APNS' : 'FCM',
+    })
+  } catch (e) {
+    console.warn('Failed to register push token:', e)
+  }
+}
+
+let tokenSubscription: Notifications.EventSubscription | null = null
+
+/**
+ * Request push permission and register the device token with the backend.
  * Call this once after the user is authenticated.
  */
 export async function registerForPushNotifications(): Promise<void> {
+  // Android 13+ shows the permission prompt only once a channel exists.
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('default', {
+      name: 'Pitwall Guru',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#E10600',
+    })
+  }
+
   const { status: existingStatus } = await Notifications.getPermissionsAsync()
   let finalStatus = existingStatus
 
@@ -49,28 +77,31 @@ export async function registerForPushNotifications(): Promise<void> {
     return
   }
 
-  const tokenData = await Notifications.getExpoPushTokenAsync({
-    projectId: Constants.expoConfig?.extra?.eas?.projectId,
+  tokenSubscription?.remove()
+  await registerDeviceToken(await Notifications.getDevicePushTokenAsync())
+
+  // APNs and FCM can rotate the token while the app runs.
+  tokenSubscription = Notifications.addPushTokenListener(t => {
+    void registerDeviceToken(t)
   })
-  const token = tokenData.data
+}
 
+/**
+ * Stop pushes to this device for the signed-in user. Call before the auth
+ * tokens are cleared, so the request is still authenticated.
+ */
+export async function unregisterPushNotifications(): Promise<void> {
+  tokenSubscription?.remove()
+  tokenSubscription = null
   try {
-    await apiClient.post('/notifications/devices', {
-      token,
-      platform: Platform.OS === 'ios' ? 'APNS' : 'FCM',
-    })
+    const { status } = await Notifications.getPermissionsAsync()
+    if (status !== 'granted') return
+    const token = await Notifications.getDevicePushTokenAsync()
+    await apiClient.delete(`/notifications/devices/${encodeURIComponent(String(token.data))}`)
   } catch (e) {
-    console.warn('Failed to register push token:', e)
+    console.warn('Failed to unregister push token:', e)
   }
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'F1 Predict',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#E10600',
-    })
-  }
 }
 
 /**

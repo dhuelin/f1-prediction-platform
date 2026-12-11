@@ -1,0 +1,217 @@
+package com.f1predict.prediction.service;
+
+import com.f1predict.integration.f1data.F1DataClient;
+import com.f1predict.prediction.api.PredictionDirectory;
+import com.f1predict.scoring.api.ScoringDirectory;
+import com.f1predict.prediction.dto.BonusBetRequest;
+import com.f1predict.prediction.dto.BonusBetResponse;
+import com.f1predict.prediction.dto.InternalPredictionResponse;
+import com.f1predict.prediction.dto.PredictionResponse;
+import com.f1predict.prediction.dto.SubmitPredictionRequest;
+import com.f1predict.prediction.model.BonusBet;
+import com.f1predict.prediction.model.Prediction;
+import com.f1predict.prediction.model.PredictionEntry;
+import com.f1predict.prediction.repository.BonusBetRepository;
+import com.f1predict.prediction.repository.PredictionRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+@Service
+public class PredictionService implements PredictionDirectory {
+
+    private final PredictionRepository predictionRepository;
+    private final BonusBetRepository bonusBetRepository;
+    private final ScoringDirectory scoring;
+    private final F1DataClient f1DataClient;
+    private final Clock clock;
+
+    public PredictionService(PredictionRepository predictionRepository,
+                             BonusBetRepository bonusBetRepository,
+                             ScoringDirectory scoring,
+                             F1DataClient f1DataClient,
+                             Clock clock) {
+        this.predictionRepository = predictionRepository;
+        this.bonusBetRepository = bonusBetRepository;
+        this.scoring = scoring;
+        this.f1DataClient = f1DataClient;
+        this.clock = clock;
+    }
+
+    private void checkDeadline(String raceId, String sessionType) {
+        Instant deadline = f1DataClient.getPredictionDeadline(raceId, sessionType);
+        if (deadline != null && clock.instant().isAfter(deadline)) {
+            throw new IllegalStateException("Prediction deadline has passed");
+        }
+    }
+
+    @Transactional
+    public PredictionResponse submitPrediction(UUID userId, String raceId, SubmitPredictionRequest req) {
+        String sessionType = req.sessionType() != null ? req.sessionType() : "RACE";
+
+        checkDeadline(raceId, sessionType);
+        // Once the session has locked, it is closed even where no deadline is known.
+        if (predictionRepository.existsByRaceIdAndSessionTypeAndLockedTrue(raceId, sessionType)) {
+            throw new IllegalStateException("Prediction deadline has passed");
+        }
+
+        predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
+            .ifPresent(p -> { throw new IllegalStateException("Prediction already submitted"); });
+
+        Prediction prediction = new Prediction();
+        prediction.setUserId(userId);
+        prediction.setRaceId(raceId);
+        prediction.setSessionType(sessionType);
+        prediction.setLocked(false);
+        // Scoring drops predictions updated after the deadline, so stamp them with the app clock.
+        Instant now = clock.instant();
+        prediction.setSubmittedAt(now);
+        prediction.setUpdatedAt(now);
+
+        List<PredictionEntry> entries = buildEntries(req.rankedDriverCodes(), prediction);
+        prediction.setEntries(entries);
+
+        Prediction saved = predictionRepository.save(prediction);
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public PredictionResponse updatePrediction(UUID userId, String raceId, SubmitPredictionRequest req) {
+        String sessionType = req.sessionType() != null ? req.sessionType() : "RACE";
+
+        checkDeadline(raceId, sessionType);
+
+        Prediction prediction = predictionRepository
+            .findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
+            .orElseThrow(() -> new NoSuchElementException("No prediction found for this race"));
+
+        if (prediction.isLocked()) {
+            throw new IllegalStateException("Prediction is locked");
+        }
+
+        prediction.getEntries().clear();
+        List<PredictionEntry> entries = buildEntries(req.rankedDriverCodes(), prediction);
+        prediction.getEntries().addAll(entries);
+        prediction.setUpdatedAt(clock.instant());
+
+        Prediction saved = predictionRepository.save(prediction);
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public BonusBetResponse submitBet(UUID userId, String raceId, String sessionType, UUID leagueId, BonusBetRequest req) {
+        String sType = sessionType != null ? sessionType : "RACE";
+        checkDeadline(raceId, sType);
+        Prediction prediction = predictionRepository
+            .findByUserIdAndRaceIdAndSessionType(userId, raceId, sType)
+            .orElseThrow(() -> new NoSuchElementException("No prediction found for this race"));
+        if (prediction.isLocked()) {
+            throw new IllegalStateException("Prediction is locked");
+        }
+        // Validate stake inside the transaction to minimise the TOCTOU window
+        if (leagueId != null) {
+            int balance = scoring.getBalance(userId, leagueId);
+            if (req.stake() > balance) {
+                throw new IllegalArgumentException("Stake exceeds available points balance");
+            }
+        }
+        BonusBet bet = new BonusBet();
+        bet.setPrediction(prediction);
+        bet.setBetType(req.betType());
+        bet.setStake(req.stake());
+        bet.setBetValue(req.betValue());
+        bet.setCreatedAt(clock.instant());
+        BonusBet saved = bonusBetRepository.save(bet);
+        return new BonusBetResponse(saved.getId(), saved.getBetType(), saved.getStake(), saved.getBetValue());
+    }
+
+    // #160 — Retrieve a user's existing prediction (returns empty if none yet)
+    public Optional<PredictionResponse> getPrediction(UUID userId, String raceId, String sessionType) {
+        return predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
+            .map(this::toResponse);
+    }
+
+    // #160 — Retrieve a user's bonus bets for a race
+    public List<BonusBetResponse> getBets(UUID userId, String raceId, String sessionType) {
+        return predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
+            .map(p -> bonusBetRepository.findByPredictionId(p.getId()).stream()
+                .map(b -> new BonusBetResponse(b.getId(), b.getBetType(), b.getStake(), b.getBetValue()))
+                .toList())
+            .orElse(List.of());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> usersWithPrediction(String raceId, String sessionType) {
+        return Set.copyOf(predictionRepository.findUserIdsByRaceIdAndSessionType(raceId, sessionType));
+    }
+
+    @Override
+    @Transactional
+    public int lockRemaining(String raceId, String sessionType) {
+        List<Prediction> open = predictionRepository.findByRaceIdAndSessionType(raceId, sessionType).stream()
+            .filter(p -> !p.isLocked())
+            .toList();
+        open.forEach(p -> p.setLocked(true));
+        predictionRepository.saveAll(open);
+        return open.size();
+    }
+
+    // Entries and bets are lazy collections; scoring calls this from an async
+    // listener with no session open, so it needs its own transaction.
+    @Override
+    @Transactional(readOnly = true)
+    public List<InternalPredictionResponse> getLockedPredictions(String raceId, String sessionType) {
+        return predictionRepository.findByRaceIdAndSessionTypeAndLockedTrue(raceId, sessionType)
+            .stream()
+            .map(p -> new InternalPredictionResponse(
+                p.getUserId(),
+                p.getSessionType(),
+                p.getEntries().stream()
+                    .sorted(java.util.Comparator.comparingInt(PredictionEntry::getPosition))
+                    .map(PredictionEntry::getDriverCode)
+                    .toList(),
+                p.getBonusBets().stream()
+                    .map(b -> new InternalPredictionResponse.InternalBetData(
+                        b.getBetType().name(), b.getStake(), b.getBetValue()))
+                    .toList(),
+                p.getUpdatedAt()
+            ))
+            .toList();
+    }
+
+    private List<PredictionEntry> buildEntries(List<String> driverCodes, Prediction prediction) {
+        return IntStream.range(0, driverCodes.size())
+            .mapToObj(i -> {
+                PredictionEntry entry = new PredictionEntry();
+                entry.setPrediction(prediction);
+                entry.setPosition(i + 1);
+                entry.setDriverCode(driverCodes.get(i));
+                return entry;
+            })
+            .toList();
+    }
+
+    private PredictionResponse toResponse(Prediction prediction) {
+        List<String> driverCodes = prediction.getEntries().stream()
+            .sorted(java.util.Comparator.comparingInt(PredictionEntry::getPosition))
+            .map(PredictionEntry::getDriverCode)
+            .toList();
+        return new PredictionResponse(
+            prediction.getId(),
+            prediction.getUserId(),
+            prediction.getRaceId(),
+            prediction.getSessionType(),
+            prediction.isLocked(),
+            driverCodes
+        );
+    }
+}

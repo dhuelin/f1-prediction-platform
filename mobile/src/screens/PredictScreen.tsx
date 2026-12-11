@@ -6,9 +6,10 @@ import { Badge, Button, Card, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { getDrivers, getNextRace } from '@/api/f1data'
 import { getPrediction, submitPrediction, updatePrediction } from '@/api/predictions'
-import { getMyLeagues } from '@/api/leagues'
+import { getConfig, getMyLeagues } from '@/api/leagues'
 import { spacing, typography, colors as rawColors } from '@/theme/tokens'
 import type { Driver, Race, League } from '@/api/types'
+import { raceLabel, useShareCard } from '@/share/ShareCard'
 
 interface DriverItem {
   key: string
@@ -24,18 +25,27 @@ export default function PredictScreen() {
   const [race, setRace] = useState<Race | null>(null)
   const [ranked, setRanked] = useState<DriverItem[]>([])
   const [leagues, setLeagues] = useState<League[]>([])
-  const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null)
   const [isLocked, setIsLocked] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [existingPredictionId, setExistingPredictionId] = useState<string | null>(null)
+  /** The ranking as last saved on the server: what the share image shows. */
+  const [savedCodes, setSavedCodes] = useState<string[] | null>(null)
+  const { host: shareHost, share: shareCard, sharing } = useShareCard()
+  // How many positions to predict. One prediction is scored in every league the
+  // user is in and each league reads only its own top N, so the deepest league's
+  // scoring config (GET /leagues/{id}/config) decides. 10 is the server default;
+  // the API accepts at most 20.
+  const [predictionDepth, setPredictionDepth] = useState(10)
 
   useEffect(() => {
     const init = async () => {
       const [r, d, l] = await Promise.all([getNextRace(), getDrivers(), getMyLeagues().catch(() => [] as League[])])
       setRace(r)
       setLeagues(l)
-      if (l.length > 0) setSelectedLeagueId(l[0].id)
+      const configs = await Promise.allSettled(l.map(league => getConfig(league.id)))
+      const depths = configs.flatMap(cfg => (cfg.status === 'fulfilled' ? [cfg.value.predictionDepth] : []))
+      setPredictionDepth(depths.length > 0 ? Math.min(20, Math.max(1, ...depths)) : 10)
       const items: DriverItem[] = d.map((drv: Driver) => ({
         key: drv.code, code: drv.code, name: drv.name, team: drv.team, number: drv.number,
       }))
@@ -43,11 +53,12 @@ export default function PredictScreen() {
         const existing = await getPrediction(r.id)
         if (existing) {
           setExistingPredictionId(existing.id)
-          setIsLocked(existing.status === 'locked')
-          const orderedItems = existing.topN.positions
+          setIsLocked(existing.locked)
+          setSavedCodes(existing.rankedDriverCodes)
+          const orderedItems = existing.rankedDriverCodes
             .map(code => items.find(i => i.code === code))
             .filter(Boolean) as DriverItem[]
-          const remaining = items.filter(i => !existing.topN.positions.includes(i.code))
+          const remaining = items.filter(i => !existing.rankedDriverCodes.includes(i.code))
           setRanked([...orderedItems, ...remaining])
         } else {
           setRanked(items)
@@ -62,7 +73,7 @@ export default function PredictScreen() {
 
   const handleSubmit = async () => {
     if (!race) return
-    const depth = leagues.find(l => l.id === selectedLeagueId)?.config?.topNSize ?? 10
+    const depth = predictionDepth
     const codes = ranked.slice(0, depth).map(d => d.code)
     setSaving(true)
     try {
@@ -71,6 +82,9 @@ export default function PredictScreen() {
       } else {
         await submitPrediction(race.id, codes)
       }
+      // A second save must update rather than submit again.
+      if (!existingPredictionId) setExistingPredictionId('saved')
+      setSavedCodes(codes)
       Alert.alert('Saved', 'Your prediction has been submitted!')
     } catch (e: any) {
       Alert.alert('Error', e?.response?.data?.message ?? 'Failed to save prediction')
@@ -79,9 +93,25 @@ export default function PredictScreen() {
     }
   }
 
+  const sharePrediction = () => {
+    if (!race || !savedCodes || savedCodes.length === 0) return
+    const raceTitle = raceLabel(race.name)
+    void shareCard(
+      () => ({
+        eyebrow: raceTitle,
+        title: `My top ${savedCodes.length}`,
+        rows: savedCodes.map((code, i) => {
+          const driver = ranked.find(d => d.code === code)
+          return { rank: i + 1, label: driver ? driver.name : code, value: code }
+        }),
+      }),
+      `My ${raceTitle} prediction`,
+    )
+  }
+
   const renderItem = useCallback(({ item, drag, isActive }: RenderItemParams<DriverItem>) => {
     const index = ranked.findIndex(d => d.key === item.key)
-    const depth = leagues.find(l => l.id === selectedLeagueId)?.config?.topNSize ?? 10
+    const depth = predictionDepth
     const inPrediction = index < depth
     return (
       <ScaleDecorator>
@@ -111,7 +141,7 @@ export default function PredictScreen() {
         </TouchableOpacity>
       </ScaleDecorator>
     )
-  }, [ranked, isLocked, selectedLeagueId, leagues, c])
+  }, [ranked, isLocked, predictionDepth, c])
 
   if (loading) return <Loader />
 
@@ -142,6 +172,11 @@ export default function PredictScreen() {
         <Text style={[styles.headerTitle, { color: c.textPrimary }]}>
           {race ? race.name : 'No Upcoming Race'}
         </Text>
+        {savedCodes && savedCodes.length > 0 && (
+          <View style={styles.shareButton}>
+            <Button label="Share" variant="outline" onPress={sharePrediction} loading={sharing} />
+          </View>
+        )}
         {isLocked && <Badge label="LOCKED" variant="error" />}
         {isDeadlinePassed && !isLocked && <Badge label="DEADLINE PASSED" variant="warning" />}
       </View>
@@ -158,6 +193,9 @@ export default function PredictScreen() {
         </View>
       ) : (
         <>
+          <Text style={[styles.emptyBody, { color: c.textMuted, paddingHorizontal: spacing.md, paddingTop: spacing.sm }]}>
+            {`Rank your top ${predictionDepth}. Counts in ${leagues.length === 1 ? 'your league' : `all ${leagues.length} of your leagues`}.`}
+          </Text>
           <DraggableFlatList
             data={ranked}
             onDragEnd={({ data }) => setRanked(data)}
@@ -173,6 +211,7 @@ export default function PredictScreen() {
           )}
         </>
       )}
+      {shareHost}
     </View>
   )
 }
@@ -187,6 +226,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: { fontSize: typography.sizes.lg, fontWeight: '700', flex: 1 },
+  shareButton: { marginRight: spacing.sm },
   driverRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,14 +1,23 @@
-# Test compose override — image tags substituted by deploy.yml, project-name f1predict-test
+# Test compose override -- image tags substituted by deploy.yml, project name f1predict-test
 # Merge: docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml up
 #
-# Base docker-compose.yml has NO host port bindings — all services talk via Docker network.
-# This overlay only needs to expose api-gateway on 8090 so nginx can reach it from the host.
-# Infra (postgres, redis, rabbitmq) is internal to the f1predict-test Docker network.
+# Same image as production, its own database. pitwall-api is published on
+# loopback port 8090 for nginx (test.pitwall.guru) and the smoke test.
+#
+# ── Memory budget (shares the server with production) ─────────────────────────
+#   postgres      384m
+#   pitwall-api   768m
+#   ──────────────────
+#   test total   1152m
+#
+# The test stack is on demand: the deploy starts it, smoke-tests it, and stops
+# it again so production has the whole machine. Start it by hand with
+#   docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml start
 
 services:
-  # Give infra more time to start on VPS cold boot
   postgres:
-    restart: unless-stopped
+    restart: "no"
+    mem_limit: 384m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U f1predict"]
       interval: 10s
@@ -16,102 +25,38 @@ services:
       retries: 10
       start_period: 30s
 
-  redis:
-    restart: unless-stopped
-
-  rabbitmq:
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 60s
-
-  api-gateway:
-    image: IMAGE_PREFIX/api-gateway:IMAGE_TAG
-    restart: unless-stopped
+  pitwall-api:
+    image: IMAGE_PREFIX/pitwall-api:IMAGE_TAG
+    restart: "no"
+    mem_limit: 768m
     ports:
-      - "8090:8080"
+      # deploy.yml overrides the bind with an unproxied port while it copies
+      # data from the old per-service databases, so no request can write to
+      # pitwall_db before the copy (see "Consolidate" in deploy.yml).
+      - "${PITWALL_API_BIND:-127.0.0.1:8090}:8080"
     environment:
       JWT_SECRET: "${JWT_SECRET}"
-      SPRING_DATA_REDIS_HOST: redis
-    # In test, only wait for Redis; backend services use service_started
-    # to avoid deadlock when Spring Boot takes 2-3 min on cold start
-    depends_on:
-      redis:
-        condition: service_healthy
-      auth-service:
-        condition: service_started
-      prediction-service:
-        condition: service_started
-      league-service:
-        condition: service_started
-      scoring-service:
-        condition: service_started
-      f1-data-service:
-        condition: service_started
-      notification-service:
-        condition: service_started
-
-  auth-service:
-    image: IMAGE_PREFIX/auth-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=160m -Xss512k"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID}"
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET}"
       APPLE_CLIENT_ID: "${APPLE_CLIENT_ID}"
       APPLE_TEAM_ID: "${APPLE_TEAM_ID}"
       APPLE_KEY_ID: "${APPLE_KEY_ID}"
-
-  prediction-service:
-    image: IMAGE_PREFIX/prediction-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-
-  league-service:
-    image: IMAGE_PREFIX/league-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-
-  scoring-service:
-    image: IMAGE_PREFIX/scoring-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-
-  f1-data-service:
-    image: IMAGE_PREFIX/f1-data-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
-
-  notification-service:
-    image: IMAGE_PREFIX/notification-service:IMAGE_TAG
-    restart: unless-stopped
-    environment:
-      JWT_SECRET: "${JWT_SECRET}"
       APNS_TEAM_ID: "${APNS_TEAM_ID}"
       APNS_KEY_ID: "${APNS_KEY_ID}"
       APNS_BUNDLE_ID: "${APNS_BUNDLE_ID}"
       APNS_AUTH_KEY: "${APNS_AUTH_KEY}"
       APNS_PRODUCTION: "false"
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
+      # Password-reset and verification emails (#177). Any SMTP relay; blank host = no mail.
+      SPRING_MAIL_HOST: "${SPRING_MAIL_HOST}"
+      SPRING_MAIL_PORT: "${SPRING_MAIL_PORT:-587}"
+      SPRING_MAIL_USERNAME: "${SPRING_MAIL_USERNAME}"
+      SPRING_MAIL_PASSWORD: "${SPRING_MAIL_PASSWORD}"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      MAIL_FROM: "${MAIL_FROM:-Pitwall Guru <no-reply@pitwall.guru>}"
+      APP_WEB_BASE_URL: "${APP_WEB_BASE_URL:-https://app.test.pitwall.guru}"
 
-  analytics-service:
-    image: IMAGE_PREFIX/analytics-service:IMAGE_TAG
-    restart: unless-stopped
-
-  # Pitwall launch page — served from nginx:alpine, volume-mounted from pitwall-launch gh-pages clone
-  web-static:
-    image: nginx:alpine
-    restart: unless-stopped
-    volumes:
-      - ./web-static:/usr/share/nginx/html:ro
-
-  # Full web app is dev-only; excluded from VPS
   web:
     profiles: ["dev"]

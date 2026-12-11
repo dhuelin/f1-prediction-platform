@@ -1,0 +1,317 @@
+package com.f1predict.auth.service;
+
+import com.f1predict.auth.dto.AuthResponse;
+import com.f1predict.auth.dto.ForgotPasswordRequest;
+import com.f1predict.auth.dto.LoginRequest;
+import com.f1predict.auth.dto.RefreshRequest;
+import com.f1predict.auth.dto.RegisterRequest;
+import com.f1predict.auth.dto.ResetPasswordRequest;
+import com.f1predict.auth.dto.UserProfileResponse;
+import com.f1predict.auth.exception.EmailAlreadyExistsException;
+import com.f1predict.auth.exception.InvalidCredentialsException;
+import com.f1predict.auth.exception.InvalidTokenException;
+import com.f1predict.auth.exception.UsernameAlreadyExistsException;
+import com.f1predict.auth.model.EmailVerificationToken;
+import com.f1predict.auth.model.PasswordResetToken;
+import com.f1predict.auth.model.RefreshToken;
+import com.f1predict.auth.model.User;
+import com.f1predict.auth.repository.EmailVerificationTokenRepository;
+import com.f1predict.auth.repository.PasswordResetTokenRepository;
+import com.f1predict.auth.repository.RefreshTokenRepository;
+import com.f1predict.auth.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class AuthService {
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final EmailVerificationTokenRepository emailVerificationTokenRepository;
+    private final long accessTokenExpiry;
+    private final long refreshTokenExpiry;
+    /**
+     * Whether to write email-verification and password-reset tokens to the log.
+     *
+     * These are single-use credentials: a password-reset token in a log file is an
+     * account-takeover path for anyone who can read logs or a log aggregator. They
+     * were logged because no mailer is wired up, so reading the log was the only way
+     * to complete those flows. That is a development affordance, not a production
+     * one, so it now defaults to off and must be switched on explicitly.
+     *
+     * Consequence worth knowing: with this off and no mailer, email verification and
+     * password reset cannot be completed in production. Delivering them needs an
+     * actual email sender.
+     */
+    private final boolean logDeliveryTokens;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final AuthMailer mailer;
+
+    public AuthService(
+        UserRepository userRepository,
+        PasswordEncoder passwordEncoder,
+        JwtService jwtService,
+        RefreshTokenRepository refreshTokenRepository,
+        PasswordResetTokenRepository passwordResetTokenRepository,
+        EmailVerificationTokenRepository emailVerificationTokenRepository,
+        @Value("${jwt.access-token-expiry}") long accessTokenExpiry,
+        @Value("${jwt.refresh-token-expiry}") long refreshTokenExpiry,
+        @Value("${auth.log-delivery-tokens:false}") boolean logDeliveryTokens,
+        org.springframework.context.ApplicationEventPublisher events,
+        AuthMailer mailer
+    ) {
+        this.events = events;
+        this.mailer = mailer;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.emailVerificationTokenRepository = emailVerificationTokenRepository;
+        this.accessTokenExpiry = accessTokenExpiry;
+        this.refreshTokenExpiry = refreshTokenExpiry;
+        this.logDeliveryTokens = logDeliveryTokens;
+    }
+
+    @Transactional
+    // #161 — Get current user profile by ID (ID set by the edge filter from the JWT)
+    public Optional<UserProfileResponse> getProfile(UUID userId) {
+        return userRepository.findById(userId)
+            .map(u -> new UserProfileResponse(u.getId(), u.getEmail(), u.getUsername(),
+                                              u.isEmailVerified(), u.getCreatedAt()));
+    }
+
+    /** #177 — change the display name (username). Same uniqueness rule as registration. */
+    @Transactional
+    public UserProfileResponse updateProfile(UUID userId, com.f1predict.auth.dto.UpdateProfileRequest request) {
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new java.util.NoSuchElementException("User not found"));
+        String username = request.username();
+        if (!username.equals(user.getUsername()) && userRepository.existsByUsername(username)) {
+            throw new UsernameAlreadyExistsException(username);
+        }
+        user.setUsername(username);
+        user.setUpdatedAt(java.time.Instant.now());
+        userRepository.save(user);
+        return new UserProfileResponse(user.getId(), user.getEmail(), user.getUsername(),
+                                       user.isEmailVerified(), user.getCreatedAt());
+    }
+
+    /**
+     * #177 — delete the account and all personal data. Other domains erase their rows
+     * in UserDeletedEvent listeners that run in this transaction; auth tokens and OAuth
+     * links go with the user row via ON DELETE CASCADE.
+     */
+    @Transactional
+    public void deleteAccount(UUID userId) {
+        if (!userRepository.existsById(userId)) {
+            throw new java.util.NoSuchElementException("User not found");
+        }
+        events.publishEvent(new com.f1predict.auth.api.UserDeletedEvent(userId));
+        userRepository.deleteById(userId);
+        log.info("Deleted account {}", userId);
+    }
+
+    public AuthResponse register(RegisterRequest request) {
+        if (userRepository.existsByEmail(request.email())) {
+            throw new EmailAlreadyExistsException(request.email());
+        }
+        if (userRepository.existsByUsername(request.username())) {
+            throw new UsernameAlreadyExistsException(request.username());
+        }
+        User user = new User();
+        user.setEmail(request.email());
+        user.setUsername(request.username());
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        User saved = userRepository.save(user);
+
+        String rawVerification = generateAndPersistEmailVerificationToken(saved);
+        mailer.sendEmailVerification(saved.getEmail(), rawVerification);
+        if (logDeliveryTokens) {
+            log.info("Email verification token for user {}: {}", saved.getId(), rawVerification);
+        } else {
+            log.info("Email verification token issued for user {}", saved.getId());
+        }
+
+        String rawRefresh = generateRawRefreshToken();
+        persistRefreshToken(saved, rawRefresh);
+        return new AuthResponse(jwtService.generateAccessToken(saved), rawRefresh, accessTokenExpiry);
+    }
+
+    @Transactional
+    public AuthResponse login(LoginRequest request) {
+        User user = userRepository.findByEmail(request.email())
+            .orElseThrow(InvalidCredentialsException::new);
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new InvalidCredentialsException();
+        }
+        refreshTokenRepository.deleteAllByUserId(user.getId());  // invalidate prior sessions
+        String rawRefresh = generateRawRefreshToken();
+        persistRefreshToken(user, rawRefresh);
+        return new AuthResponse(jwtService.generateAccessToken(user), rawRefresh, accessTokenExpiry);
+    }
+
+    @Transactional
+    public AuthResponse refresh(RefreshRequest request) {
+        String tokenHash = hashToken(request.refreshToken());
+        RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
+            .orElseThrow(InvalidTokenException::new);
+        if (stored.isRevoked() || stored.getExpiresAt().isBefore(Instant.now())) {
+            throw new InvalidTokenException();
+        }
+        stored.setRevoked(true);
+        refreshTokenRepository.save(stored);
+
+        User user = stored.getUser();
+        String newRefreshRaw = generateRawRefreshToken();
+        persistRefreshToken(user, newRefreshRaw);
+        return new AuthResponse(jwtService.generateAccessToken(user), newRefreshRaw, accessTokenExpiry);
+    }
+
+    /**
+     * Revokes a refresh token so a signed-out session cannot be resumed.
+     *
+     * The web client called POST /auth/logout from the start, but no such endpoint
+     * existed — the request 404'd inside a try/finally that cleared local storage
+     * anyway, so "logging out" left the refresh token valid server-side for its
+     * full 30 days.
+     *
+     * Deliberately silent about unknown tokens: logout is not an oracle for which
+     * refresh tokens exist, and a client clearing stale credentials should get a
+     * success either way. Safe to call twice.
+     */
+    @Transactional
+    public void logout(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) return;
+        refreshTokenRepository.findByTokenHash(hashToken(refreshToken))
+            .ifPresent(stored -> {
+                stored.setRevoked(true);
+                refreshTokenRepository.save(stored);
+            });
+    }
+
+    @Transactional
+    public AuthResponse issueTokens(User user) {
+        refreshTokenRepository.deleteAllByUserId(user.getId());  // invalidate prior sessions
+        String rawRefresh = generateRawRefreshToken();
+        persistRefreshToken(user, rawRefresh);
+        return new AuthResponse(jwtService.generateAccessToken(user), rawRefresh, accessTokenExpiry);
+    }
+
+    private String generateRawRefreshToken() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private void persistRefreshToken(User user, String rawRefreshToken) {
+        RefreshToken token = new RefreshToken();
+        token.setUser(user);
+        token.setTokenHash(hashToken(rawRefreshToken));
+        token.setExpiresAt(Instant.now().plusSeconds(refreshTokenExpiry));
+        refreshTokenRepository.save(token);
+    }
+
+    @Transactional
+    public void forgotPassword(ForgotPasswordRequest request) {
+        userRepository.findByEmail(request.email()).ifPresent(user -> {
+            passwordResetTokenRepository.deleteAllByUserId(user.getId());  // invalidate prior tokens
+            String rawToken = UUID.randomUUID().toString();
+            PasswordResetToken token = new PasswordResetToken();
+            token.setUser(user);
+            token.setTokenHash(hashToken(rawToken));
+            token.setExpiresAt(Instant.now().plusSeconds(900));
+            passwordResetTokenRepository.save(token);
+            mailer.sendPasswordReset(user.getEmail(), rawToken);
+            if (logDeliveryTokens) {
+                log.debug("Password reset token for user id {}: {}", user.getId(), rawToken);
+            } else {
+                log.debug("Password reset token issued for user id {}", user.getId());
+            }
+        });
+    }
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String hash = hashToken(request.token());
+        PasswordResetToken token = passwordResetTokenRepository.findByTokenHash(hash)
+            .orElseThrow(InvalidTokenException::new);
+        if (token.isUsed() || token.getExpiresAt().isBefore(Instant.now())) {
+            throw new InvalidTokenException();
+        }
+        token.setUsed(true);
+        passwordResetTokenRepository.save(token);
+        User user = token.getUser();
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+        // A reset usually means the old password leaked: end every existing session.
+        refreshTokenRepository.deleteAllByUserId(user.getId());
+    }
+
+    @Transactional
+    public void verifyEmail(String rawToken) {
+        String hash = hashToken(rawToken);
+        EmailVerificationToken token = emailVerificationTokenRepository.findByTokenHash(hash)
+            .orElseThrow(InvalidTokenException::new);
+        if (token.isUsed() || token.getExpiresAt().isBefore(Instant.now())) {
+            throw new InvalidTokenException();
+        }
+        token.setUsed(true);
+        emailVerificationTokenRepository.save(token);
+        User user = token.getUser();
+        user.setEmailVerified(true);
+        userRepository.save(user);
+        log.info("Email verified for user {}", user.getId());
+    }
+
+    @Transactional
+    public void resendVerification(String email) {
+        userRepository.findByEmail(email).ifPresent(user -> {
+            if (user.isEmailVerified()) return;
+            emailVerificationTokenRepository.deleteAllByUserId(user.getId());
+            String rawToken = generateAndPersistEmailVerificationToken(user);
+            mailer.sendEmailVerification(user.getEmail(), rawToken);
+            if (logDeliveryTokens) {
+                log.info("Resent email verification token for user {}: {}", user.getId(), rawToken);
+            } else {
+                log.info("Resent email verification token for user {}", user.getId());
+            }
+        });
+    }
+
+    private String generateAndPersistEmailVerificationToken(User user) {
+        String rawToken = UUID.randomUUID().toString();
+        EmailVerificationToken token = new EmailVerificationToken();
+        token.setUser(user);
+        token.setTokenHash(hashToken(rawToken));
+        token.setExpiresAt(Instant.now().plusSeconds(86_400)); // 24h
+        emailVerificationTokenRepository.save(token);
+        return rawToken;
+    }
+
+    private String hashToken(String raw) {
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var sb = new StringBuilder();
+            for (byte b : hash) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+}

@@ -1,9 +1,13 @@
 import apiClient from './client'
 import type { Race, Driver, Calendar, RaceResult } from './types'
 
+// F1 data lives under /f1. These calls previously used /f1data/** and /live/**,
+// which nothing serves, so they fell through to the catch-all that serves the
+// launch page and came back as HTTP 200 full of marketing HTML, not an error.
+
 export async function getNextRace(): Promise<Race | null> {
   try {
-    const { data } = await apiClient.get<Race | null>('/f1data/races/next')
+    const { data } = await apiClient.get<Race | null>('/f1/races/next')
     return data
   } catch {
     return null
@@ -11,17 +15,17 @@ export async function getNextRace(): Promise<Race | null> {
 }
 
 export async function getCurrentSeasonCalendar(): Promise<Calendar> {
-  const { data } = await apiClient.get<Calendar>('/f1data/calendar/current')
+  const { data } = await apiClient.get<Calendar>('/f1/calendar/current')
   return data
 }
 
 export async function getDrivers(): Promise<Driver[]> {
-  const { data } = await apiClient.get<Driver[]>('/f1data/drivers/current')
+  const { data } = await apiClient.get<Driver[]>('/f1/drivers')
   return data
 }
 
 export async function getRaceResults(raceId: string): Promise<RaceResult[]> {
-  const { data } = await apiClient.get<RaceResult[]>(`/f1data/races/${raceId}/results`)
+  const { data } = await apiClient.get<RaceResult[]>(`/f1/races/${raceId}/results`)
   return data
 }
 
@@ -41,7 +45,7 @@ export interface LiveRaceState {
 
 export async function getLivePositions(): Promise<LiveDriverPosition[]> {
   try {
-    const { data } = await apiClient.get<{ positions: LiveDriverPosition[] }>('/live/positions')
+    const { data } = await apiClient.get<{ positions: LiveDriverPosition[] }>('/f1/live/positions')
     return data.positions ?? []
   } catch {
     return []
@@ -50,7 +54,7 @@ export async function getLivePositions(): Promise<LiveDriverPosition[]> {
 
 export async function getLiveRaceState(): Promise<LiveRaceState> {
   try {
-    const { data } = await apiClient.get<LiveRaceState>('/live/race-state')
+    const { data } = await apiClient.get<LiveRaceState>('/f1/live/race-state')
     return data
   } catch {
     return { scCount: 0, vscCount: 0, fastestLapDriverCode: null, fastestLapDuration: null, dnfDriverCodes: [] }

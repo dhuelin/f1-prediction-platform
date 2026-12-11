@@ -1,0 +1,102 @@
+# Deployment
+
+Everything set up by hand, so the next person (or Claude) does not have to
+ask. Add a line the moment a manual step is done. Server sizing, backups and
+rate limiting are explained in the [README](../README.md#cicd).
+
+## Branches
+
+`feature/` or `bugfix/` → `dev` → release PR (merge commit) → `main` →
+tag `vX.Y.Z`. See the shared
+[POLICIES.md](https://github.com/dhuelin/app-ci/blob/main/POLICIES.md).
+A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
+
+## Repository settings (once)
+
+- [x] Create `dev` (done 2026-12-10, from `30e97044`, the reviewed
+      consolidation work that had not reached `main`).
+- [ ] Settings → General: make `dev` the default branch.
+- [ ] Settings → General: "Automatically delete head branches" on; allow
+      squash merging and merge commits.
+- [ ] Settings → Rules: protect `dev` and `main` (no direct pushes, PR
+      required, "Branch name" check required).
+- [ ] Settings → Actions → General: workflow permissions read-only.
+
+## Backend
+
+- Host: one VPS, Docker Compose, host nginx
+  (`.github/deploy/nginx-pitwall.conf`). Production in `/opt/f1predict`
+  (Postgres + `pitwall-api` on `127.0.0.1:8080`); test in
+  `~/f1predict-test` (`127.0.0.1:8090`), started by each deploy for its
+  smoke tests and stopped again.
+- The one-app stack fits 2 vCPU / 4 GB plus ~2 GB swap (Hetzner CX23).
+  The server is still the 8 GB plan; resize it after the first release of
+  the one-app stack has run cleanly, then drop the legacy databases
+  (README, "Migrating an existing deployment").
+- Deploy: `deploy.yml` over SSH, images from GHCR.
+- Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
+  Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
+- nginx proxies `/invites/*` (public invite previews, #179) with its own
+  rate limit (`pitwall_invites`, 2 r/s per address). The test server's
+  `nginx-test.conf` is not applied by CI: add `invites` to its location
+  regex on the box by hand.
+- Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
+  the owner sets them with
+  `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`
+  (signed in; the session is re-scored). Only user ids in `PITWALL_ADMINS`
+  (server `.env`, comma-separated) may call it.
+
+## Web
+
+Cloudflare Pages project `pitwall-app`, deployed by `deploy-web.yml`.
+
+Invite links are `<web app origin>/join/<key>`, so the web app needs its
+own host (planned `app.pitwall.guru`). The mobile app builds links from
+`EXPO_PUBLIC_WEB_APP_URL` (default `https://app.pitwall.guru`).
+
+## Monitoring
+
+`dhuelin/huelin-ops` checks `https://pitwall.guru/actuator/health`,
+`https://pitwall.guru/` and `https://pitwall.huelin.dev/` every 5 minutes
+and alerts on Telegram.
+
+## App identity and store accounts
+
+| Item | Value |
+| --- | --- |
+| App name | Pitwall Guru |
+| Domain | pitwall.guru |
+| iOS bundle ID / Android package | `dev.huelin.pitwallguru` |
+| Apple Team ID | `P46W22T3X8` |
+| Deep-link scheme | `pitwallguru://` |
+
+### Done
+
+| Date | Where | What |
+| --- | --- | --- |
+| 2026-12-10 | Apple Developer → Identifiers | App ID `dev.huelin.pitwallguru` ("Pitwall Guru") with Push Notifications and Sign in with Apple (primary App ID). |
+| 2026-12-10 | Firebase | Project `pitwall-guru` (Google Analytics and Gemini off). Android app and Apple app registered for `dev.huelin.pitwallguru`. |
+| 2026-12-10 | Google Cloud `pitwall-guru` → Google Auth Platform | Branding "Pitwall Guru", audience External (still in **testing**: only listed test users can sign in). |
+| 2026-12-10 | Google Cloud `pitwall-guru` → Clients | iOS client `382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com` (bundle `dev.huelin.pitwallguru`, team `P46W22T3X8`). Web client "Pitwall Guru Web (server)" `382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com`. The web client secret lives only in the console. |
+| 2026-12-10 | App Store Connect | App "Pitwall Guru", Apple ID 6845694287, SKU `pitwall-guru-ios`, en-US. 1.0 listing texts, support and marketing URLs, subtitle and categories (Sports, Games → Sports) saved from `mobile/store/listing.json`. Age rating, App Privacy, content rights and privacy URL still empty. |
+| 2026-12-10 | Play Console (developer account Huelin.dev) | App "Pitwall Guru", package `dev.huelin.pitwallguru`, game, free. Default listing texts saved as draft, category Games → Sports, contact `support@pitwall.guru`, website `https://pitwall.guru`. Graphics, App content forms and privacy URL still to do. |
+
+### Still to do before the first store build
+
+- [ ] **APNs key**: Apple Developer → Keys → create a key with Apple Push Notifications service (and Sign in with Apple if a server-side Apple flow is added). Download the `.p8` once and store it as a secret. Set `APNS_KEY_ID`, `APNS_TEAM_ID=P46W22T3X8` and the key on the server.
+- [ ] **Android OAuth client**: needs the signing certificate SHA-1. Create it after EAS generates the Android keystore (`eas credentials`), and a second one with the Play App Signing SHA-1 once the app exists in the Play Console.
+- [ ] **Firebase config files**: download `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from Firebase project settings when FCM is wired into the build.
+- [ ] **FCM server credentials**: Firebase → Project settings → Service accounts → generate a private key. Store it as `FIREBASE_CREDENTIALS_JSON` on the server, never in git.
+- [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).
+- [ ] **Google sign-in audience**: the backend accepts one `GOOGLE_CLIENT_ID`, but ID tokens from iOS carry the iOS client ID and those from Android the Android client ID. The verifier must accept a list of client IDs.
+- [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
+- [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play App content (privacy policy, app access, ads, content rating, target audience, data safety). Fill them once the issues in the "Before submission" table of `mobile/store/README.md` have shipped in mobile (#180, #181, #208, #220, #221).
+- [ ] **Store graphics**: Play icon 512x512, App Store icon 1024x1024, Play feature graphic 1024x500, phone screenshots for both stores.
+- [ ] **Race admin**: put your user id (`GET /auth/me`) in `PITWALL_ADMINS` in the server `.env`, so you can rule a race half points or cancelled.
+- [ ] **Mailboxes**: `pitwall.guru` has no MX records yet. Turn on Cloudflare Email Routing for `support@`, `privacy@` and `reviewer@pitwall.guru` (forward to the owner's inbox). Apple's support URL and Play's deletion page both rely on them.
+- [ ] **Pages**: `pitwall.guru/privacy` and `/support` come from `dhuelin/pitwall-launch` (PR #26). Deploy workflow ran 2026-12-10, so they are live on `pitwall.huelin.dev`. Still needed: a production deploy here (it syncs `gh-pages` into `/opt/f1predict/web-static`). Check that `https://pitwall.guru/privacy#delete` returns 200 before entering the URLs in the consoles.
+- [ ] **Backup retention**: the privacy policy promises deleted accounts leave backups within 30 days. Local dumps keep 7 days; if R2 off-box backups are enabled, give the bucket a 30-day lifecycle rule.
+
+## Open questions
+
+- Which Hetzner plan and region, and is a payment method on file?

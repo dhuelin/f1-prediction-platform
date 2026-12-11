@@ -25,38 +25,11 @@ jobs:
     strategy:
       matrix:
         service:
-          - name: api-gateway
+          # The whole backend: API, F1 data pollers, live WebSocket.
+          - name: pitwall-api
             context: .
-            dockerfile: api-gateway/Dockerfile
+            dockerfile: pitwall-api/Dockerfile
             port: 8080
-          - name: auth-service
-            context: .
-            dockerfile: services/auth-service/Dockerfile
-            port: 8081
-          - name: prediction-service
-            context: .
-            dockerfile: services/prediction-service/Dockerfile
-            port: 8082
-          - name: league-service
-            context: .
-            dockerfile: services/league-service/Dockerfile
-            port: 8083
-          - name: scoring-service
-            context: .
-            dockerfile: services/scoring-service/Dockerfile
-            port: 8084
-          - name: f1-data-service
-            context: .
-            dockerfile: services/f1-data-service/Dockerfile
-            port: 8085
-          - name: notification-service
-            context: .
-            dockerfile: services/notification-service/Dockerfile
-            port: 8086
-          - name: analytics-service
-            context: .
-            dockerfile: services/analytics-service/Dockerfile
-            port: 8087
     steps:
       - uses: actions/checkout@v4
 
@@ -108,6 +81,22 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           known_hosts: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
 
+      # A deploy step can legitimately sit silent for minutes -- a Spring Boot
+      # start, a large dump, an image pull on a small VPS. Without keepalives the
+      # client gives up on a quiet connection and the step dies with
+      # "client_loop: send disconnect: Broken pipe" and exit 255, which looks
+      # like a script failure but is the SSH session dropping.
+      - name: Configure SSH keepalives
+        run: |
+          cat >> ~/.ssh/config <<'EOF'
+          Host *
+            ServerAliveInterval 30
+            ServerAliveCountMax 20
+            ConnectTimeout 30
+            TCPKeepAlive yes
+          EOF
+          chmod 600 ~/.ssh/config
+
       - name: Prepare docker-compose.prod.yml
         env:
           SHA: ${{ github.sha }}
@@ -122,6 +111,8 @@ jobs:
       - name: Copy compose files to server
         run: |
           scp docker-compose.yml docker-compose.prod.yml \
+            infra/backup-db.sh infra/consolidate-databases.sh \
+            .github/deploy/nginx-pitwall.conf \
             ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/f1predict/
 
       - name: Bootstrap server .env (generate secrets if missing)
@@ -146,6 +137,78 @@ jobs:
             fi
           '
 
+      - name: Pre-deploy backup of every database
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          # Runs before any image is pulled or any container replaced, so there is
+          # always a dump taken immediately before the change. Every database on
+          # the box is dumped, not just the two this release uses: the
+          # per-service databases from before the consolidation still hold the
+          # live data, and they are exactly what the next step reads.
+          #
+          # A failure here fails the deploy. Deploying on top of data with no
+          # backup is the one thing worth stopping for.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd /opt/f1predict
+            chmod +x backup-db.sh consolidate-databases.sh
+
+            # Postgres has to be up to dump it, but it must NOT be recreated
+            # here. This compose file adds a mem_limit to postgres, so a plain
+            # `up -d postgres` sees a changed config and replaces the container
+            # -- taking the database down while the superseded per-service
+            # containers are still running and reconnecting hard. On a VPS that
+            # is already memory-tight that is enough to wedge the whole box:
+            # every SSH session stalls, outbound network stops, and the deploy
+            # dies with a broken pipe. It happened, on run 26.
+            #
+            # So: use the running container as it is, and only start one if
+            # there is none. --no-recreate leaves an existing container alone
+            # even when the config has changed; postgres picks up its mem_limit
+            # later, in the step that replaces the application containers, by
+            # which point the old JVMs are gone and the memory is free.
+            if [ -n "$(docker ps -q -f name=^f1predict-postgres-1$)" ]; then
+              echo "  postgres: already running, left untouched"
+            else
+              echo "  postgres: not running, starting without recreating"
+              docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+                up -d --no-recreate postgres
+            fi
+            for i in $(seq 1 24); do
+              docker exec f1predict-postgres-1 pg_isready -U f1predict >/dev/null 2>&1 && break
+              echo "  waiting for postgres... ($i/24)"
+              sleep 5
+            done
+            docker exec f1predict-postgres-1 pg_isready -U f1predict
+
+            ALL=$(docker exec f1predict-postgres-1 psql -U f1predict -d postgres -tAc \
+              "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> '"'"'postgres'"'"' ORDER BY 1" \
+              | tr -d "\r" | tr "\n" " ")
+            echo "  databases on the box: ${ALL:-none}"
+
+            # n_live_tup is the statistics collector'"'"'s estimate, not an exact
+            # count -- good enough for a log of what was on the box, and far
+            # cheaper than count(*) over every table. The consolidation step
+            # counts rows exactly before it copies anything.
+            echo "  non-empty tables before the deploy (estimated row counts):"
+            for db in $ALL; do
+              docker exec f1predict-postgres-1 psql -U f1predict -d "$db" -tAc "
+                SELECT '"'"'    '"'"' || current_database() || '"'"'.'"'"' || relname
+                       || '"'"' ~ '"'"' || n_live_tup
+                FROM pg_stat_user_tables WHERE n_live_tup > 0 ORDER BY relname" || true
+            done
+
+            if [ -n "${ALL// /}" ]; then
+              DATABASES="$ALL" STACK_DIR=/opt/f1predict ./backup-db.sh
+              echo "  backups on disk:"
+              ls -lh /opt/f1predict/backups/*.sql.gz | tail -20
+            else
+              echo "  no databases yet -- nothing to back up"
+            fi
+          '
+
       - name: Sync launch page static files
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -165,6 +228,148 @@ jobs:
             echo "  launch page: synced ($(ls /opt/f1predict/web-static | wc -l) files)"
           '
 
+      - name: Install nginx config and Cloudflare client-IP trust
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          # nginx on this box has been edited by hand, and had drifted from the
+          # copy in this repository: the repo version's location regex ended in a
+          # bare slash, which would have routed /auth, /leagues and /predictions
+          # to the launch page instead of the API. Bringing it under the deploy
+          # stops that happening again.
+          #
+          # Also writes the Cloudflare trust list, which is what makes the
+          # client IP believable: set_real_ip_from lists only Cloudflare's
+          # published ranges, so a request arriving straight at the origin keeps
+          # its real peer address whatever headers it sends. The server block
+          # then overwrites CF-Connecting-IP, X-Forwarded-For and X-Real-IP with
+          # nginx's own determination, which closes the hole behind the gateway's
+          # rate-limit key.
+          #
+          # This step never fails the deploy. The site serves fine without it;
+          # reloading a broken nginx would be far worse than leaving it alone.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -uo pipefail
+
+            if ! sudo -n true 2>/dev/null; then
+              echo "::warning::nginx config not installed -- the deploy user cannot sudo."
+              echo "  The file is on the box at /opt/f1predict/nginx-pitwall.conf."
+              echo "  Run these once as root to apply it:"
+              echo "    curl -s https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6 \\"
+              echo "      | grep -E \"^[0-9a-f:.]+/[0-9]+$\" | sed \"s|^|set_real_ip_from |; s|$|;|\" \\"
+              echo "      > /etc/nginx/conf.d/cloudflare-realip.conf"
+              echo "    printf \"real_ip_header CF-Connecting-IP;\\nreal_ip_recursive off;\\n\" \\"
+              echo "      >> /etc/nginx/conf.d/cloudflare-realip.conf"
+              echo "    cp /opt/f1predict/nginx-pitwall.conf /etc/nginx/sites-enabled/nginx-pitwall.conf"
+              echo "    nginx -t && systemctl reload nginx"
+              exit 0
+            fi
+
+            # Cloudflare trust list, regenerated each deploy so it cannot go
+            # stale. Written to a temp file first: a failed fetch must leave the
+            # existing list in place rather than replace it with nothing.
+            TMP=$(mktemp)
+            if curl -fsS --max-time 20 https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6 \
+                 | grep -E "^[0-9a-f:.]+/[0-9]+$" | sed "s|^|set_real_ip_from |; s|$|;|" > "$TMP" \
+               && [ -s "$TMP" ]; then
+              printf "real_ip_header CF-Connecting-IP;\nreal_ip_recursive off;\n" >> "$TMP"
+              sudo install -m 644 "$TMP" /etc/nginx/conf.d/cloudflare-realip.conf
+              echo "  cloudflare ranges: $(grep -c set_real_ip_from /etc/nginx/conf.d/cloudflare-realip.conf) trusted"
+            else
+              echo "::warning::could not fetch Cloudflare ranges; keeping the existing trust list"
+            fi
+            rm -f "$TMP"
+
+            # Keep a copy of whatever is live so a bad config can be put back.
+            #
+            # The backup must NOT live in sites-enabled. nginx.conf includes
+            # /etc/nginx/sites-enabled/* -- the glob has no extension filter, so
+            # a .bak sitting beside the real file is loaded as a second config.
+            # That gives a duplicate server block and a duplicate limit_req_zone,
+            # and nginx -t then fails on a config that is perfectly good. The
+            # first deploy would pass (no backup yet) and every one after it
+            # would fail and roll back for no reason. Found by running this step
+            # twice.
+            SITE=/etc/nginx/sites-enabled/nginx-pitwall.conf
+            PREV=/opt/f1predict/nginx-pitwall.conf.prev
+            sudo cp -a "$SITE" "$PREV" 2>/dev/null || true
+            sudo install -m 644 /opt/f1predict/nginx-pitwall.conf "$SITE"
+
+            # Reload ONLY on a clean test. On failure put the old file back and
+            # leave the running nginx untouched -- it is still serving.
+            if sudo nginx -t 2>&1 | sed "s/^/    /"; then
+              sudo systemctl reload nginx && echo "  nginx: reloaded"
+            else
+              echo "::error::nginx -t failed; restoring the previous config and not reloading"
+              if [ -f "$PREV" ]; then
+                sudo install -m 644 "$PREV" "$SITE"
+                echo "  previous config restored; nginx still running the old one"
+              else
+                sudo rm -f "$SITE"
+                echo "  no previous config to restore; removed the new file"
+              fi
+              exit 1
+            fi
+          ' || echo "::warning::nginx step did not complete -- see above. The site is unaffected."
+
+      - name: Retire the superseded per-service containers
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          # This release replaces the old containers (per-service JVMs,
+          # api-gateway, f1-data-service, RabbitMQ, Redis, web-static) with one
+          # JVM, and the box does not have room to run both sets at once. Stopping the old containers before
+          # pulling means the new ones start on a box with memory free, rather
+          # than competing with services they have already replaced.
+          #
+          # None of those are in the new compose files, so Compose treats them as orphans of this
+          # project and --remove-orphans is enough to identify and remove them.
+          # No hardcoded container list to drift out of date.
+          #
+          # postgres is named explicitly with --no-recreate so it keeps running
+          # untouched: the backup above has
+          # already been taken, but there is no reason to interrupt them.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd /opt/f1predict
+            echo "  running before:"
+            docker ps --format "    {{.Names}}  {{.Status}}"
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+              up -d --no-recreate --remove-orphans postgres
+            echo "  running after:"
+            docker ps --format "    {{.Names}}  {{.Status}}"
+            echo "  memory:"
+            free -m | sed "s/^/    /"
+          '
+
+      # Before the application containers, not after: pitwall-api connects to
+      # pitwall_db on startup, so a database that does not exist yet means a
+      # crash-restart loop until this step catches up.
+      - name: Initialise databases (idempotent)
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            # Postgres is already up and ready -- the backup step above waited
+            # for it -- but check again so this step stands on its own.
+            for i in $(seq 1 12); do
+              docker exec f1predict-postgres-1 pg_isready -U f1predict 2>/dev/null && break
+              echo "Waiting for postgres... ($i/12)"
+              sleep 5
+            done
+            # Create each database if it does not already exist (safe on every deploy)
+            for db in pitwall_db; do
+              docker exec f1predict-postgres-1 psql -U f1predict -d postgres -tc \
+                "SELECT 1 FROM pg_database WHERE datname = '"'"'${db}'"'"'" \
+                | grep -q 1 \
+                || docker exec f1predict-postgres-1 psql -U f1predict -d postgres -c "CREATE DATABASE ${db};"
+              echo "  ${db}: ready"
+            done
+          '
+
       - name: Pull new images and restart services
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -174,37 +379,87 @@ jobs:
             set -e
             cd /opt/f1predict
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml pull \
-              api-gateway auth-service prediction-service league-service \
-              scoring-service f1-data-service notification-service analytics-service \
-              web-static
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml pull pitwall-api
+            # While old per-service databases are on the box, start pitwall-api
+            # on a port nginx does not proxy. Otherwise a sign-up or a push-token
+            # registration could land in pitwall_db before the copy, and the
+            # copy skips any table that already holds rows. The Consolidate
+            # step republishes it on 127.0.0.1:8080 once the data is in.
+            LEGACY=$(docker exec f1predict-postgres-1 psql -U f1predict -d postgres -tAc \
+              "SELECT count(*) FROM pg_database WHERE datname IN ('"'"'auth_db'"'"','"'"'f1data_db'"'"')")
+            if [ "${LEGACY:-0}" != "0" ]; then
+              echo "  old databases present: starting pitwall-api unpublished until consolidated"
+              export PITWALL_API_BIND=127.0.0.1:18080
+            fi
             docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans \
-              api-gateway auth-service prediction-service league-service \
-              scoring-service f1-data-service notification-service analytics-service \
-              web-static
+              postgres pitwall-api
             docker image prune -f
           '
 
-      - name: Initialise databases (idempotent)
+      - name: Consolidate the per-service databases into pitwall_db
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          # This release replaces six services, each with its own database, with
+          # one pitwall-api reading pitwall_db. Without this step the old data
+          # stays on disk unread and the app comes up looking like a fresh
+          # install.
+          #
+          # The script is idempotent and read-only against the old databases, so
+          # it is safe on every deploy: on a box that has already been
+          # consolidated, or never held the old databases, it reports and exits 0.
+          # See infra/consolidate-databases.sh for what it copies and why.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd /opt/f1predict
+
+            # Wait for pitwall-api to finish applying its migrations -- the
+            # tables have to exist before anything is copied into them. Flyway
+            # runs during startup, so this is also the real readiness check for
+            # the new container.
+            for i in $(seq 1 60); do
+              APPLIED=$(docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc \
+                "SELECT count(*) FROM flyway_schema_history WHERE success" 2>/dev/null || echo 0)
+              [ "${APPLIED:-0}" -ge 15 ] && break
+              echo "  waiting for pitwall-api migrations... (${APPLIED:-0}/15, attempt $i/60)"
+              sleep 5
+            done
+
+            STACK_DIR=/opt/f1predict ./consolidate-databases.sh
+
+            # Publish pitwall-api on 127.0.0.1:8080 for nginx. If it was started
+            # unpublished for the copy, this recreates it with the real port (and
+            # a clean start against the full database); otherwise it is a no-op.
+            # Once the old databases are dropped, deploys skip the detour.
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d pitwall-api
+          '
+
+      - name: Install daily database backup cron
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
-            # Wait for postgres to be ready (up to 60s)
-            for i in $(seq 1 12); do
-              docker exec f1predict-postgres-1 pg_isready -U f1predict 2>/dev/null && break
-              echo "Waiting for postgres... ($i/12)"
-              sleep 5
-            done
-            # Create each database if it does not already exist (safe on every deploy)
-            for db in auth_db f1data_db prediction_db league_db scoring_db notification_db analytics_db; do
-              docker exec f1predict-postgres-1 psql -U f1predict -d postgres -tc \
-                "SELECT 1 FROM pg_database WHERE datname = '"'"'${db}'"'"'" \
-                | grep -q 1 \
-                || docker exec f1predict-postgres-1 psql -U f1predict -d postgres -c "CREATE DATABASE ${db};"
-              echo "  ${db}: ready"
-            done
+            set -e
+            chmod +x /opt/f1predict/backup-db.sh
+            mkdir -p /opt/f1predict/backups
+            ENTRY="15 3 * * * STACK_DIR=/opt/f1predict /opt/f1predict/backup-db.sh >> /opt/f1predict/backups/cron.log 2>&1"
+            # Idempotent: replace any previous entry rather than stacking duplicates
+            # on every deploy, and keep every unrelated job.
+            #
+            # Read the existing crontab into a variable BEFORE writing. Piping
+            # `crontab -l` straight into `crontab -` has both ends of the pipeline
+            # touching the same crontab at once, which can truncate it before it
+            # has been read — silently dropping every other cron job on the box.
+            CURRENT=$(crontab -l 2>/dev/null | grep -vF "backup-db.sh" || true)
+            if [ -n "$CURRENT" ]; then
+              printf "%s\n%s\n" "$CURRENT" "$ENTRY" | crontab -
+            else
+              printf "%s\n" "$ENTRY" | crontab -
+            fi
+            echo "  backup cron: installed for 03:15 UTC daily"
+            crontab -l | grep -F "backup-db.sh"
           '
 
       - name: Post-deploy smoke test (functional)
@@ -213,6 +468,63 @@ jobs:
           PROD_BASE_URL: ${{ vars.PROD_BASE_URL }}
           SMOKE_RUN_ID: ${{ github.run_id }}
         run: |
+          # The apex is the API host by design: .github/deploy/nginx-pitwall.conf
+          # has one server block, "server_name pitwall.guru www.pitwall.guru",
+          # which proxies /auth, /f1, /predictions, /leagues, /scores,
+          # /notifications, /analytics and /ws to pitwall-api and serves the
+          # launch page for everything else.
+          #
+          # Default to it when vars.PROD_BASE_URL is unset, so the smoke test
+          # works on a repository that has never configured the variable -- the
+          # test-environment equivalent below already skips itself in that case,
+          # and silently testing nothing is worse than testing the known host.
+          BASE="${PROD_BASE_URL:-https://pitwall.guru}"
+          echo "  base URL: $BASE"
+
+          # Preflight: distinguish "cannot connect at all" from "service still
+          # starting" before spending ten minutes on the difference.
+          #
+          # On run 28 every one of the 30 attempts returned HTTP 000 while the
+          # site was demonstrably serving: the configured base URL was a host
+          # with no HTTPS listener, so curl failed in the TLS handshake with
+          # exit 35 and "%{http_code}" reported 000. A connection that is
+          # refused or reset is a configuration problem and will not fix itself,
+          # so say so once and stop, with curl's own error text.
+          echo "── 0. Reachability of $BASE ─────────────────────"
+          APEX="https://pitwall.guru"
+          reachable() {
+            curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 15 \
+              --max-time 30 "$1/" 2>&1
+          }
+          if PREFLIGHT=$(reachable "$BASE"); then
+            echo "  reachable (HTTP $PREFLIGHT)"
+          else
+            echo "::warning::vars.PROD_BASE_URL ($BASE) is not reachable: $PREFLIGHT"
+            echo "  cannot connect to $BASE -- curl said: $PREFLIGHT"
+            if [ "$BASE" = "$APEX" ]; then
+              echo "FAIL: the apex itself is unreachable, so this is the"
+              echo "      deployment, not the configuration."
+              exit 1
+            fi
+            # Production may be perfectly healthy behind a base URL that simply
+            # does not terminate TLS, which is what happened on run 28:
+            # api.pitwall.guru is a DNS-only record whose nginx has no 443
+            # listener and no certificate, so HTTPS to it is reset
+            # mid-handshake and every attempt reads as HTTP 000. Failing the
+            # deploy over a stale repository variable, while the apex is
+            # serving, reports the wrong problem. Verify against the apex --
+            # which nginx-pitwall.conf makes the API host anyway -- and leave
+            # the warning above for the variable.
+            echo "  falling back to the apex and continuing"
+            if PREFLIGHT=$(reachable "$APEX"); then
+              BASE="$APEX"
+              echo "  base URL now: $BASE (HTTP $PREFLIGHT)"
+            else
+              echo "FAIL: neither $BASE nor $APEX is reachable -- curl said: $PREFLIGHT"
+              exit 1
+            fi
+          fi
+
           # Helper: retry a plain HTTP check (for gateway/startup errors)
           # 30 attempts × 20s = 600s (10 min) — Spring Boot on VPS can take 4-5 min cold
           wait_for_service() {
@@ -221,7 +533,7 @@ jobs:
             for attempt in $(seq 1 30); do
               status=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 "$url")
               echo "  $label → HTTP $status (attempt $attempt/30)"
-              # 502/503 = gateway up but upstream still starting — keep waiting
+              # 502/503 = nginx up but pitwall-api still starting — keep waiting
               if [ "$status" = "000" ] || echo "$status" | grep -qE "^50[234]$"; then
                 [ "$attempt" -lt 30 ] && sleep 20 || return 1
               else
@@ -230,9 +542,9 @@ jobs:
             done
           }
 
-          # Wait for api-gateway / Spring Boot first — covers both API and launch page
-          echo "── 1. Wait for api-gateway (Spring Boot ~2-3 min) ─"
-          wait_for_service "auth-gateway" "${PROD_BASE_URL}/auth/register" || exit 1
+          # Wait for pitwall-api first
+          echo "── 1. Wait for pitwall-api (Spring Boot cold start) ─"
+          wait_for_service "pitwall-api" "${BASE}/auth/register" || exit 1
 
           echo "── 2. Launch page ───────────────────────────────"
           PAGE_STATUS=$(curl -s -o /tmp/page.html -w "%{http_code}" --connect-timeout 10 "https://pitwall.guru")
@@ -245,7 +557,7 @@ jobs:
           SMOKE_EMAIL="smoke-${SMOKE_RUN_ID}@pitwall.guru"
           TOKEN=""
           for reg_attempt in $(seq 1 5); do
-            REG=$(curl -s -X POST "${PROD_BASE_URL}/auth/register" \
+            REG=$(curl -s -X POST "${BASE}/auth/register" \
               -H "Content-Type: application/json" \
               -d "{\"email\":\"${SMOKE_EMAIL}\",\"password\":\"SmokeTest1!\",\"username\":\"smoke${SMOKE_RUN_ID}\"}")
             TOKEN=$(echo "$REG" | grep -o '"accessToken":"[^"]*"' | sed 's/"accessToken":"//;s/"//')
@@ -257,23 +569,29 @@ jobs:
 
           echo "── 4. F1 data service — authenticated call ───────"
           F1_STATUS=$(curl -s -o /tmp/f1.json -w "%{http_code}" --connect-timeout 10 \
-            -H "Authorization: Bearer $TOKEN" "${PROD_BASE_URL}/f1/calendar/current")
+            -H "Authorization: Bearer $TOKEN" "${BASE}/f1/calendar/current")
           echo "  f1data → HTTP $F1_STATUS"
           echo "$F1_STATUS" | grep -qE "^(200|404)$" || { echo "FAIL: f1data returned $F1_STATUS"; exit 1; }
 
           echo "── 5. Analytics service — authenticated call ─────"
           AN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 \
-            -H "Authorization: Bearer $TOKEN" "${PROD_BASE_URL}/analytics/participation")
+            -H "Authorization: Bearer $TOKEN" "${BASE}/analytics/participation")
           echo "  analytics → HTTP $AN_STATUS"
           echo "$AN_STATUS" | grep -qE "^(200|404)$" || { echo "FAIL: analytics returned $AN_STATUS"; exit 1; }
 
           echo "All smoke tests passed ✓"
 
   # ── 3. Deploy to test environment (test.pitwall.guru) ────────────────────
+  # Runs AFTER the production deploy, not alongside it. DEPLOY_HOST is the same
+  # machine for both, so in parallel the two jobs pull images, replace
+  # containers and run dumps on one small VPS at the same time. On run 26 that
+  # left the box unresponsive for four minutes: both jobs lost their SSH
+  # sessions to broken pipes and the site stopped answering. Serialising them
+  # costs a few minutes and removes the contention.
   deploy-test:
     name: Deploy to Test Server
     runs-on: ubuntu-latest
-    needs: build-images
+    needs: [build-images, deploy]
     environment: test
     concurrency:
       group: test-deploy
@@ -301,6 +619,7 @@ jobs:
         run: |
           ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'mkdir -p ~/f1predict-test'
           scp docker-compose.yml docker-compose.test.yml \
+            infra/backup-db.sh infra/consolidate-databases.sh \
             ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:~/f1predict-test/
 
       - name: Bootstrap test .env (generate secrets if missing)
@@ -324,6 +643,51 @@ jobs:
             fi
           '
 
+      - name: Pre-deploy backup of every test database
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          # Same reasoning as the production job: this release replaces the test
+          # environment's per-service databases with pitwall_db, so there is
+          # data to preserve and no reason to change anything before it is
+          # dumped. POSTGRES_CONTAINER and STACK_DIR are all the scripts need to
+          # point at the test stack instead.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd ~/f1predict-test
+            chmod +x backup-db.sh consolidate-databases.sh
+
+            # Never recreate postgres to back it up -- see the note in the
+            # production job; doing so took production down on run 27.
+            if [ -n "$(docker ps -q -f name=^f1predict-test-postgres-1$)" ]; then
+              echo "  test postgres: already running, left untouched"
+            else
+              echo "  test postgres: not running, starting without recreating"
+              docker compose --project-name f1predict-test \
+                -f docker-compose.yml -f docker-compose.test.yml \
+                up -d --no-recreate postgres
+            fi
+            for i in $(seq 1 24); do
+              docker exec f1predict-test-postgres-1 pg_isready -U f1predict >/dev/null 2>&1 && break
+              echo "  waiting for test postgres... ($i/24)"
+              sleep 5
+            done
+            docker exec f1predict-test-postgres-1 pg_isready -U f1predict
+
+            ALL=$(docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -tAc \
+              "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> '"'"'postgres'"'"' ORDER BY 1" \
+              | tr -d "\r" | tr "\n" " ")
+            echo "  test databases: ${ALL:-none}"
+
+            if [ -n "${ALL// /}" ]; then
+              DATABASES="$ALL" STACK_DIR=~/f1predict-test \
+                POSTGRES_CONTAINER=f1predict-test-postgres-1 ./backup-db.sh
+            else
+              echo "  no test databases yet -- nothing to back up"
+            fi
+          '
+
       - name: Sync launch page static files (test)
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -342,6 +706,33 @@ jobs:
             echo "  launch page: synced ($(ls ~/f1predict-test/web-static | wc -l) files)"
           '
 
+      - name: Initialise test databases (idempotent)
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          # Before pitwall-api starts, which needs pitwall_db to exist. Also
+          # removes what the old test stack ran besides postgres (gateway,
+          # f1-data-service, RabbitMQ, Redis, web-static): none of it is in the
+          # compose files any more, so --remove-orphans finds it.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            cd ~/f1predict-test
+            docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml \
+              up -d --no-recreate --remove-orphans postgres
+            for i in $(seq 1 12); do
+              docker exec f1predict-test-postgres-1 pg_isready -U f1predict 2>/dev/null && break
+              echo "Waiting for postgres... ($i/12)"
+              sleep 5
+            done
+            for db in pitwall_db; do
+              docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -tc \
+                "SELECT 1 FROM pg_database WHERE datname = '"'"'${db}'"'"'" \
+                | grep -q 1 \
+                || docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -c "CREATE DATABASE ${db};"
+              echo "  ${db}: ready"
+            done
+          '
+
       - name: Pull new images and restart test services
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -351,35 +742,43 @@ jobs:
             set -e
             cd ~/f1predict-test
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml pull \
-              api-gateway auth-service prediction-service league-service \
-              scoring-service f1-data-service notification-service analytics-service \
-              web-static
+            docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml pull pitwall-api
+            # Unpublished until consolidated -- see the production job.
+            LEGACY=$(docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -tAc \
+              "SELECT count(*) FROM pg_database WHERE datname IN ('"'"'auth_db'"'"','"'"'f1data_db'"'"')")
+            if [ "${LEGACY:-0}" != "0" ]; then
+              export PITWALL_API_BIND=127.0.0.1:18090
+            fi
             docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml up -d --remove-orphans \
-              api-gateway auth-service prediction-service league-service \
-              scoring-service f1-data-service notification-service analytics-service \
-              web-static
+              postgres pitwall-api
             docker image prune -f
           '
 
-      - name: Initialise test databases (idempotent)
+      - name: Consolidate the per-service test databases into pitwall_db
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
+          # Mirror of the production step. Idempotent and read-only against the
+          # old databases, so it is safe on every deploy and exits 0 doing
+          # nothing once the test environment has been consolidated.
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
-            for i in $(seq 1 12); do
-              docker exec f1predict-test-postgres-1 pg_isready -U f1predict 2>/dev/null && break
-              echo "Waiting for postgres... ($i/12)"
+            set -euo pipefail
+            cd ~/f1predict-test
+
+            for i in $(seq 1 60); do
+              APPLIED=$(docker exec f1predict-test-postgres-1 psql -U f1predict -d pitwall_db -tAc \
+                "SELECT count(*) FROM flyway_schema_history WHERE success" 2>/dev/null || echo 0)
+              [ "${APPLIED:-0}" -ge 15 ] && break
+              echo "  waiting for test pitwall-api migrations... (${APPLIED:-0}/15, attempt $i/60)"
               sleep 5
             done
-            for db in auth_db f1data_db prediction_db league_db scoring_db notification_db analytics_db; do
-              docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -tc \
-                "SELECT 1 FROM pg_database WHERE datname = '"'"'${db}'"'"'" \
-                | grep -q 1 \
-                || docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -c "CREATE DATABASE ${db};"
-              echo "  ${db}: ready"
-            done
+
+            STACK_DIR=~/f1predict-test POSTGRES_CONTAINER=f1predict-test-postgres-1 \
+              ./consolidate-databases.sh
+
+            docker compose --project-name f1predict-test \
+              -f docker-compose.yml -f docker-compose.test.yml up -d pitwall-api
           '
 
       - name: Check nginx config for test.pitwall.guru
@@ -397,7 +796,6 @@ jobs:
               echo "    sudo cp ~/f1predict-test/../nginx-test.conf /etc/nginx/sites-enabled/nginx-test.conf"
               echo "    sudo nginx -t && sudo systemctl reload nginx"
               echo "  Config file: .github/deploy/nginx-test.conf in this repo"
-              echo "  Until then, test API is available at http://$(hostname -I | awk '"'"'{print $1}'"'"'):8090"
             fi
           ' || true
 
@@ -426,8 +824,8 @@ jobs:
             done
           }
 
-          echo "── 1. Wait for test api-gateway (Spring Boot ~2-3 min) ─"
-          wait_for_service "test-gateway" "${TEST_BASE_URL}/auth/register" || exit 1
+          echo "── 1. Wait for test pitwall-api (Spring Boot cold start) ─"
+          wait_for_service "test pitwall-api" "${TEST_BASE_URL}/auth/register" || exit 1
 
           echo "── 2. Auth service — functional register + token ──"
           SMOKE_EMAIL="smoke-test-${SMOKE_RUN_ID}@pitwall.guru"
@@ -459,6 +857,24 @@ jobs:
           echo "$AN_STATUS" | grep -qE "^(200|404)$" || { echo "FAIL: analytics returned $AN_STATUS"; exit 1; }
 
           echo "All test smoke tests passed ✓"
+
+      # The test stack is on demand: it runs for the smoke test and then stops,
+      # so production has the whole (4 GB) server. Data stays in its volume.
+      # Start it by hand when you want to try something on test.pitwall.guru:
+      #   cd ~/f1predict-test && docker compose --project-name f1predict-test \
+      #     -f docker-compose.yml -f docker-compose.test.yml start
+      - name: Stop the test stack
+        if: always()
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            cd ~/f1predict-test 2>/dev/null || exit 0
+            docker compose --project-name f1predict-test \
+              -f docker-compose.yml -f docker-compose.test.yml stop
+            echo "  test stack stopped"
+          ' || echo "::warning::could not stop the test stack"
 
   # ── 4. Notify on failure ──────────────────────────────────────────────────
   notify-failure:

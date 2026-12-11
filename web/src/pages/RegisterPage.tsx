@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { usePageTitle } from '@/lib/usePageTitle'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { Disclaimer } from '@/components/layout/Disclaimer'
 
 interface FieldErrors {
   displayName?: string
@@ -31,7 +33,11 @@ function validate(
 }
 
 export function RegisterPage() {
+  usePageTitle('Create account')
   const navigate = useNavigate()
+  const location = useLocation()
+  // Back to where sign-up started, e.g. an invite link (/join/…).
+  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/'
   const { register, isLoading, error, clearError } = useAuthStore()
 
   const [displayName, setDisplayName] = useState('')
@@ -51,7 +57,11 @@ export function RegisterPage() {
     clearError()
     try {
       await register(email, password, displayName)
-      navigate('/', { replace: true })
+      navigate(from, {
+        replace: true,
+        // Lets an invite link join right after sign-in.
+        state: { joinAfterAuth: (location.state as { joinAfterAuth?: boolean } | null)?.joinAfterAuth },
+      })
     } catch {
       // error is set in store
     }
@@ -68,7 +78,7 @@ export function RegisterPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            <span className="text-f1-red">F1</span> Predict
+            Pitwall <span className="text-f1-red">Guru</span>
           </h1>
           <p className="mt-2 text-text-secondary">Create your account</p>
         </div>
@@ -146,10 +156,12 @@ export function RegisterPage() {
 
         <p className="mt-4 text-center text-sm text-text-secondary">
           Already have an account?{' '}
-          <Link to="/login" className="text-f1-red hover:underline">
+          <Link to="/login" state={location.state} className="text-f1-red hover:underline">
             Sign in
           </Link>
         </p>
+
+        <Disclaimer className="mt-8 text-center" />
       </div>
     </div>
   )

@@ -1,0 +1,8 @@
+# Season simulation (test environment only): SPRING_PROFILES_ACTIVE=sim.
+# A movable clock and a recorded season replace real time and the live feeds.
+# Never use this profile in production.
+pitwall:
+  sim:
+    enabled: true
+    # User ids (UUIDs, see GET /auth/me) allowed to drive the simulation (/sim/*), comma-separated.
+    admins: ${PITWALL_SIM_ADMINS:}

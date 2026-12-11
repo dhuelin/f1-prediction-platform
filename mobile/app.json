@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "F1 Predict",
-    "slug": "f1-predict",
+    "name": "Pitwall Guru",
+    "slug": "pitwall-guru",
+    "scheme": "pitwallguru",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,14 +15,14 @@
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.f1predict.app",
+      "bundleIdentifier": "dev.huelin.pitwallguru",
+      "usesAppleSignIn": true,
       "buildNumber": "1",
       "entitlements": {
         "aps-environment": "production"
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "Used for profile photo upload.",
-        "NSPhotoLibraryUsageDescription": "Used for profile photo upload.",
+        "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": ["remote-notification"]
       }
     },
@@ -30,7 +31,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0A0A0A"
       },
-      "package": "com.f1predict.app",
+      "package": "dev.huelin.pitwallguru",
       "versionCode": 1,
       "permissions": ["NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"]
     },

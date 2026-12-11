@@ -1,34 +1,155 @@
 name: CI
 
+# Pull requests, plus pushes to dev and main. Pushes to work branches are
+# covered by their pull request, so they do not run CI twice.
 on:
   push:
-    branches: ["**"]
+    branches: [dev, main]
   pull_request:
-    branches: ["**"]
 
 jobs:
+  # Runs directly on the runner, NOT in a gradle container.
+  #
+  # Eight of these tests are Testcontainers integration tests, which need a
+  # Docker daemon. Inside a container job they stopped being able to find one --
+  # every one of them failed with "Could not find a valid Docker environment",
+  # having passed from inside gradle:8.7-jdk21 until late October. Rather than
+  # depend on a container job being given the host's Docker socket, the job now
+  # runs where Docker is unambiguously present: the runner itself, which is where
+  # docker-smoke-test and deploy-template-smoke already do their work.
+  #
+  # The JDK comes from setup-java instead of the image. build.gradle declares a
+  # Java 21 toolchain, so Gradle resolves it to that installation.
   build-and-test:
     name: Build & Unit Tests
     runs-on: ubuntu-latest
-    container: gradle:8.7-jdk21
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
 
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
         with:
+          # Not /root/.gradle: off the container job this runs as a non-root user.
           path: |
-            /root/.gradle/caches
-            /root/.gradle/wrapper
+            ~/.gradle/caches
+            ~/.gradle/wrapper
           key: gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
           restore-keys: gradle-
+
+      - name: Confirm Docker is available to Testcontainers
+        run: |
+          # Fail here, with a clear reason, rather than eight tests deep.
+          docker info >/dev/null 2>&1 || {
+            echo "FAIL: no Docker daemon on the runner."
+            echo "      The Testcontainers integration tests in pitwall-api cannot run"
+            echo "      without one. If this starts failing, that is an environment"
+            echo "      change, not a test change."
+            exit 1; }
+          echo "  docker: $(docker version --format '{{.Server.Version}}')"
 
       - name: Run all unit tests
         run: ./gradlew test --no-daemon -q
         env:
           APNS_TEAM_ID: test
           APNS_KEY_ID: test
-          APNS_BUNDLE_ID: com.f1predict.app
+          APNS_BUNDLE_ID: dev.huelin.pitwallguru
+
+      # `gradlew test -q` prints a count and nothing else, so a failure here used
+      # to read "63 tests completed, 8 failed" with no indication of which 8 or
+      # why -- enough to know something broke, not enough to act on. The JUnit XML
+      # has the detail; this prints it.
+      - name: Report which tests failed
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          rows = []
+          traces = {}
+          for path in sorted(glob.glob('*/build/test-results/test/*.xml')):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter('testcase'):
+                  for bad in list(case.findall('failure')) + list(case.findall('error')):
+                      msg = (bad.get('message') or bad.get('type') or '').strip()
+                      first = msg.splitlines()[0][:300] if msg else '(no message)'
+                      rows.append((f"{case.get('classname')}.{case.get('name')}", first))
+                      # Keep one full stack per distinct message. The first line
+                      # names the symptom; the cause chain under it is what says
+                      # why, and without it a failure like "Could not find a valid
+                      # Docker environment" gives nothing to act on.
+                      traces.setdefault(first, (bad.text or '').strip())
+          if not rows:
+              print("No failing testcases in the XML reports -- the failure was "
+                    "probably compilation or the build itself, not a test.")
+          else:
+              print(f"{len(rows)} failing test(s):\n")
+              for name, msg in rows:
+                  print(f"  {name}\n      {msg}\n")
+              # Same root cause repeated is the common case; summarise it.
+              from collections import Counter
+              print("Grouped by first line of message:")
+              for msg, n in Counter(m for _, m in rows).most_common():
+                  print(f"  {n:3}x  {msg[:160]}")
+              # One stack per distinct cause, capped so a wall of repeated
+              # frames does not bury the next failure.
+              print("\nOne stack trace per distinct cause:")
+              for msg, _ in Counter(m for _, m in rows).most_common():
+                  print(f"\n── {msg[:160]}")
+                  lines = traces.get(msg, '').splitlines()
+                  for line in lines[:40]:
+                      print(f"   {line}")
+                  if len(lines) > 40:
+                      print(f"   ... {len(lines) - 40} more frames "
+                            f"(full reports in the test-reports artifact)")
+          PY
+
+      # The summary above names the symptom. For a Docker-discovery failure that
+      # is all it can do: Testcontainers logs its per-strategy reasons rather
+      # than attaching them to the exception, so the stack trace carries no
+      # cause. Re-running one of them with the test JVM's output visible is the
+      # only way to see which strategies it tried and why each was rejected.
+      #
+      # One test, not the suite, and `|| true` so this never decides the job --
+      # the real run above already did.
+      - name: On a Docker-discovery failure, show why
+        if: failure()
+        run: |
+          if grep -rqs "valid Docker environment" */build/test-results/test/*.xml; then
+            echo "A test could not reach Docker. docker info said:"
+            docker info 2>&1 | head -25 | sed 's/^/  /'
+            echo
+            echo "Testcontainers client: $(grep -o 'testcontainers = \"[^\"]*\"' gradle/libs.versions.toml)"
+            echo
+            echo "Re-running one integration test with output shown:"
+            ./gradlew :pitwall-api:test --tests 'com.f1predict.notification.MigrationTest' \
+              -PtestOutput --no-daemon 2>&1 \
+              | grep -aiE "docker|testcontainers|ping|socket|version|strategy" \
+              | head -60 | sed 's/^/  /' || true
+          else
+            echo "Not a Docker-discovery failure; see the summary above."
+          fi
+        continue-on-error: true
+
+      # Keeps the full HTML and XML reports for anything the summary above does
+      # not make obvious.
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            */build/reports/tests/test/**
+            */build/test-results/test/**
+          retention-days: 7
+          if-no-files-found: ignore
 
   docker-smoke-test:
     name: Docker Compose Smoke Test
@@ -50,8 +171,6 @@ jobs:
             return 1
           }
           pull_with_retry postgres:16-alpine  || exit 1
-          pull_with_retry redis:7-alpine      || exit 1
-          pull_with_retry rabbitmq:3-management-alpine || exit 1
 
       - name: Build and start all services
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
@@ -59,17 +178,15 @@ jobs:
 
       - name: Wait for all services to pass health checks
         run: |
-          # wait_healthy <name> <port> [<context-path>]
-          # context-path defaults to empty (most services); f1-data-service uses /f1
+          # wait_healthy <name> <port>
           wait_healthy() {
             local name=$1
             local port=$2
-            local ctx=${3:-}
-            echo "Waiting for $name (${ctx}/actuator/health on $port)..."
+            echo "Waiting for $name (/actuator/health on $port)..."
             for i in $(seq 1 60); do
               local status
               status=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 \
-                "http://localhost:${port}${ctx}/actuator/health" 2>/dev/null || echo "000")
+                "http://localhost:${port}/actuator/health" 2>/dev/null || echo "000")
               if [ "$status" = "200" ]; then
                 echo "  $name is healthy"
                 return 0
@@ -82,39 +199,47 @@ jobs:
             return 1
           }
 
-          wait_healthy auth-service         8081     || exit 1
-          wait_healthy prediction-service   8082     || exit 1
-          wait_healthy league-service       8083     || exit 1
-          wait_healthy scoring-service      8084     || exit 1
-          wait_healthy f1-data-service      8085 /f1 || exit 1
-          wait_healthy notification-service 8086     || exit 1
-          wait_healthy analytics-service   8087      || exit 1
-          wait_healthy api-gateway         8080      || exit 1
+          wait_healthy pitwall-api 8080 || exit 1
 
-      - name: Smoke test - all routes reachable via api-gateway
+      - name: Smoke test - every route reaches its controller
         run: |
+          # check_route <label> <url> <expected status...>
+          # Without a token every protected route must answer 401 from the edge
+          # filter; with one, it must reach the controller (anything but 401/5xx).
           check_route() {
-            local label=$1
-            local url=$2
+            local label=$1 url=$2; shift 2
             local status
             status=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 "$url")
-            echo "Gateway $label: HTTP $status"
-            # 502/503/504 = gateway cannot reach the backend service
-            if echo "$status" | grep -qE "^50[234]$"; then
-              echo "  FAIL: gateway returned $status — backend unreachable or route misconfigured"
-              docker compose logs api-gateway --tail=20
-              return 1
-            fi
-            return 0
+            echo "$label: HTTP $status (expected $*)"
+            for want in "$@"; do [ "$status" = "$want" ] && return 0; done
+            echo "  FAIL"
+            docker compose logs pitwall-api --tail=30
+            return 1
           }
 
-          check_route "/auth"          "http://localhost:8080/auth/api/v1/login"     || exit 1
-          check_route "/predictions"   "http://localhost:8080/predictions/"          || exit 1
-          check_route "/leagues"       "http://localhost:8080/leagues/"              || exit 1
-          check_route "/scores"        "http://localhost:8080/scores/"               || exit 1
-          check_route "/f1"            "http://localhost:8080/f1/races"              || exit 1
-          check_route "/notifications" "http://localhost:8080/notifications/health"  || exit 1
-          check_route "/analytics"     "http://localhost:8080/analytics/participation" || exit 1
+          check_route "no token /leagues"        "http://localhost:8080/leagues"                401 || exit 1
+          check_route "no token /f1"             "http://localhost:8080/f1/calendar/current"    401 || exit 1
+          check_route "internal path"            "http://localhost:8080/predictions/X/internal/all" 404 || exit 1
+
+          EMAIL="ci-$(date +%s)@example.com"
+          TOKEN=$(curl -s -X POST http://localhost:8080/auth/register -H "Content-Type: application/json" \
+            -d "{\"email\":\"$EMAIL\",\"password\":\"SmokeTest1!\",\"username\":\"ci$(date +%s)\"}" \
+            | grep -o '"accessToken":"[^"]*"' | sed 's/"accessToken":"//;s/"//')
+          [ -n "$TOKEN" ] || { echo "FAIL: register gave no token"; docker compose logs pitwall-api --tail=30; exit 1; }
+
+          auth_route() {
+            local label=$1 url=$2
+            local status
+            status=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 -H "Authorization: Bearer $TOKEN" "$url")
+            echo "$label: HTTP $status"
+            if [ "$status" = "401" ] || echo "$status" | grep -qE "^5"; then
+              echo "  FAIL"; docker compose logs pitwall-api --tail=30; return 1
+            fi
+          }
+          auth_route "/auth/me"              "http://localhost:8080/auth/me"                 || exit 1
+          auth_route "/leagues/mine"         "http://localhost:8080/leagues/mine"            || exit 1
+          auth_route "/f1/calendar/current"  "http://localhost:8080/f1/calendar/current"     || exit 1
+          auth_route "/analytics"            "http://localhost:8080/analytics/participation" || exit 1
 
       - name: Print all service logs on failure
         if: failure()
@@ -123,6 +248,36 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v
+
+  web-typecheck:
+    name: Web TypeScript Check
+    runs-on: ubuntu-latest
+    container: node:20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache npm dependencies
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: npm-web-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: npm-web-
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      # `tsc -b`, not `tsc --noEmit`: web/tsconfig.json is a project-references
+      # stub with "files": [], so a plain `tsc --noEmit` there typechecks nothing
+      # and passes on a codebase full of errors. Build mode follows the
+      # references into tsconfig.app.json where the sources actually are.
+      - name: TypeScript check
+        working-directory: web
+        run: npx tsc -b --noEmit
+
+      - name: Production build
+        working-directory: web
+        run: npm run build
 
   mobile-typecheck:
     name: Mobile TypeScript Check
@@ -145,3 +300,95 @@ jobs:
       - name: TypeScript check
         working-directory: mobile
         run: npx tsc --noEmit
+
+      # VERSION is the single app version (POLICIES.md section 2); EAS reads
+      # the copies in app.json and package.json, so hold them to it.
+      - name: Mobile version matches VERSION
+        run: |
+          want=$(tr -d '[:space:]' < VERSION)
+          app=$(node -p "require('./mobile/app.json').expo.version")
+          pkg=$(node -p "require('./mobile/package.json').version")
+          echo "VERSION=$want app.json=$app package.json=$pkg"
+          [ "$app" = "$want" ] && [ "$pkg" = "$want" ] || {
+            echo "::error::mobile/app.json and mobile/package.json must carry VERSION ($want)"; exit 1; }
+
+  # ── Deploy-template smoke test ────────────────────────────────────────────
+  # The docker-smoke-test job above runs docker-compose.yml with
+  # docker-compose.dev.yml, so the production and test templates are never
+  # started by any check. A RABBITMQ_VM_MEMORY_HIGH_WATERMARK line sat in the
+  # prod template through several green CI runs and then took production down:
+  # the image's entrypoint keeps that variable on a deprecated list and exits 1
+  # before RabbitMQ starts, so the container died in about a second and the
+  # three application services, which depend on it being healthy, never came up.
+  #
+  # Starting the infrastructure services from the real templates with the real
+  # images catches that class of fault -- anything that makes a container refuse
+  # to start under its production configuration. The application services are
+  # skipped: their images live in GHCR and are built by the deploy, not here.
+  deploy-template-smoke:
+    name: Deploy Template Smoke Test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [prod, test]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Render ${{ matrix.template }} template
+        run: |
+          # The image tags only matter for the application services, which are
+          # not started here, so any placeholder will do.
+          sed \
+            -e "s|IMAGE_PREFIX|ghcr.io/placeholder|g" \
+            -e "s|IMAGE_TAG|placeholder|g" \
+            .github/deploy/docker-compose.${{ matrix.template }}.yml.tpl \
+            > docker-compose.rendered.yml
+
+      - name: Validate merged configuration
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.rendered.yml config >/dev/null
+          echo "  merged configuration is valid"
+
+      - name: Start infrastructure from the ${{ matrix.template }} template
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.rendered.yml \
+            up -d postgres
+
+      - name: Every infrastructure container must become healthy
+        run: |
+          # A container that exits on a bad configuration shows up here as
+          # "exited" rather than "healthy", which is exactly what the prod
+          # template did to rabbitmq.
+          for name in postgres; do
+            cid=$(docker compose -f docker-compose.yml -f docker-compose.rendered.yml ps -q "$name")
+            if [ -z "$cid" ]; then
+              echo "FAIL: $name has no container"
+              exit 1
+            fi
+            for attempt in $(seq 1 30); do
+              state=$(docker inspect -f '{{.State.Status}}' "$cid")
+              health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid")
+              echo "  $name: $state/$health (attempt $attempt/30)"
+              case "$state/$health" in
+                running/healthy|running/none) echo "  $name: ok"; break ;;
+                exited/*|dead/*)
+                  echo "FAIL: $name exited under the ${{ matrix.template }} template"
+                  docker logs "$cid" 2>&1 | tail -30
+                  exit 1 ;;
+              esac
+              # restarting counts as not-yet-healthy, but a container that keeps
+              # restarting never reaches healthy and fails on the last attempt
+              [ "$attempt" -lt 30 ] && sleep 5 || {
+                echo "FAIL: $name never became healthy"
+                docker logs "$cid" 2>&1 | tail -30
+                exit 1; }
+            done
+          done
+          echo "all infrastructure containers healthy under the ${{ matrix.template }} template"
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.rendered.yml \
+            down -v --remove-orphans || true

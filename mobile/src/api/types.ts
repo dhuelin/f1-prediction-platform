@@ -152,7 +152,12 @@ export interface League {
 export interface CreateLeagueRequest {
   name: string
   visibility?: LeagueVisibility
+  /** Rule set (#291): decides every scoring rule; server default Classic. */
+  rules?: RuleSet
 }
+
+/** Ready-made league rules picked when creating a league (#291). */
+export type RuleSet = 'CLASSIC' | 'CASUAL' | 'EXPERT' | 'HIGH_STAKES'
 
 export interface JoinLeagueRequest {
   inviteCode: string | null

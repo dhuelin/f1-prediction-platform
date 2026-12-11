@@ -17,7 +17,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "dev.huelin.pitwallguru",
       "usesAppleSignIn": true,
-      "buildNumber": "1",
+      "buildNumber": "2",
       "entitlements": {
         "aps-environment": "production"
       },

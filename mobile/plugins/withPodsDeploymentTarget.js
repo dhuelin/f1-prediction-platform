@@ -8,6 +8,9 @@ const { withDangerousMod } = require('expo/config-plugins')
 const MARKER = '# withPodsDeploymentTarget'
 
 module.exports = function withPodsDeploymentTarget(config, { target = '16.0' } = {}) {
+  if (!/^\d+\.\d+$/.test(String(target))) {
+    throw new Error(`withPodsDeploymentTarget: target must look like "16.0", got ${target}`)
+  }
   return withDangerousMod(config, [
     'ios',
     (cfg) => {

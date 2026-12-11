@@ -144,7 +144,7 @@ export default function LeaguePicksScreen() {
             const exact = actual === i + 1
             return (
               <View key={code} style={[styles.pick, { borderColor: exact ? rawColors.success : c.border }]}>
-                <Text style={{ color: exact ? rawColors.success : c.textSecondary, fontSize: typography.sizes.xs, fontWeight: exact ? '700' : '400' }}>
+                <Text style={{ color: exact ? c.success : c.textSecondary, fontSize: typography.sizes.xs, fontWeight: exact ? '700' : '400' }}>
                   {exact ? '✓ ' : ''}{i + 1} {code}{actual && !exact ? ` → P${actual}` : ''}
                 </Text>
               </View>

@@ -15,7 +15,6 @@ import { rankSummary } from '@/lib/standing'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
 import type { Race, Prediction, League } from '@/api/types'
 
-
 // ---------------------------------------------------------------------------
 // Countdown hook
 // ---------------------------------------------------------------------------

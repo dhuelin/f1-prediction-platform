@@ -13,19 +13,17 @@ const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2
 
 type DateLike = string | number | Date
 
-const toDate = (d: DateLike) => (d instanceof Date ? d : new Date(d))
+/** A date the API sent wrong shows as a dash instead of crashing the page. */
+function format(f: Intl.DateTimeFormat, d: DateLike): string {
+  const date = d instanceof Date ? d : new Date(d)
+  return Number.isNaN(date.getTime()) ? '—' : f.format(date)
+}
 
 /** "13 Dec 2026" */
-export function formatDate(d: DateLike): string {
-  return dateFormat.format(toDate(d))
-}
+export const formatDate = (d: DateLike) => format(dateFormat, d)
 
 /** "Sat 13 Dec, 15:00" */
-export function formatDateTime(d: DateLike): string {
-  return dateTimeFormat.format(toDate(d))
-}
+export const formatDateTime = (d: DateLike) => format(dateTimeFormat, d)
 
 /** "15:00" */
-export function formatTime(d: DateLike): string {
-  return timeFormat.format(toDate(d))
-}
+export const formatTime = (d: DateLike) => format(timeFormat, d)

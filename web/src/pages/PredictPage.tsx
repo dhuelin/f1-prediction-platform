@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react'
+import { Toast } from '@/components/ui/Toast'
+import { useToast } from '@/hooks/useToast'
 import { formatDateTime } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -175,23 +177,6 @@ function DriverChip({ driver, compact }: { driver: Driver; compact?: boolean }) 
   )
 }
 
-function Toast({ message, type }: { message: string; type: 'success' | 'error' }) {
-  return (
-    <div
-      className={cn(
-        'fixed bottom-24 right-6 left-6 sm:left-auto lg:bottom-6 z-50 rounded-lg border px-5 py-3 text-sm font-medium shadow-lg',
-        'animate-in fade-in-0 slide-in-from-bottom-4 duration-300',
-        type === 'success'
-          ? 'border-green-500/30 bg-green-500/10 text-success'
-          : 'border-red-500/30 bg-red-500/10 text-danger',
-      )}
-      aria-hidden="true"
-    >
-      {message}
-    </div>
-  )
-}
-
 /** A whole-number stepper. Buttons are 44 px for touch. */
 function Stepper({
   value, min, max, onChange, label, suffix,
@@ -273,7 +258,7 @@ export function PredictPage() {
   const [reload, setReload] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [startingFrom, setStartingFrom] = useState<StartFrom | null>(null)
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const { toast, show: showToast, dismiss: dismissToast } = useToast()
   const [depth, setDepth] = useState(DEFAULT_DEPTH)
   // null = the leagues request failed, so we can't say where this counts.
   const [leagueCount, setLeagueCount] = useState<number | null>(0)
@@ -446,10 +431,6 @@ export function PredictPage() {
     setSearchParams(next === 'SPRINT' ? { session: 'sprint' } : {}, { replace: true })
   }
 
-  function showToast(message: string, type: 'success' | 'error') {
-    setToast({ message, type })
-    setTimeout(() => setToast(null), 3500)
-  }
 
   const driverMap = React.useMemo(() => {
     const m = new Map<string, Driver>()
@@ -1121,9 +1102,8 @@ export function PredictPage() {
         </div>
       )}
 
-      {toast && <Toast message={toast.message} type={toast.type} />}
+      <Toast toast={toast} onDismiss={dismissToast} offsetClass="bottom-24 lg:bottom-6" />
       {/* Always mounted, so screen readers announce each new message. */}
-      <div className="sr-only" role="status" aria-live="polite">{toast?.message ?? ''}</div>
     </div>
   )
 }

@@ -42,10 +42,16 @@ One format everywhere, in the reader's own time zone (`web/src/lib/dates.ts`):
 
 - Text meets WCAG AA (4.5:1) in light and dark mode. Use the tokens, never raw
   Tailwind shades, for text: `text-text-primary`, `text-text-secondary`,
-  `text-text-muted`, `text-success`, `text-danger`, `text-warning`, `text-info`
-  (web, `web/src/styles/tokens.css`); `useTheme().colors` on mobile.
-- Raw shades (`bg-green-500/10`, `border-red-500/30`) are fine for fills and
-  borders, which don't carry meaning alone.
+  `text-text-muted`, `text-success`, `text-danger`, `text-warning`, `text-info`,
+  `text-brand` (brand red as text) and `text-bronze` (3rd place), defined in
+  `web/src/styles/tokens.css`.
+- The token colours are plain CSS variables, so Tailwind opacity modifiers
+  (`bg-danger/10`) don't work on them. Use raw shades (`bg-red-500/10`,
+  `border-red-500/30`) for tinted fills and borders, which don't carry meaning
+  alone.
+- Mobile: text takes `useTheme().colors` (`c.error`, `c.success`, …), which
+  switch to the 700 shades in light mode. `colors` from `theme/tokens.ts` are
+  for fills and borders.
 
 ## Components and states
 
@@ -56,5 +62,6 @@ One format everywhere, in the reader's own time zone (`web/src/lib/dates.ts`):
 - One page has one `<main>` (the app layout's). Pages start with a `<div>`.
 - Tabs use `role="tablist"`/`role="tab"` with `aria-selected` and keep the
   active tab in the URL (`?tab=members`).
-- Notices use the shared `Toast` (bottom-centre on phones).
+- Notices use the shared `Toast` with `useToast` (bottom-centre on phones). It
+  stays mounted so screen readers announce each message.
 - No flag emoji: they don't render on Windows.

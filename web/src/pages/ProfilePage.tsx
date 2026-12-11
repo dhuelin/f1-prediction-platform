@@ -492,9 +492,7 @@ export function ProfilePage() {
       </Modal>
 
       {/* Toast */}
-      {toast && (
-        <Toast toast={toast} onDismiss={dismissToast} />
-      )}
+      <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   )
 }

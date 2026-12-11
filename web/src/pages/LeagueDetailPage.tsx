@@ -176,7 +176,7 @@ export function LeagueDetailPage() {
   // Picks are for members only; a public league's page is open to anyone.
   const isMember = !!user && (members ?? []).some((m) => m.userId === user.id)
   const availableTabs = ['Standings', ...(isMember ? ['Picks'] : []), ...(isAdmin ? ['Settings', 'Members'] : [])]
-  const activeTab = availableTabs.find((t) => t.toLowerCase() === searchParams.get('tab')) ?? 'Standings'
+  const activeTab = availableTabs.find((t) => t.toLowerCase() === searchParams.get('tab')?.toLowerCase()) ?? 'Standings'
   const tabIs = (name: string) => activeTab === name
   const setActiveTab = (name: string) =>
     setSearchParams(name === 'Standings' ? {} : { tab: name.toLowerCase() }, { replace: true })
@@ -424,7 +424,7 @@ export function LeagueDetailPage() {
         <Tabs tabs={availableTabs} active={activeTab} onChange={setActiveTab} />
       </div>
 
-      <div role="tabpanel" id="league-tabpanel" aria-labelledby={tabId(activeTab)}>
+      <div role="tabpanel" id="league-tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="focus-visible:outline-none">
       {/* Tab: Standings */}
       {tabIs('Standings') && (
         <Card

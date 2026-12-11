@@ -183,7 +183,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       </header>
 
       {/* Page content */}
-      <main id="main" className="flex-1">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
 
       <footer className="border-t border-border px-4 py-4 text-center">
         <Disclaimer />

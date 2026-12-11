@@ -183,13 +183,13 @@ function Toast({ message, type }: { message: string; type: 'success' | 'error' }
   return (
     <div
       className={cn(
-        'fixed bottom-6 right-6 left-6 sm:left-auto z-50 rounded-lg border px-5 py-3 text-sm font-medium shadow-lg',
+        'fixed bottom-24 right-6 left-6 sm:left-auto lg:bottom-6 z-50 rounded-lg border px-5 py-3 text-sm font-medium shadow-lg',
         'animate-in fade-in-0 slide-in-from-bottom-4 duration-300',
         type === 'success'
           ? 'border-green-500/30 bg-green-500/10 text-green-400'
           : 'border-red-500/30 bg-red-500/10 text-red-400',
       )}
-      role={type === 'error' ? 'alert' : 'status'}
+      aria-hidden="true"
     >
       {message}
     </div>
@@ -379,6 +379,8 @@ export function PredictPage() {
           setSavedCodes(p ? p.rankedDriverCodes : null)
           if (p && p.locked) {
             setIsLocked(true)
+            const lockedBets = await predictionsApi.getBets(raceId)
+            if (!cancelled) setSavedBets(lockedBets)
           } else if (p) {
             setIsUpdateMode(true)
             // Driver ids from /f1/drivers are the 3-letter codes the prediction
@@ -504,6 +506,35 @@ export function PredictPage() {
     ? Math.max(1, Math.min(maxStake, balance))
     : maxStake ?? (balance !== null ? Math.max(1, balance) : null)
 
+  /** Stakes as they will count: never above the max the UI shows. */
+  function clampStakes(b: BetsState): BetsState {
+    if (stakeMax === null) return b
+    const stakes = { ...b.stakes }
+    for (const t of BET_TYPES) stakes[t] = Math.max(1, Math.min(stakeMax, stakes[t]))
+    return { ...b, stakes }
+  }
+
+  // Show stakes already capped once the limits are known.
+  useEffect(() => {
+    if (stakeMax === null) return
+    setBets((b) => {
+      const over = BET_TYPES.some((t) => b.stakes[t] > stakeMax)
+      if (!over) return b
+      const stakes = { ...b.stakes }
+      for (const t of BET_TYPES) stakes[t] = Math.min(stakeMax, stakes[t])
+      return { ...b, stakes }
+    })
+  }, [stakeMax])
+
+  // Move focus to the page heading when the form and the summary swap, so
+  // keyboard and screen-reader users don't land on <body> (WCAG 2.4.3).
+  const headingRef = React.useRef<HTMLHeadingElement>(null)
+  const firstView = React.useRef(true)
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return }
+    headingRef.current?.focus()
+  }, [showSummary])
+
   // --- Submit -----------------------------------------------------------
   async function handleSubmit() {
     if (!raceId) return
@@ -530,7 +561,12 @@ export function PredictPage() {
       // Bets: one request for the whole set, so either all are saved or none.
       // Only send them when a league scores bets; otherwise leave any saved ones alone.
       if (enabledBets.size > 0) {
-        const saved = await predictionsApi.replaceBets(raceId, betsToRequest(bets, enabledBets))
+        // Keep saved bets of types not shown here (e.g. a league whose config
+        // didn't load), since the request replaces the whole set.
+        const kept = savedBets
+          .filter((b) => !enabledBets.has(b.betType))
+          .map((b) => ({ betType: b.betType, betValue: b.betValue, stake: b.stake }))
+        const saved = await predictionsApi.replaceBets(raceId, [...betsToRequest(clampStakes(bets), enabledBets), ...kept])
         setSavedBets(saved)
       }
       setShowSummary(true)
@@ -632,7 +668,7 @@ export function PredictPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="mx-auto max-w-6xl px-4 pt-6 pb-28 lg:pb-6">
       {/* Header with the lock time */}
       <div
         className={cn(
@@ -645,13 +681,12 @@ export function PredictPage() {
         )}
       >
         <div className="min-w-0">
-          <h1 className="text-xl font-bold text-text-primary">
+          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-text-primary focus:outline-none">
             {race?.name ?? `Race ${raceId ?? ''}`}
           </h1>
           {isLocked && <Badge variant="locked" className="mt-1">Locked</Badge>}
           <p
             className={cn('mt-1 text-sm', deadlineUrgent ? 'text-red-400 font-medium' : 'text-text-secondary')}
-            aria-live={deadlineUrgent ? 'polite' : undefined}
           >
             {deadlineExpired
               ? `Locked at qualifying: ${lockText}`
@@ -677,28 +712,10 @@ export function PredictPage() {
         )}
       </div>
 
-      {isLocked ? (
-        // Read-only view
-        <Card header={<span className="font-semibold text-text-primary">Your locked prediction</span>}>
-          <ol className="space-y-2">
-            {existingPrediction?.rankedDriverCodes.map((driverId, i) => {
-              const driver = driverMap.get(driverId)
-              return (
-                <li
-                  key={driverId}
-                  className="flex items-center gap-3 rounded-md border border-border px-3 py-2"
-                >
-                  <span className="w-6 text-sm font-bold text-text-muted text-right">{i + 1}</span>
-                  {driver ? <DriverChip driver={driver} /> : <span className="text-text-muted text-sm">{driverId}</span>}
-                </li>
-              )
-            })}
-          </ol>
-        </Card>
-      ) : showSummary && savedCodes ? (
+      {(isLocked || showSummary) && savedCodes ? (
         // Summary after a save
         <div className="grid gap-6 lg:grid-cols-2">
-          <Card header={<span className="font-semibold text-text-primary">Your top {savedCodes.length}</span>}>
+          <Card header={<span className="font-semibold text-text-primary">{isLocked ? 'Your locked prediction' : `Your top ${savedCodes.length}`}</span>}>
             <ol className="space-y-1.5">
               {savedCodes.map((code, i) => {
                 const driver = driverMap.get(code)
@@ -729,9 +746,9 @@ export function PredictPage() {
               )}
             </Card>
             <p className="text-sm text-text-secondary">
-              {deadlineExpired ? 'Predictions are closed.' : `You can edit until ${lockText}.`}
+              {isLocked || deadlineExpired ? 'Predictions are closed.' : `You can edit until ${lockText}.`}
             </p>
-            {!deadlineExpired && (
+            {!deadlineExpired && !isLocked && (
               <Button variant="primary" size="lg" className="w-full" onClick={() => setShowSummary(false)}>
                 Edit prediction
               </Button>
@@ -874,6 +891,7 @@ export function PredictPage() {
                   {stakeMax !== null && ` Max stake: ${stakeMax} pts per bet.`}
                   {balance !== null && ` Your points: ${balance}${leagueCount && leagueCount > 1 ? ' (lowest of your leagues)' : ''}.`}
                   {' '}Each league caps a stake at its own limit and your points there.
+                  {balance === 0 && ' With 0 points in a league, a bet doesn’t count there yet.'}
                 </p>
                 <div className="space-y-6">
                   {BET_TYPES.filter((t) => enabledBets.has(t)).map((type) => {
@@ -993,7 +1011,7 @@ export function PredictPage() {
               </p>
             )}
 
-            <div className="sticky bottom-4 z-10">
+            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:border-0 lg:bg-transparent lg:p-0">
               <Button
                 variant="primary"
                 size="lg"
@@ -1022,6 +1040,8 @@ export function PredictPage() {
       )}
 
       {toast && <Toast message={toast.message} type={toast.type} />}
+      {/* Always mounted, so screen readers announce each new message. */}
+      <div className="sr-only" role="status" aria-live="polite">{toast?.message ?? ''}</div>
     </div>
   )
 }

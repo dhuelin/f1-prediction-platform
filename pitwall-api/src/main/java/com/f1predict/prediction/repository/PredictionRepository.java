@@ -1,7 +1,9 @@
 package com.f1predict.prediction.repository;
 
 import com.f1predict.prediction.model.Prediction;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
@@ -10,6 +12,13 @@ import java.util.UUID;
 
 public interface PredictionRepository extends JpaRepository<Prediction, UUID> {
     Optional<Prediction> findByUserIdAndRaceIdAndSessionType(UUID userId, String raceId, String sessionType);
+
+    /** Same lookup, holding a row lock so two bet saves for one prediction run one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Prediction p WHERE p.userId = :userId AND p.raceId = :raceId AND p.sessionType = :sessionType")
+    Optional<Prediction> lockByUserIdAndRaceIdAndSessionType(@Param("userId") UUID userId,
+                                                            @Param("raceId") String raceId,
+                                                            @Param("sessionType") String sessionType);
     List<Prediction> findByRaceIdAndSessionType(String raceId, String sessionType);
     List<Prediction> findByRaceId(String raceId);
     List<Prediction> findByUserId(UUID userId);

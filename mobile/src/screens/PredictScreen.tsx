@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -139,7 +139,14 @@ export default function PredictScreen() {
   const [saving, setSaving] = useState(false)
   const [startingFrom, setStartingFrom] = useState<string | null>(null)
 
+  // Unsaved edits: a tab switch must not reload over them.
+  const dirty = useRef(false)
+  // Each load gets an id; a slower, older load never overwrites a newer one.
+  const loadId = useRef(0)
+
   const load = useCallback(async () => {
+    const id = ++loadId.current
+    const stale = () => id !== loadId.current
     setLoading(true)
     setLoadError(null)
     setNotice(null)
@@ -152,6 +159,7 @@ export default function PredictScreen() {
         getMyLeagues(),
         getCurrentSeasonCalendar().catch(() => null),
       ])
+      if (stale()) return
       setRace(r)
       setDrivers(d)
       setLeagues(l)
@@ -161,6 +169,7 @@ export default function PredictScreen() {
       setPreviousRace(prev)
 
       const configs = await Promise.allSettled(l.map(league => getConfig(league.id)))
+      if (stale()) return
       const ok = configs.flatMap(cfg => (cfg.status === 'fulfilled' ? [cfg.value] : []))
       const dep = ok.length > 0 ? Math.min(MAX_DEPTH, Math.max(1, ...ok.map(x => x.predictionDepth))) : DEFAULT_DEPTH
       setDepth(dep)
@@ -176,10 +185,13 @@ export default function PredictScreen() {
       if (userId && l.length > 0) {
         const bal = await Promise.allSettled(l.map(league => getUserBalance(userId, league.id)))
         const nums = bal.flatMap(b => (b.status === 'fulfilled' ? [b.value] : []))
+        if (stale()) return
         setBalance(nums.length === l.length ? Math.min(...nums) : null)
       } else {
         setBalance(null)
       }
+
+      dirty.current = false
 
       setPicks([])
       setBets(emptyBets())
@@ -190,26 +202,28 @@ export default function PredictScreen() {
       setShowSummary(false)
       if (r) {
         const existing = await getPrediction(r.id)
+        if (stale()) return
         if (existing) {
           setHasPrediction(true)
           setIsLocked(existing.locked)
           setSavedCodes(existing.rankedDriverCodes)
           setPicks(existing.rankedDriverCodes.slice(0, dep))
           const existingBets = await getBets(r.id)
+          if (stale()) return
           setSavedBets(existingBets)
           setBets(betsFromServer(existingBets))
           setShowSummary(true)
         }
       }
     } catch (e) {
-      setLoadError(apiMessage(e, 'Couldn’t load the race and your prediction. Check your connection and try again.'))
+      if (!stale()) setLoadError(apiMessage(e, 'Couldn’t load the race and your prediction. Check your connection and try again.'))
     } finally {
-      setLoading(false)
+      if (!stale()) setLoading(false)
     }
   }, [userId])
 
   // Reload when the tab gains focus, so a league joined elsewhere counts.
-  useFocusEffect(useCallback(() => { void load() }, [load]))
+  useFocusEffect(useCallback(() => { if (!dirty.current) void load() }, [load]))
 
   const driverByCode = useMemo(() => {
     const m = new Map<string, Driver>()
@@ -220,17 +234,18 @@ export default function PredictScreen() {
   const full = picks.length >= depth
 
   const addPick = (code: string) => {
+    dirty.current = true
     setFormError(null)
     setPicks(prev => (prev.length >= depth || prev.includes(code) ? prev : [...prev, code]))
   }
-  const removePick = (i: number) => setPicks(prev => prev.filter((_, j) => j !== i))
-  const movePick = (from: number, to: number) => setPicks(prev => {
+  const removePick = (i: number) => { dirty.current = true; setPicks(prev => prev.filter((_, j) => j !== i)) }
+  const movePick = (from: number, to: number) => { dirty.current = true; setPicks(prev => {
     if (to < 0 || to >= prev.length) return prev
     const next = [...prev]
     const [m] = next.splice(from, 1)
     next.splice(to, 0, m)
     return next
-  })
+  }) }
 
   const startFrom = async (source: 'lastResult' | 'championship' | 'lastPrediction') => {
     setStartingFrom(source)
@@ -256,6 +271,7 @@ export default function PredictScreen() {
       const onGrid = codes.filter(code => driverByCode.has(code))
       const unique = onGrid.filter((code, i) => onGrid.indexOf(code) === i).slice(0, depth)
       if (unique.length === 0) throw new Error('Nothing to copy yet.')
+      dirty.current = true
       setPicks(unique)
       setFormError(null)
       setNotice(unique.length < depth
@@ -272,11 +288,20 @@ export default function PredictScreen() {
     ? Math.max(1, Math.min(maxStake, balance))
     : maxStake ?? (balance !== null ? Math.max(1, balance) : null)
 
+  useEffect(() => {
+    if (stakeMax === null) return
+    setBets(b => (BET_TYPES.some(t => b.stakes[t] > stakeMax)
+      ? { ...b, stakes: Object.fromEntries(BET_TYPES.map(t => [t, Math.min(stakeMax, b.stakes[t])])) as Record<BetType, number> }
+      : b))
+  }, [stakeMax])
+
   const updateBets = (type: BetType, patch: Partial<BetsState>) => {
+    dirty.current = true
     setBets(b => ({ ...b, ...patch }))
     setBetErrors(e => ({ ...e, [type]: undefined }))
   }
   const setStake = (type: BetType, n: number) => {
+    dirty.current = true
     const clamped = Math.max(1, stakeMax === null ? n : Math.min(stakeMax, n))
     setBets(b => ({ ...b, stakes: { ...b.stakes, [type]: clamped } }))
     setBetErrors(e => ({ ...e, [type]: undefined }))
@@ -300,15 +325,24 @@ export default function PredictScreen() {
       setHasPrediction(true)
       setSavedCodes(picks)
       if (enabledBets.size > 0) {
-        setSavedBets(await replaceBets(race.id, betsToRequest(bets, enabledBets)))
+        // The request replaces the whole set: keep saved bets of types not shown here.
+        const kept = savedBets.filter(b => !enabledBets.has(b.betType))
+          .map(b => ({ betType: b.betType, betValue: b.betValue, stake: b.stake }))
+        const capped = stakeMax === null ? bets : {
+          ...bets,
+          stakes: Object.fromEntries(BET_TYPES.map(t => [t, Math.max(1, Math.min(stakeMax, bets.stakes[t]))])) as Record<BetType, number>,
+        }
+        setSavedBets(await replaceBets(race.id, [...betsToRequest(capped, enabledBets), ...kept]))
       }
+      dirty.current = false
       setShowSummary(true)
       setNotice('Prediction saved.')
     } catch (e) {
       const status = apiStatus(e)
       if (status === 409) {
+        dirty.current = false
+        await load()
         setNotice('This prediction changed or locked since you opened it. Showing the latest version.')
-        void load()
       } else if (rankingSaved) {
         const msg = apiMessage(e, 'Couldn’t save your bets.')
         const type = status === 422 ? betTypeOfMessage(msg) : null
@@ -628,7 +662,7 @@ export default function PredictScreen() {
         />
         {hasPrediction && savedCodes && (
           <Button label="Cancel" variant="ghost" fullWidth onPress={() => {
-            setPicks(savedCodes.slice(0, depth)); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}); setShowSummary(true)
+            dirty.current = false; setPicks(savedCodes.slice(0, depth)); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}); setShowSummary(true)
           }} />
         )}
       </View>

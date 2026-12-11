@@ -111,13 +111,13 @@ export interface BonusBet {
   betValue: string
 }
 
-/** POST /predictions/{raceId}/bets */
 /** GET /f1/standings/drivers: drivers' order computed from stored results. */
 export interface DriverStandings {
   season: number
   drivers: Array<{ position: number; driverCode: string; points: number; wins: number }>
 }
 
+/** One bet in PUT /predictions/{raceId}/bets (and the older POST). */
 export interface SubmitBetRequest {
   betType: BetType
   stake: number

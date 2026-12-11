@@ -800,20 +800,27 @@ jobs:
               exit 0
             fi
 
-            # Install over whichever enabled file already serves test.pitwall.guru,
-            # so there is never a second server block for the same name.
-            SITE=$(sudo grep -l "server_name test.pitwall.guru" /etc/nginx/sites-enabled/* 2>/dev/null | head -n1)
-            SITE=${SITE:-/etc/nginx/sites-enabled/nginx-test.conf}
+            # Always our own file; never overwrite a file that also serves other sites.
+            SITE=/etc/nginx/sites-enabled/nginx-test.conf
+            OTHER=$(sudo grep -l "server_name[[:space:]]\+test\.pitwall\.guru" /etc/nginx/sites-enabled/* 2>/dev/null | grep -vx "$SITE" || true)
+            if [ -n "$OTHER" ]; then
+              echo "::warning::test.pitwall.guru is already defined in $OTHER -- not touching nginx."
+              exit 0
+            fi
             PREV=~/f1predict-test/nginx-test.conf.prev   # outside sites-enabled, see the prod step
 
             TMP=$(mktemp)
             sed "s|/home/DEPLOY_USER|$HOME|g" ~/f1predict-test/nginx-test.conf > "$TMP"
-            sudo cp -a "$SITE" "$PREV" 2>/dev/null || true
+            sudo rm -f "$PREV"
+            sudo cp -L "$SITE" "$PREV" 2>/dev/null || true
             sudo install -m 644 "$TMP" "$SITE"
             rm -f "$TMP"
 
             if sudo nginx -t 2>&1 | sed "s/^/    /"; then
-              sudo systemctl reload nginx && echo "  nginx: test site installed at $SITE and reloaded"
+              sudo systemctl reload nginx || exit 1
+              echo "  nginx: test site installed at $SITE and reloaded"
+              sudo -u www-data test -r "$HOME/f1predict-test/web-static/index.html" \
+                || echo "::warning::nginx (www-data) cannot read $HOME/f1predict-test/web-static -- the test launch page will fail"
             else
               echo "::error::nginx -t failed with the test config; restoring the previous one, not reloading"
               if [ -f "$PREV" ]; then sudo install -m 644 "$PREV" "$SITE"; else sudo rm -f "$SITE"; fi

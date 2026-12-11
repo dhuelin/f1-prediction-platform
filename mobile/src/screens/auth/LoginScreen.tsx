@@ -12,6 +12,7 @@ import { useAuthStore } from '@/store/authStore'
 import { login, loginWithApple, loginWithGoogle } from '@/api/auth'
 import { typography, spacing } from '@/theme/tokens'
 import type { AuthStackParamList } from '@/navigation/AuthNavigator'
+import { useT } from '@/i18n'
 
 // Required for Google OAuth redirect handling on Android/iOS
 WebBrowser.maybeCompleteAuthSession()
@@ -20,12 +21,13 @@ type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'
 
 export default function LoginScreen({ navigation }: Props) {
   const { colors } = useTheme()
+  const t = useT()
   const { signIn, accountDeleted, dismissAccountDeleted } = useAuthStore()
 
   // VoiceOver doesn't announce a view that mounts with an alert role.
   useEffect(() => {
     if (accountDeleted && Platform.OS === 'ios') {
-      AccessibilityInfo.announceForAccessibility('Your account and its data have been deleted.')
+      AccessibilityInfo.announceForAccessibility(t('login.accountDeleted'))
     }
   }, [accountDeleted])
   const [email, setEmail] = useState('')
@@ -41,13 +43,13 @@ export default function LoginScreen({ navigation }: Props) {
   })
 
   const handleLogin = async () => {
-    if (!email || !password) { Alert.alert('Error', 'Email and password are required'); return }
+    if (!email || !password) { Alert.alert(t('common.error'), t('login.credentialsRequired')); return }
     setLoading(true)
     try {
       const resp = await login(email.trim().toLowerCase(), password)
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      Alert.alert('Login Failed', e?.response?.data?.message ?? 'Please check your credentials')
+      Alert.alert(t('login.failedTitle'), e?.response?.data?.message ?? t('login.failedMessage'))
     } finally {
       setLoading(false)
     }
@@ -59,13 +61,13 @@ export default function LoginScreen({ navigation }: Props) {
       if (result?.type !== 'success') return
       const idToken = result.params?.id_token
       if (!idToken) {
-        Alert.alert('Google Sign-In Failed', 'Could not retrieve ID token')
+        Alert.alert(t('login.googleFailedTitle'), t('login.googleNoToken'))
         return
       }
       const resp = await loginWithGoogle(idToken)
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      Alert.alert('Google Sign-In Failed', e?.message ?? 'Please try again')
+      Alert.alert(t('login.googleFailedTitle'), e?.message ?? t('common.tryAgain'))
     }
   }
 
@@ -78,7 +80,7 @@ export default function LoginScreen({ navigation }: Props) {
         ],
       })
       if (!cred.identityToken) {
-        Alert.alert('Apple Sign-In Failed', 'No identity token returned')
+        Alert.alert(t('login.appleFailedTitle'), t('login.appleNoToken'))
         return
       }
       // /auth/oauth/apple/callback accepts only { idToken }; the display name
@@ -87,7 +89,7 @@ export default function LoginScreen({ navigation }: Props) {
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
       if (e.code !== 'ERR_CANCELED') {
-        Alert.alert('Apple Sign-In Failed', e.message)
+        Alert.alert(t('login.appleFailedTitle'), e.message)
       }
     }
   }
@@ -96,8 +98,8 @@ export default function LoginScreen({ navigation }: Props) {
     <ScreenWrapper scrollable padded>
       <View style={styles.header}>
         <Image source={require('../../../assets/logo-mark.png')} style={styles.logo} accessibilityIgnoresInvertColors />
-        <Text style={[styles.title, { color: colors.primary }]}>PITWALL GURU</Text>
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Sign in to your account</Text>
+        <Text style={[styles.title, { color: colors.primary }]}>{t('login.title')}</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('login.subtitle')}</Text>
       </View>
 
       {accountDeleted && (
@@ -107,12 +109,12 @@ export default function LoginScreen({ navigation }: Props) {
           style={[styles.notice, { borderColor: colors.success, backgroundColor: colors.surface }]}
         >
           <Text style={[styles.noticeText, { color: colors.textPrimary }]}>
-            Your account and its data have been deleted.
+            {t('login.accountDeleted')}
           </Text>
           <TouchableOpacity
             onPress={dismissAccountDeleted}
             accessibilityRole="button"
-            accessibilityLabel="Dismiss"
+            accessibilityLabel={t('common.dismiss')}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
             <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.base }}>✕</Text>
@@ -121,16 +123,16 @@ export default function LoginScreen({ navigation }: Props) {
       )}
 
       <TextInput
-        label="Email"
+        label={t('login.emailLabel')}
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
         keyboardType="email-address"
         autoComplete="email"
-        placeholder="you@example.com"
+        placeholder={t('login.emailPlaceholder')}
       />
       <TextInput
-        label="Password"
+        label={t('login.passwordLabel')}
         value={password}
         onChangeText={setPassword}
         secureTextEntry
@@ -142,10 +144,10 @@ export default function LoginScreen({ navigation }: Props) {
         onPress={() => navigation.navigate('ForgotPassword')}
         style={{ alignSelf: 'flex-end', marginBottom: spacing.lg }}
       >
-        <Text style={{ color: colors.primary, fontSize: typography.sizes.sm }}>Forgot password?</Text>
+        <Text style={{ color: colors.primary, fontSize: typography.sizes.sm }}>{t('login.forgotPassword')}</Text>
       </TouchableOpacity>
 
-      <Button label="Sign In" onPress={handleLogin} loading={loading} fullWidth />
+      <Button label={t('login.submit')} onPress={handleLogin} loading={loading} fullWidth />
 
       {Platform.OS === 'ios' && (
         <AppleAuthentication.AppleAuthenticationButton
@@ -158,7 +160,7 @@ export default function LoginScreen({ navigation }: Props) {
       )}
 
       <Button
-        label="Continue with Google"
+        label={t('login.continueWithGoogle')}
         onPress={handleGoogleLogin}
         variant="outline"
         fullWidth
@@ -170,13 +172,13 @@ export default function LoginScreen({ navigation }: Props) {
         style={{ marginTop: spacing.xl, alignItems: 'center' }}
       >
         <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.sm }}>
-          Don't have an account?{' '}
-          <Text style={{ color: colors.primary, fontWeight: '600' }}>Register</Text>
+          {t('login.noAccount')}{' '}
+          <Text style={{ color: colors.primary, fontWeight: '600' }}>{t('login.register')}</Text>
         </Text>
       </TouchableOpacity>
 
       <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
-        Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies.
+        {t('disclaimer')}
       </Text>
     </ScreenWrapper>
   )

@@ -15,6 +15,11 @@ reviewer agent per PR, one word per state, lean CI. Workflows that exist in
 
 ## Pitwall specifics
 
+- **Translations**: English only, translation-ready. User-facing text goes
+  through `useT()` and `web|mobile/src/i18n/locales/en.json` (ICU messages);
+  a PR that touches a screen moves its remaining literals. See
+  [docs/LOCALISATION.md](docs/LOCALISATION.md).
+
 - **A push to `main` deploys the backend and the web app to production.**
   `main` only moves by a release PR from `dev`, and a release needs the
   owner's go-ahead.

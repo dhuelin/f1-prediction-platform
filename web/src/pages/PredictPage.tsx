@@ -261,7 +261,7 @@ export function PredictPage() {
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [race, setRace] = useState<Race | null>(null)
   const [previousRace, setPreviousRace] = useState<Race | null>(null)
-  usePageTitle(race ? `Predict ${race.name}` : 'Predict')
+  usePageTitle(race ? `Predict ${race.name}${race.sprintWeekend && requestedSession === 'SPRINT' ? ' Sprint' : ''}` : 'Predict')
   const [existingPrediction, setExistingPrediction] = useState<Prediction | null>(null)
   const [isUpdateMode, setIsUpdateMode] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
@@ -364,8 +364,9 @@ export function PredictPage() {
           }
           if (cancelled) return
           // A sprint counts only in leagues that score sprints.
+          // A sprint counts only in leagues that score sprints; unknown if a config failed.
           setLeagueCount(st === 'SPRINT'
-            ? ok.filter((c) => c.sprintScoringEnabled).length
+            ? (ok.length === leagueList.length ? ok.filter((c) => c.sprintScoringEnabled).length : null)
             : leagueList.length)
           setMaxStake(caps.length > 0 ? Math.min(...caps) : null)
           setEnabledBets(types)
@@ -418,14 +419,21 @@ export function PredictPage() {
     return () => { cancelled = true }
   }, [raceId, reload, user, requestedSession])
 
+  // The form as loaded or last saved, to tell whether a session switch loses edits.
+  const cleanForm = React.useRef('')
+  useEffect(() => {
+    if (!loading) cleanForm.current = JSON.stringify({ picks, bets })
+    // Only when a load finishes (and after a save, below); edits in between are what we compare.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading])
+
   /** The session this page predicts: the sprint only on a sprint weekend. */
   const sessionType: SessionType = race?.sprintWeekend ? requestedSession : 'RACE'
   const isSprint = sessionType === 'SPRINT'
 
   function switchSession(next: SessionType) {
     if (next === sessionType || submitting) return
-    const unsaved = !isLocked && !showSummary && picks.length > 0
-      && (savedCodes === null || picks.join() !== savedCodes.slice(0, picks.length).join() || picks.length !== Math.min(depth, savedCodes.length))
+    const unsaved = !isLocked && !showSummary && JSON.stringify({ picks, bets }) !== cleanForm.current
     if (unsaved && !window.confirm('Switch without saving? Your changes to this prediction will be lost.')) return
     setSearchParams(next === 'SPRINT' ? { session: 'sprint' } : {}, { replace: true })
   }
@@ -588,6 +596,7 @@ export function PredictPage() {
         const saved = await predictionsApi.replaceBets(raceId, [...betsToRequest(clampStakes(bets), enabledBets), ...kept], sessionType)
         setSavedBets(saved)
       }
+      cleanForm.current = JSON.stringify({ picks, bets })
       setShowSummary(true)
       showToast('Prediction saved.', 'success')
     } catch (err: unknown) {
@@ -722,7 +731,7 @@ export function PredictPage() {
                   disabled={submitting}
                   onClick={() => switchSession(st)}
                   className={cn(
-                    'min-h-9 rounded px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
+                    'min-h-11 rounded px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
                     sessionType === st ? 'bg-f1-red text-white' : 'text-text-secondary hover:text-text-primary',
                   )}
                 >

@@ -50,7 +50,8 @@ export default function LeagueSettingsScreen() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [nextRace, setNextRace] = useState<{ round: number; name: string | null } | null>(null)
+  // null = every race this season has locked: rules can change once next season's calendar is out.
+  const [nextRace, setNextRace] = useState<{ round: number; name: string } | null>(null)
 
   const [depth, setDepth] = useState('')
   const [exact, setExact] = useState('')
@@ -78,14 +79,13 @@ export default function LeagueSettingsScreen() {
     try {
       const [cfg, cal] = await Promise.all([getConfig(params.leagueId), getCurrentSeasonCalendar()])
       fill(cfg)
-      // Rules change from the first race that hasn't reached qualifying yet,
-      // so a weekend already locked keeps the rules it was predicted under.
+      // Rules change from the first race whose predictions haven't locked (the
+      // sprint locks first on a sprint weekend), so a weekend already predicted
+      // keeps its rules. The server enforces the same.
       const now = Date.now()
       const races = [...cal.races].sort((a, b) => a.round - b.round)
-      const upcoming = races.find(r => new Date(r.qualifyingDateTime).getTime() > now)
-      setNextRace(upcoming
-        ? { round: upcoming.round, name: upcoming.name }
-        : { round: (races[races.length - 1]?.round ?? 0) + 1, name: null })
+      const upcoming = races.find(r => new Date(r.sprintLockDateTime ?? r.qualifyingDateTime).getTime() > now)
+      setNextRace(upcoming ? { round: upcoming.round, name: upcoming.name } : null)
     } catch {
       setLoadError('Couldn’t load the scoring rules. Check your connection and try again.')
     } finally {
@@ -96,12 +96,13 @@ export default function LeagueSettingsScreen() {
   useEffect(() => { void load() }, [params.leagueId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
-    if (!nextRace) return
+    if (!nextRace) return setFormError('This season’s races have all locked. You can change the rules once next season’s calendar is out.')
     const d = int(depth, 1, 20)
     const e = int(exact, 0, 100)
     const r = int(inRange, 0, 100)
     const tierPoints = tiers.map(t => int(t.points, 0, 100))
-    const m = Number.parseFloat(multiplier.replace(',', '.'))
+    const mText = multiplier.trim().replace(',', '.')
+    const m = /^\d+(\.\d+)?$/.test(mText) ? Number.parseFloat(mText) : Number.NaN
     const stake = maxStake.trim() === '' ? null : int(maxStake, 1, 10000)
     if (d === null) return setFormError('Drivers to rank must be a whole number from 1 to 20.')
     if (e === null || r === null || tierPoints.some(p => p === null)) return setFormError('Points must be whole numbers from 0 to 100.')
@@ -116,19 +117,20 @@ export default function LeagueSettingsScreen() {
         inRangePoints: r,
         offsetTiers: JSON.stringify(tiers.map((t, i) => ({ offset: t.offset, points: tierPoints[i] }))),
         betMultiplier: Math.round(m * 10) / 10,
-        activeBets: JSON.stringify(Object.fromEntries(BETS.map(b => [b.key, bets[b.key] === true]))),
+        // A missing key counts as on server-side, so read it that way here too.
+        activeBets: JSON.stringify(Object.fromEntries(BETS.map(b => [b.key, bets[b.key] !== false]))),
         sprintScoringEnabled: sprints,
         maxStakePerBet: stake,
       })
-      Alert.alert('Scoring rules saved', nextRace.name
-        ? `They apply from round ${nextRace.round}, ${nextRace.name}.`
-        : 'They apply from the next race.')
+      Alert.alert('Scoring rules saved', `They apply from round ${nextRace.round}, ${nextRace.name}.`)
       navigation.goBack()
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number; data?: { message?: string } } })?.response
       setFormError(status?.status === 403
         ? 'Only the league admin can change the scoring rules.'
-        : status?.data?.message ?? 'Couldn’t save the scoring rules. Try again.')
+        : status?.status === 422
+          ? 'That race has locked in the meantime. Go back and open the rules again.'
+          : status?.data?.message ?? 'Couldn’t save the scoring rules. Try again.')
     } finally {
       setSaving(false)
     }
@@ -171,7 +173,9 @@ export default function LeagueSettingsScreen() {
         {back}
         <Text style={[styles.title, { color: c.textPrimary }]}>Scoring rules</Text>
         <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginBottom: spacing.md }}>
-          {params.leagueName}. Changes apply from {nextRace?.name ? `round ${nextRace.round}, ${nextRace.name}` : 'the next race'}; races already run keep their points.
+          {params.leagueName}. {nextRace
+            ? `Changes apply from round ${nextRace.round}, ${nextRace.name}; races already predicted keep their rules.`
+            : 'Every race this season has locked. You can change the rules once next season’s calendar is out.'}
         </Text>
 
         <Card style={styles.card}>
@@ -193,7 +197,7 @@ export default function LeagueSettingsScreen() {
 
         <Card style={styles.card}>
           <Text style={[styles.section, { color: c.textMuted }]}>BONUS BETS</Text>
-          {BETS.map(b => switchRow(b.label, bets[b.key] === true, v => setBets(prev => ({ ...prev, [b.key]: v }))))}
+          {BETS.map(b => switchRow(b.label, bets[b.key] !== false, v => setBets(prev => ({ ...prev, [b.key]: v }))))}
           <TextInput label="Multiplier on a won bet (1–10)" value={multiplier} onChangeText={setMultiplier} keyboardType="decimal-pad" />
           <TextInput label="Max stake per bet (empty = no limit)" value={maxStake} onChangeText={setMaxStake} keyboardType="number-pad" />
         </Card>
@@ -203,7 +207,7 @@ export default function LeagueSettingsScreen() {
             {formError}
           </Text>
         )}
-        <Button label="Save rules" onPress={() => void save()} loading={saving} fullWidth />
+        <Button label="Save rules" onPress={() => void save()} loading={saving} disabled={!nextRace} fullWidth />
       </ScrollView>
     </ScreenWrapper>
   )

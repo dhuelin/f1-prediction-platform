@@ -125,11 +125,21 @@ function betsToRequest(b: BetsState, enabled: Set<BetType>): SubmitBetRequest[] 
   return out
 }
 
-/** Which bet type a server error is about (its message starts with the label). */
+/**
+ * How the API starts a bet's validation message (English, not shown as such).
+ * Longest first, so "safety car count" doesn't match "safety car".
+ */
+const SERVER_BET_PREFIXES: Array<[string, BetType]> = [
+  ['safety car count', 'SC_COUNT'],
+  ['dnf / dsq / dns', 'DNF_DSQ_DNS'],
+  ['fastest lap', 'FASTEST_LAP'],
+  ['safety car', 'SC_DEPLOYED'],
+]
+
+/** Which bet type a server error is about (its message starts with the bet's name). */
 function betTypeOfMessage(message: string): BetType | null {
-  // Longest label first, so "Safety car count" doesn't match "Safety car".
-  const byLength = [...BET_TYPES].sort((a, b) => BET_LABELS[b].length - BET_LABELS[a].length)
-  return byLength.find((t) => message.toLowerCase().startsWith(BET_LABELS[t].toLowerCase())) ?? null
+  const lower = message.toLowerCase()
+  return SERVER_BET_PREFIXES.find(([prefix]) => lower.startsWith(prefix))?.[1] ?? null
 }
 
 // ---------------------------------------------------------------------------
@@ -233,8 +243,16 @@ export function PredictPage() {
   usePageTitle(race
     ? t(race.sprintWeekend && requestedSession === 'SPRINT' ? 'predict.pageTitleSprint' : 'predict.pageTitle', { race: race.name })
     : t('nav.predict'))
-  /** Phones edit in two steps; from lg up both columns show. */
-  const [step, setStep] = useState<'top' | 'bets'>('top')
+  /** Phones edit in two steps, kept in the URL (?step=bets); from lg up both columns show. */
+  const step: 'top' | 'bets' = searchParams.get('step') === 'bets' ? 'bets' : 'top'
+  const setStep = useCallback((next: 'top' | 'bets') => {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev)
+      if (next === 'bets') params.set('step', 'bets')
+      else params.delete('step')
+      return params
+    }, { replace: true })
+  }, [setSearchParams])
   const [existingPrediction, setExistingPrediction] = useState<Prediction | null>(null)
   const [isUpdateMode, setIsUpdateMode] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
@@ -848,16 +866,17 @@ export function PredictPage() {
         <>
           {/* Phones edit in two steps; from lg up both columns show side by side. */}
           {hasBets && (
-            <div role="group" aria-label={t('predict.steps')} className="mb-4 flex gap-6 border-b border-border lg:hidden">
+            <div role="tablist" aria-label={t('predict.steps')} className="mb-4 flex gap-6 border-b border-border lg:hidden">
               {(['top', 'bets'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
-                  aria-pressed={step === st}
+                  role="tab"
+                  aria-selected={step === st}
                   onClick={() => setStep(st)}
                   className={cn(
                     '-mb-px inline-flex min-h-11 items-center gap-1.5 border-b-[3px] text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
-                    step === st ? 'border-brand-fill text-text-primary' : 'border-transparent text-text-muted',
+                    step === st ? 'border-text-primary text-text-primary' : 'border-transparent text-text-muted',
                   )}
                 >
                   {st === 'top' ? t('predict.stepTop', { depth }) : t('predict.bonusBets')}
@@ -867,6 +886,12 @@ export function PredictPage() {
                 </button>
               ))}
             </div>
+          )}
+
+          {formError && (
+            <p role="alert" className="mb-4 rounded-xl border border-danger/40 bg-brand-tint px-3 py-2 text-sm text-danger">
+              {formError}
+            </p>
           )}
 
           <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
@@ -892,7 +917,7 @@ export function PredictPage() {
               >
                 <div className="space-y-3 p-3">
                   <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('predict.startFrom')}>
-                    <span className="text-xs text-text-muted">{t('predict.startFrom')}</span>
+                    <span className="text-[13px] text-text-muted">{t('predict.startFrom')}</span>
                     <Button size="sm" variant="secondary" disabled={!previousRace} loading={startingFrom === 'lastResult'}
                       onClick={() => void startFrom('lastResult')}>
                       {t('predict.fromLastResult')}
@@ -967,7 +992,7 @@ export function PredictPage() {
                     </DragDropContext>
                   )}
                   {!full && picks.length > 0 && (
-                    <p className="text-xs text-text-muted">{t('predict.next', { position: picks.length + 1 })}</p>
+                    <p className="text-[13px] text-text-muted">{t('predict.next', { position: picks.length + 1 })}</p>
                   )}
                 </div>
               </Card>
@@ -1127,12 +1152,6 @@ export function PredictPage() {
                     })}
                   </div>
                 </Card>
-              )}
-
-              {formError && (
-                <p role="alert" className="rounded-xl border border-danger/40 bg-brand-tint px-3 py-2 text-sm text-danger">
-                  {formError}
-                </p>
               )}
 
               {/* Below md it sits on top of the app's tab bar (60 px). */}

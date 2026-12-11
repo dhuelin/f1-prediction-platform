@@ -4,20 +4,22 @@
  * name the data source sends; unknown teams get a neutral grey. None of these
  * is the brand red (#E8002D).
  */
+// Chassis names first: a name like "Williams Mercedes" must match the team, not its engine.
 const TEAM_COLORS: Array<[keyword: string, color: string]> = [
   ['mclaren', '#FF8000'],
-  ['ferrari', '#C4161C'],
-  ['mercedes', '#27F4D2'],
   ['red bull', '#3671C6'],
   ['aston', '#229971'],
   ['alpine', '#FF87BC'],
   ['williams', '#64C4FF'],
   ['haas', '#B6BABD'],
-  ['audi', '#9B9B9B'],
   ['sauber', '#52E252'],
   ['cadillac', '#D4AF37'],
   ['racing bulls', '#6692FF'],
   ['rb', '#6692FF'],
+  ['audi', '#7A5CFF'],
+  ['mercedes', '#27F4D2'],
+  // Yellow, not red: a red bar would read as the brand's own colour.
+  ['ferrari', '#FFD800'],
 ]
 
 export const NEUTRAL_TEAM_COLOR = '#6B7480'

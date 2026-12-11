@@ -160,7 +160,7 @@
   "predict.pickLabel": "Pick {name} for P{position}",
   "predict.position": "P{position}",
   "predict.betsHelp": "Optional. Win and you gain the stake, miss and you lose it.",
-  "predict.maxStake": "Max stake: {points} pts per bet.",
+  "predict.maxStake": "Max stake: {points, plural, one {# pt} other {# pts}} per bet.",
   "predict.yourPoints": "Your points: {points}.",
   "predict.yourPointsLowest": "Your points: {points} (lowest of your leagues).",
   "predict.leagueCaps": "Each league caps a stake at its own limit and your points there.",

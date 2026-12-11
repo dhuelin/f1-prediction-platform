@@ -79,7 +79,7 @@ public class SeasonScoringService {
     }
 
     private void scoreLeague(UUID leagueId, int season, F1DataClient.SeasonFinal result, Map<UUID, SeasonPicks> picks) {
-        ScoringConfigData config = leagueLookup.getConfig(leagueId, result.lastRound());
+        ScoringConfigData config = leagueLookup.getConfig(leagueId, season, result.lastRound());
         Map<UUID, SeasonScore> existing = seasonScores.findByLeagueIdAndSeason(leagueId, season).stream()
             .collect(Collectors.toMap(SeasonScore::getUserId, Function.identity(), (a, b) -> a));
 

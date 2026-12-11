@@ -124,7 +124,7 @@ public class ScoringOrchestrator {
         List<LeagueMemberData> members = leagueLookup.getMembers(leagueId);
         if (members.isEmpty()) return;
 
-        ScoringConfigData config = leagueLookup.getConfig(leagueId, raceNumber);
+        ScoringConfigData config = leagueLookup.getConfigForRace(leagueId, raceId, raceNumber);
         if (sessionType == SessionCompleteEvent.SessionType.SPRINT && !config.sprintScoringEnabled()) {
             log.info("League {} doesn't score sprints; skipping {} SPRINT", leagueId, raceId);
             return;

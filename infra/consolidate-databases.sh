@@ -159,10 +159,24 @@ for db in $LEGACY_DBS; do
     # COPY ... TO STDOUT / FROM STDIN streams the rows without a temp file and
     # without pg_dump's alphabetical table order. Column names are listed
     # explicitly on both sides so the copy does not depend on column position.
-    cols=$(psql_val "$TARGET_DB" "
-      SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position)
+    #
+    # Only columns that exist on both sides: pitwall_db can be newer than the
+    # old service database (V21 added sessions.ruling, which f1data_db never
+    # had). A column missing from the source gets its default in the target.
+    src_cols=" $(psql_val "$db" "
+      SELECT string_agg(column_name, ' ')
       FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = '$t'")
+      WHERE table_schema = 'public' AND table_name = '$t'") "
+    cols=""
+    for c in $(psql_val "$TARGET_DB" "
+      SELECT string_agg(column_name, ' ' ORDER BY ordinal_position)
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = '$t'"); do
+      case "$src_cols" in
+        *" $c "*) cols="${cols:+$cols,}\"$c\"" ;;
+        *) log "    $t.$c is new in $TARGET_DB -- left at its default" ;;
+      esac
+    done
     if ! docker exec -i "$CONTAINER" psql -U "$PGUSER" -v ON_ERROR_STOP=1 -d "$db" \
           -c "\\copy (SELECT $cols FROM $t) TO STDOUT" \
        | docker exec -i "$CONTAINER" psql -U "$PGUSER" -v ON_ERROR_STOP=1 -d "$TARGET_DB" \

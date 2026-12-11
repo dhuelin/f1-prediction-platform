@@ -542,8 +542,8 @@ export default function PredictScreen() {
     </View>
   )
 
-  // Locked or saved: read-only summary.
-  if (isLocked || (showSummary && savedCodes)) {
+  // Locked (by the server or by the clock) or saved: read-only summary.
+  if (isLocked || closed || (showSummary && savedCodes)) {
     const codes = savedCodes ?? []
     return (
       <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
@@ -551,7 +551,10 @@ export default function PredictScreen() {
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}>
           {intro}
           <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>{isLocked ? 'Your locked prediction' : `Your top ${codes.length}`}</Text>
+            <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>{isLocked || closed ? 'Your locked prediction' : `Your top ${codes.length}`}</Text>
+            {codes.length === 0 && (
+              <Text style={[styles.body, { color: c.textMuted }]}>Predictions are locked. You didn’t make one for this race.</Text>
+            )}
             {codes.map((code, i) => (
               <View key={code} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
                 <Text style={[styles.pos, { color: rawColors.primary }]}>{i + 1}</Text>
@@ -589,9 +592,6 @@ export default function PredictScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled">
         {intro}
 
-        {/* After the lock nothing here can be changed, not only Save. */}
-        <View pointerEvents={closed ? 'none' : 'auto'} accessibilityElementsHidden={closed}
-          importantForAccessibility={closed ? 'no-hide-descendants' : 'auto'} style={closed ? { opacity: 0.5 } : undefined}>
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>{`Your top ${depth} (${picks.length}/${depth})`}</Text>
           <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.xs }]}>Start from:</Text>
@@ -702,7 +702,6 @@ export default function PredictScreen() {
             })}
           </View>
         )}
-        </View>
       </ScrollView>
 
       <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + spacing.md }]}>

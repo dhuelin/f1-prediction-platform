@@ -39,9 +39,9 @@ services:
       - "${PITWALL_API_BIND:-127.0.0.1:8090}:8080"
     environment:
       SPRING_PROFILES_ACTIVE: sim
-      # May move the simulated clock: the bots' admin account, plus the owner's
-      # test account once it is signed up (by email, so no id is needed).
-      PITWALL_SIM_ADMIN_EMAILS: "simadmin@bots.pitwall.invalid,${PITWALL_SIM_ADMIN_EMAILS:-reviewer@pitwall.guru}"
+      # May move the simulated clock: the owner's test account once it is signed
+      # up (by email, so no id is needed). Bots only read the clock.
+      PITWALL_SIM_ADMIN_EMAILS: "${PITWALL_SIM_ADMIN_EMAILS:-reviewer@pitwall.guru}"
       CORS_ALLOWED_ORIGINS: "https://test.pitwall.guru,http://localhost:5173"
       JWT_SECRET: "${JWT_SECRET}"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=160m -Xss512k"
@@ -79,6 +79,7 @@ services:
       - ./bots.py:/bots.py:ro
     environment:
       PITWALL_API: http://pitwall-api:8080
+      # Any signed-in account may read the clock; this one signs itself up.
       PITWALL_EMAIL: simadmin@bots.pitwall.invalid
       PITWALL_PASSWORD: "${SIM_ADMIN_PASSWORD}"
       PITWALL_BOT_PASSWORD: "${SIM_BOT_PASSWORD}"

@@ -26,7 +26,6 @@ import { cn } from '@/lib/utils'
 import { HowPointsWork } from '@/components/HowPointsWork'
 import { Modal } from '@/components/ui/Modal'
 import { prepareShareFile, raceLabel, shareFile, shareFileName } from '@/lib/shareImage'
-import { now } from '@/lib/clock'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -138,7 +137,7 @@ function useSecondsLeft(targetIso: string | null): number | null {
   const calc = () =>
     targetIso === null
       ? null
-      : Math.max(0, Math.floor((new Date(targetIso).getTime() - now()) / 1000))
+      : Math.max(0, Math.floor((new Date(targetIso).getTime() - Date.now()) / 1000))
   const [secs, setSecs] = useState(calc)
   useEffect(() => {
     setSecs(calc())

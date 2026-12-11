@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { simApi, type SimState } from '@/api/sim'
-import { syncClock, now } from '@/lib/clock'
+import { syncClock } from '@/lib/clock'
 import { formatDateTime } from '@/lib/dates'
 import { httpStatus } from '@/lib/errors'
 import { useSimStore } from '@/store/simStore'
@@ -34,6 +34,8 @@ function whatLabel(what: string): MessageId {
 export function SimBar() {
   const t = useT()
   const bump = useSimStore((s) => s.bump)
+  const markReady = useSimStore((s) => s.markReady)
+  const ready = useSimStore((s) => s.ready)
   const [state, setState] = useState<SimState | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<MessageId | null>(null)
@@ -41,22 +43,28 @@ export function SimBar() {
   const apply = useCallback((s: SimState, moved: boolean) => {
     // The server clock runs in real time between jumps; a gap of more than a
     // minute from ours means the season moved (a step, auto-advance or simctl).
-    const jumped = Math.abs(new Date(s.now).getTime() - now()) > 60_000
+    // The first sync is not a jump: the page waits for it (AppLayout) before rendering.
+    const jumped = ready && Math.abs(new Date(s.now).getTime() - Date.now()) > 60_000
     syncClock(s.now)
     setState(s)
+    markReady()
     if (moved || jumped) bump()
-  }, [bump])
+  }, [bump, markReady, ready])
 
   useEffect(() => {
     let cancelled = false
     const load = () =>
       simApi.state()
         .then((s) => { if (!cancelled) apply(s, false) })
-        .catch(() => { if (!cancelled) setError('sim.unavailable') })
+        .catch(() => {
+          if (cancelled) return
+          setError('sim.unavailable')
+          markReady()   // show the app on the real clock rather than nothing
+        })
     void load()
     const id = setInterval(load, POLL_MS)
     return () => { cancelled = true; clearInterval(id) }
-  }, [apply])
+  }, [apply, markReady])
 
   async function run(action: () => Promise<SimState>) {
     setBusy(true)
@@ -81,7 +89,7 @@ export function SimBar() {
         </span>
         {state && (
           <span className="font-semibold text-text-primary">
-            {t('sim.clock', { time: formatDateTime(now()) })}
+            {t('sim.clock', { time: formatDateTime(Date.now()) })}
           </span>
         )}
         {state && (

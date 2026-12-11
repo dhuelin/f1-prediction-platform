@@ -18,7 +18,6 @@ import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
 import type { Race, Prediction, League, MyRaceScore } from '@/api/types'
-import { now } from '@/lib/clock'
 
 // ---------------------------------------------------------------------------
 // Countdown hook
@@ -33,7 +32,7 @@ interface Countdown {
 
 function useCountdown(targetIso: string): Countdown {
   function calc(): Countdown {
-    const diff = new Date(targetIso).getTime() - now()
+    const diff = new Date(targetIso).getTime() - Date.now()
     if (diff <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, expired: true }
     const totalSeconds = Math.floor(diff / 1000)
     return {
@@ -174,7 +173,7 @@ function LeagueRow({ league, snapshot, lastRound }: { league: League; snapshot: 
 }
 
 function isBeforeLock(race: Race): boolean {
-  return new Date(race.qualifyingDateTime).getTime() > now()
+  return new Date(race.qualifyingDateTime).getTime() > Date.now()
 }
 
 type PredictionStatus = 'submitted' | 'not-submitted' | 'locked' | 'loading' | 'error'

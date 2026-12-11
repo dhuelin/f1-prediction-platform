@@ -68,9 +68,13 @@ simulation bar (`VITE_SIM=true`): the simulated time, the next milestone,
 **Next step** and **Step every 60 s**. The web app follows the server's clock,
 so countdowns and locks read as on a real weekend.
 
-- Sign up there with `reviewer@pitwall.guru`: that account (and the bots'
-  `simadmin`) may move the clock (`PITWALL_SIM_ADMIN_EMAILS`). Anyone else
-  signed in sees the clock but cannot move it.
+- Sign up there with `reviewer@pitwall.guru`: that account may move the
+  clock (`PITWALL_SIM_ADMIN_EMAILS`). Anyone else signed in sees the clock
+  but cannot move it. The check is by address, not by verified address, so
+  sign up soon after a deploy or reset; if someone else took it, reset.
+- The web app's `Date.now()` follows the simulated clock (`lib/clock.ts`).
+  Every clock step reloads the page for everyone on the site, so a
+  half-filled prediction is lost when someone steps.
 - To play the season again, run **Deploy Test Site** with *reset season*
   ticked. It backs up and drops the test database; accounts go with it.
 - The stack is always on (about 1.25 GB next to production's 2 GB). Bots

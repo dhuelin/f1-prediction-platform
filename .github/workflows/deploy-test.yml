@@ -130,8 +130,11 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
         run: |
+          # flock: never at the same time as the production deploy's restart
+          # step on this shared box (deploy.yml takes the same lock).
           ssh "$TARGET" "RESET=$RESET GHCR_TOKEN=$GHCR_TOKEN GHCR_USER=$GHCR_USER bash -s" <<'SH'
             set -euo pipefail
+            exec 9>/tmp/pitwall-deploy.lock && flock -w 1800 9
             cd ~/f1predict-test
             chmod +x backup-db.sh
             DC="docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml"
@@ -183,7 +186,8 @@ jobs:
             echo
 
             # Bots sign up and join their leagues, then predict whenever the clock moves.
-            $DC up -d bots
+            # Recreated so a changed bots.py (bind-mounted) is picked up; setup is idempotent.
+            $DC up -d --force-recreate bots
 
             # The web app: swap the new build in whole.
             rm -rf web-app.old
@@ -208,6 +212,11 @@ jobs:
               exit 0
             fi
             SITE=/etc/nginx/sites-enabled/nginx-test.conf
+            OTHER=$(sudo grep -l "server_name[[:space:]]\+test\.pitwall\.guru" /etc/nginx/sites-enabled/* 2>/dev/null | grep -vx "$SITE" || true)
+            if [ -n "$OTHER" ]; then
+              echo "::warning::test.pitwall.guru is also defined in $OTHER; not touching nginx."
+              exit 0
+            fi
             PREV=~/f1predict-test/nginx-test.conf.prev
             TMP=$(mktemp)
             sed "s|/home/DEPLOY_USER|$HOME|g" ~/f1predict-test/nginx-test.conf > "$TMP"

@@ -42,6 +42,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const simVersion = useSimStore((s) => s.version)
+  const simReady = useSimStore((s) => s.ready)
 
   async function handleLogout() {
     await logout()
@@ -142,8 +143,10 @@ export function AppLayout({ children }: AppLayoutProps) {
         {SIM_ENABLED && <SimBar />}
       </header>
 
-      {/* On the test site a clock jump remounts the page, so it loads the new state. */}
-      <main key={simVersion} id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
+      {/* Test site: the page waits for the simulated clock, and a clock jump remounts it so it loads the new state. */}
+      <main key={simVersion} id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+        {!SIM_ENABLED || simReady ? children : null}
+      </main>
 
       {/* pb leaves room for the phone tab bar. */}
       <footer className="border-t border-border px-4 pb-24 pt-4 text-center md:pb-4">

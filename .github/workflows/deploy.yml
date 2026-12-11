@@ -419,8 +419,11 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
+          # flock: the test site's deploy (deploy-test.yml) takes the same lock,
+          # so the two never pull and restart on this box at the same time.
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
             set -e
+            exec 9>/tmp/pitwall-deploy.lock && flock -w 1800 9
             cd /opt/f1predict
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose -f docker-compose.yml -f docker-compose.prod.yml pull pitwall-api

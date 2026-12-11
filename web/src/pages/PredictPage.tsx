@@ -686,7 +686,7 @@ export function PredictPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 pb-28 lg:pb-6">
+    <div className="mx-auto max-w-6xl px-4 pt-6 pb-44 md:pb-28 lg:pb-6">
       {leagueRules.length > 0 && (
         <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" size="lg"
           description={leagueRules.length === 1 ? `Scoring in ${leagueRules[0].name}` : 'Each league sets its own rules.'}
@@ -1074,7 +1074,8 @@ export function PredictPage() {
               </p>
             )}
 
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:border-0 lg:bg-transparent lg:p-0">
+            {/* Below md it sits on top of the app's tab bar (60 px). */}
+            <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-20 border-t border-border bg-surface p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:border-0 lg:bg-transparent lg:p-0">
               <Button
                 variant="primary"
                 size="lg"
@@ -1102,7 +1103,7 @@ export function PredictPage() {
         </div>
       )}
 
-      <Toast toast={toast} onDismiss={dismissToast} offsetClass="bottom-24 lg:bottom-6" />
+      <Toast toast={toast} onDismiss={dismissToast} offsetClass="bottom-40 md:bottom-24 lg:bottom-6" />
       {/* Always mounted, so screen readers announce each new message. */}
     </div>
   )

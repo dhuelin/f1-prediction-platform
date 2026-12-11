@@ -9,9 +9,10 @@ export interface ToastState {
  * One toast for the app (#182): bottom-centre on phones, bottom-right from sm
  * up. Always mounted: the live region exists before the message arrives, so
  * screen readers announce it; the visible box is hidden from them to avoid a
- * second reading. offsetClass moves it above a sticky bar.
+ * second reading. The default clears the phone tab bar; offsetClass moves it
+ * above a sticky bar.
  */
-export function Toast({ toast, onDismiss, offsetClass = 'bottom-4' }: {
+export function Toast({ toast, onDismiss, offsetClass = 'bottom-20 md:bottom-4' }: {
   toast: ToastState | null
   onDismiss: () => void
   offsetClass?: string

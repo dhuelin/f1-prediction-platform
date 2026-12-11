@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { formatDate } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Link } from 'react-router-dom'
+import { Icon } from '@/components/ui/Icon'
+import { useT } from '@/i18n'
+import * as scoringApi from '@/api/scoring'
+import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
 import { LinkButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -11,9 +15,8 @@ import { errorMessage } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
-import { rankSummary } from '@/lib/standing'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
-import type { Race, Prediction, League } from '@/api/types'
+import type { Race, Prediction, League, MyRaceScore } from '@/api/types'
 
 // ---------------------------------------------------------------------------
 // Countdown hook
@@ -55,13 +58,61 @@ function useCountdown(targetIso: string): Countdown {
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
-function CountdownBlock({ label, value }: { label: string; value: number }) {
+
+/** Upper-case section label above a card. */
+function Overline({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="flex flex-col items-center">
-      <span className="text-2xl font-bold text-text-primary tabular-nums">
+    <h2 className={cn('font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted', className)}>
+      {children}
+    </h2>
+  )
+}
+
+function CountdownTile({ label, value, tone }: { label: string; value: number; tone: string }) {
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      <span
+        className={cn(
+          'flex h-16 w-[60px] items-center justify-center rounded-lg bg-surface-raised font-display text-[40px] font-bold leading-none tabular-nums lg:h-[76px] lg:w-[72px] lg:text-5xl',
+          tone,
+        )}
+      >
         {String(value).padStart(2, '0')}
       </span>
-      <span className="text-xs text-text-muted uppercase tracking-wide">{label}</span>
+      <span className="font-display text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">{label}</span>
+    </div>
+  )
+}
+
+/** Rendered only once the race has loaded, so the countdown never starts from epoch 0. */
+function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: () => void }) {
+  const t = useT()
+  const countdown = useCountdown(targetIso)
+  useEffect(() => {
+    if (countdown.expired) onExpire()
+  }, [countdown.expired, onExpire])
+  if (countdown.expired) {
+    return (
+      <div className="flex items-center gap-3">
+        <Badge variant="locked">{t('home.locked')}</Badge>
+        <span className="text-sm text-text-secondary">{t('home.lockedBody')}</span>
+      </div>
+    )
+  }
+  // Under a day the digits turn amber, under an hour red: the lock is close.
+  const tone = countdown.days > 0 ? 'text-text-primary' : countdown.hours > 0 ? 'text-warning' : 'text-brand'
+  return (
+    <div>
+      <p className="mb-2 font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted">
+        {t('home.locksIn')}
+      </p>
+      <p className="sr-only">{t('home.countdownLabel', { days: countdown.days, hours: countdown.hours, minutes: countdown.minutes })}</p>
+      <div className="flex gap-2" aria-hidden="true">
+        <CountdownTile label={t('home.days')} value={countdown.days} tone={tone} />
+        <CountdownTile label={t('home.hours')} value={countdown.hours} tone={tone} />
+        <CountdownTile label={t('home.minutes')} value={countdown.minutes} tone={tone} />
+        <CountdownTile label={t('home.seconds')} value={countdown.seconds} tone={tone} />
+      </div>
     </div>
   )
 }
@@ -69,83 +120,165 @@ function CountdownBlock({ label, value }: { label: string; value: number }) {
 /** The user's place in one league; null fields while loading or on failure. */
 interface LeagueSnapshot {
   points: number
-  /** "2nd of 6 · 14 pts behind Sophie"; null before the first scored race. */
-  summary: string | null
+  /** Null before the first scored race. */
+  rank: number | null
+  members: number
+  /** Shares the rank with another member. */
+  tied: boolean
+  /** Points to first place; 0 for the leader. */
+  gapToLeader: number
+  /** The leader's margin over second place; 0 otherwise. */
+  leadBy: number
 }
 
-interface LeagueRowProps {
-  league: League
-  snapshot: LeagueSnapshot | null
-}
-
-function LeagueRow({ league, snapshot }: LeagueRowProps) {
+function LeagueRow({ league, snapshot, lastRound }: { league: League; snapshot: LeagueSnapshot | null; lastRound: number | null }) {
+  const t = useT()
   return (
     <Link
       to={`/leagues/${league.id}`}
-      className="flex items-center justify-between gap-3 rounded-md px-3 py-2 hover:bg-surface-raised transition-colors"
+      className="flex min-h-16 items-center gap-3 border-b border-border px-4 py-2 transition-colors last:border-b-0 hover:bg-surface-raised lg:px-5"
     >
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-text-primary">{league.name}</span>
-        {snapshot?.summary && (
-          <span className="block truncate text-xs text-text-muted">{snapshot.summary}</span>
+      <span className="w-10 shrink-0 text-center">
+        <span className={cn('block font-display text-[28px] font-bold leading-none', snapshot?.rank != null && snapshot.members > 1 ? 'text-text-primary' : 'text-text-secondary')}>
+          {snapshot?.rank ?? t('common.none')}
+        </span>
+        {snapshot && <span className="block text-[11px] text-text-muted">{t('home.ofMembers', { count: snapshot.members })}</span>}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold text-text-primary">{league.name}</span>
+        {snapshot && (
+          <span className="block truncate text-[13px] text-text-muted">
+            {snapshot.members <= 1 ? t('home.inviteFriends')
+              : snapshot.rank === null ? t('home.noScoreYet')
+              : snapshot.tied ? t('home.joint', { rank: snapshot.rank })
+              : snapshot.gapToLeader > 0 ? t('home.offFirst', { points: snapshot.gapToLeader })
+              : t('home.leadingBy', { points: snapshot.leadBy })}
+          </span>
         )}
       </span>
-      <span className="shrink-0 text-sm text-text-secondary">
-        {snapshot !== null ? (
-          <span className="font-semibold text-brand tabular-nums">{snapshot.points} pts</span>
-        ) : (
-          <span className="text-text-muted">—</span>
-        )}
+      {lastRound !== null && lastRound > 0 && snapshot && snapshot.members > 1 && (
+        <Badge variant="success" size="sm">
+          <span className="sr-only">{t('home.lastRoundGain', { points: lastRound })}</span>
+          <span aria-hidden="true">{t('home.gain', { points: lastRound })}</span>
+        </Badge>
+      )}
+      <span className="shrink-0 font-display text-2xl font-bold tabular-nums text-text-primary">
+        <span aria-hidden="true">{snapshot !== null ? snapshot.points : t('common.none')}</span>
+        {snapshot !== null && <span className="sr-only">{t('common.points', { count: snapshot.points })}</span>}
       </span>
+      <Icon name="chevronRight" size={18} className="text-text-muted" />
     </Link>
-  )
-}
-
-/** Shown on Home while a race is running (#181). */
-function LiveRaceBanner({ race }: { race: Race }) {
-  return (
-    <Link
-      to={`/races/${race.id}/live`}
-      className="flex items-center justify-between gap-4 rounded-lg border border-brand-fill/40 bg-brand-fill/10 px-5 py-4 transition-colors hover:bg-brand-fill/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill"
-    >
-      <span className="min-w-0">
-        <span className="flex items-center gap-2">
-          <Badge variant="live" dot>Live</Badge>
-          <span className="truncate font-semibold text-text-primary">{race.name}</span>
-        </span>
-        <span className="mt-1 block text-sm text-text-secondary">
-          The race is live. Follow your picks and the projected standings.
-        </span>
-      </span>
-      <span className="shrink-0 text-sm font-semibold text-brand" aria-hidden="true">Follow →</span>
-    </Link>
-  )
-}
-
-/** Rendered only once the race has loaded, so the countdown never starts from epoch 0. */
-function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: () => void }) {
-  const countdown = useCountdown(targetIso)
-  useEffect(() => {
-    if (countdown.expired) onExpire()
-  }, [countdown.expired, onExpire])
-  if (countdown.expired) {
-    return <p className="text-sm font-medium text-warning">Predictions are locked.</p>
-  }
-  return (
-    <div className="flex items-center gap-4">
-      <CountdownBlock label="days" value={countdown.days} />
-      <span className="text-text-muted text-xl font-bold">:</span>
-      <CountdownBlock label="hrs" value={countdown.hours} />
-      <span className="text-text-muted text-xl font-bold">:</span>
-      <CountdownBlock label="min" value={countdown.minutes} />
-      <span className="text-text-muted text-xl font-bold">:</span>
-      <CountdownBlock label="sec" value={countdown.seconds} />
-    </div>
   )
 }
 
 function isBeforeLock(race: Race): boolean {
   return new Date(race.qualifyingDateTime).getTime() > Date.now()
+}
+
+type PredictionStatus = 'submitted' | 'not-submitted' | 'locked' | 'loading' | 'error'
+
+/**
+ * The next race weekend. Stays dark in light mode (`ink`). The big title is the
+ * country; the race name stays in plain text (docs/DESIGN.md, visual direction).
+ */
+function RaceHero({
+  race, prediction, status, canPredict, onLockExpired, onRetryPrediction,
+}: {
+  race: Race
+  prediction: Prediction | null
+  status: PredictionStatus
+  canPredict: boolean
+  onLockExpired: () => void
+  onRetryPrediction: () => void
+}) {
+  const t = useT()
+  const live = race.status === 'live'
+  return (
+    <section className="ink relative overflow-hidden rounded-2xl bg-surface p-5 lg:p-7" aria-labelledby="next-race">
+      <div className="flex items-center gap-3">
+        {live && <Badge variant="live" dot>{t('home.live')}</Badge>}
+        <p className="font-display text-sm font-semibold uppercase tracking-[0.08em] text-brand">
+          {t('home.roundDate', { round: race.round, date: formatDate(race.raceDateTime) })}
+        </p>
+      </div>
+      <h2 id="next-race" className="mt-1.5 font-display text-[44px] font-bold italic uppercase leading-none text-text-primary lg:text-[56px]">
+        {race.country}
+      </h2>
+      <p className="mt-1.5 text-[13px] text-text-secondary">
+        {t('home.raceLine', { name: race.name, circuit: race.circuitName, city: race.city })}
+      </p>
+
+      <div className="mt-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:gap-8">
+        {live ? (
+          <p className="max-w-sm text-sm text-text-secondary">{t('home.liveBody')}</p>
+        ) : (
+          <LockCountdown targetIso={race.qualifyingDateTime} onExpire={onLockExpired} />
+        )}
+
+        <div className="border-t border-border pt-4 lg:ml-auto lg:w-[360px] lg:border-t-0 lg:pb-6 lg:pt-0">
+          {live ? (
+            <LinkButton to={`/races/${race.id}/live`} variant="primary" size="lg" className="w-full">
+              {t('home.followLive')}
+            </LinkButton>
+          ) : status === 'loading' ? (
+            <Skeleton className="h-10 w-full" />
+          ) : status === 'error' ? (
+            <ErrorState message={t('home.predictionError')} onRetry={onRetryPrediction} />
+          ) : status === 'submitted' || status === 'locked' ? (
+            <div className="flex items-center gap-3">
+              <Icon name="check" size={20} className="text-success" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-text-primary">{t('home.predictionSaved')}</p>
+                {prediction && prediction.rankedDriverCodes.length > 0 && (
+                  <p className="text-[13px] text-text-muted">{t('home.topRanked', { count: prediction.rankedDriverCodes.length })}</p>
+                )}
+              </div>
+              {canPredict && status === 'submitted' ? (
+                <LinkButton to={`/predict/${race.id}`} variant="outline" size="md">{t('home.edit')}</LinkButton>
+              ) : (
+                <Badge variant="locked">{t('home.locked')}</Badge>
+              )}
+            </div>
+          ) : !canPredict ? (
+            <p className="text-sm text-text-secondary">{t('home.noPredictionLocked')}</p>
+          ) : (
+            <LinkButton to={`/predict/${race.id}`} variant="primary" size="lg" className="w-full">
+              {t('home.predictNow')}
+            </LinkButton>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** The next rounds as small tiles: desktop only, where Home has the room. */
+function CalendarStrip({ races }: { races: Race[] }) {
+  const t = useT()
+  if (races.length < 2) return null
+  return (
+    <section className="mt-8 hidden lg:block" aria-labelledby="calendar-strip">
+      <Overline className="mb-3 px-1"><span id="calendar-strip">{t('home.calendar')}</span></Overline>
+      <ol className="grid grid-cols-5 gap-3">
+        {races.slice(0, 5).map((r, i) => (
+          <li key={r.id} className={cn('overflow-hidden rounded-xl border border-card-border bg-surface')}>
+            <div className={cn('h-[3px]', i === 0 ? 'bg-brand-fill' : 'bg-transparent')} aria-hidden="true" />
+            <div className="px-4 pb-3.5 pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted">
+                  {t('home.round', { round: r.round })}
+                </span>
+                {i === 0 ? <Badge variant="primary" size="sm">{t('home.next')}</Badge>
+                  : r.sprintWeekend ? <Badge variant="upcoming" size="sm">{t('home.sprint')}</Badge> : null}
+              </div>
+              <p className="mt-1.5 truncate font-semibold text-text-primary">{r.country}</p>
+              <p className="text-[13px] text-text-muted">{formatDate(r.raceDateTime)}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -154,41 +287,44 @@ function isBeforeLock(race: Race): boolean {
 type Loadable<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: T }
 
 export function HomePage() {
-  usePageTitle('Home')
+  const t = useT()
+  usePageTitle(t('nav.home'))
   const { user } = useAuthStore()
 
-  /** data null = no upcoming race (off-season) */
-  const [race, setRace] = useState<Loadable<Race | null>>({ state: 'loading' })
+  /** Upcoming and live races, soonest first; empty = off-season. */
+  const [upcoming, setUpcoming] = useState<Loadable<Race[]>>({ state: 'loading' })
+  /** The most recent finished race, for "Last round". */
+  const [lastRace, setLastRace] = useState<Race | null>(null)
   const [raceReload, setRaceReload] = useState(0)
   const [prediction, setPrediction] = useState<Prediction | null>(null)
-  const [predictionStatus, setPredictionStatus] = useState<'submitted' | 'not-submitted' | 'locked' | 'loading' | 'error'>('loading')
+  const [predictionStatus, setPredictionStatus] = useState<PredictionStatus>('loading')
   const [predictionReload, setPredictionReload] = useState(0)
   const [leagues, setLeagues] = useState<Loadable<League[]>>({ state: 'loading' })
   const [leaguesReload, setLeaguesReload] = useState(0)
   const [snapshots, setSnapshots] = useState<Map<string, LeagueSnapshot>>(new Map())
+  const [scores, setScores] = useState<MyRaceScore[]>([])
 
-  const nextRace = race.state === 'ready' ? race.data : null
+  const nextRace = upcoming.state === 'ready' ? upcoming.data[0] ?? null : null
   // Flipped by the countdown at lock time so the CTA disappears without a reload.
   const [lockPassed, setLockPassed] = useState(false)
   const handleLockExpired = useCallback(() => setLockPassed(true), [])
   const canPredict = nextRace !== null && !lockPassed && isBeforeLock(nextRace)
 
-  // Fetch next race
+  // Calendar: next race, the strip, and the last finished round.
   useEffect(() => {
     let cancelled = false
-    setRace({ state: 'loading' })
+    setUpcoming({ state: 'loading' })
 
     f1Api.getCalendar()
       .then((calendar) => {
         if (cancelled) return
-        const upcoming = calendar.races
-          .filter((r) => r.status === 'upcoming' || r.status === 'live')
-          .sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
+        const byDate = [...calendar.races].sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
         setLockPassed(false)
-        setRace({ state: 'ready', data: upcoming[0] ?? null })
+        setUpcoming({ state: 'ready', data: byDate.filter((r) => r.status === 'upcoming' || r.status === 'live') })
+        setLastRace(byDate.filter((r) => r.status === 'finished').pop() ?? null)
       })
       .catch((err: unknown) => {
-        if (!cancelled) setRace({ state: 'error', message: errorMessage(err) })
+        if (!cancelled) setUpcoming({ state: 'error', message: errorMessage(err) })
       })
 
     return () => { cancelled = true }
@@ -217,7 +353,7 @@ export function HomePage() {
     return () => { cancelled = true }
   }, [nextRace, predictionReload])
 
-  // Fetch leagues + balances
+  // Fetch leagues + standings
   useEffect(() => {
     let cancelled = false
     setLeagues({ state: 'loading' })
@@ -229,6 +365,9 @@ export function HomePage() {
         setLeagues({ state: 'ready', data: leagueList })
 
         if (user) {
+          // The last-round chips are an extra: without them the rows still work.
+          scoringApi.getMyRaceScores().then((s) => { if (!cancelled) setScores(s) }).catch(() => undefined)
+
           // Standings give points and rank; the roster gives the rival's name.
           const shown = leagueList.slice(0, 5)
           const results = await Promise.allSettled(
@@ -241,16 +380,18 @@ export function HomePage() {
           results.forEach((result, i) => {
             if (result.status !== 'fulfilled') return
             const [standings, members] = result.value
-            const names = new Map(members.map((m) => [m.userId, m.username]))
+            const byPoints = standings.map((st) => st.totalPoints).sort((a, b) => b - a)
+            const top = byPoints[0] ?? 0
+            const second = byPoints[1] ?? 0
             const me = standings.find((st) => st.userId === user.id)
+            const memberCount = members.length || shown[i].memberCount
             map.set(shown[i].id, {
               points: me?.totalPoints ?? 0,
-              summary: rankSummary(
-                standings,
-                user.id,
-                members.length || shown[i].memberCount,
-                (id) => names.get(id),
-              ),
+              rank: me?.rank ?? null,
+              members: Math.max(memberCount, standings.length),
+              tied: me !== undefined && standings.some((st) => st.userId !== user.id && st.totalPoints === me.totalPoints),
+              gapToLeader: me ? Math.max(0, top - me.totalPoints) : 0,
+              leadBy: me && me.totalPoints === top ? top - second : 0,
             })
           })
           setSnapshots(map)
@@ -264,178 +405,104 @@ export function HomePage() {
     return () => { cancelled = true }
   }, [user, leaguesReload])
 
-  const retryRace = () => setRaceReload((n) => n + 1)
+  /** Points gained in the last finished round (race and sprint), per league. */
+  const lastRoundPoints = (leagueId: string): number | null => {
+    if (!lastRace) return null
+    const mine = scores.filter((sc) => sc.raceId === lastRace.id && sc.leagueId === leagueId)
+    return mine.length === 0 ? null : mine.reduce((sum, sc) => sum + (sc.cancelled ? 0 : sc.totalPoints), 0)
+  }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
-      {/* Welcome header */}
-      <header className="mb-8">
-        <h1 className="text-2xl font-bold text-text-primary">
-          Welcome back, {user?.displayName ?? 'Driver'}
-        </h1>
-        {nextRace && (
-          <p className="mt-1 text-text-secondary">{nextRace.season} season</p>
-        )}
-      </header>
+    <div className="mx-auto max-w-[1120px] px-4 py-4 lg:py-8">
+      <h1 className="sr-only">{t('nav.home')}</h1>
 
-      {nextRace?.status === 'live' && (
-        <div className="mb-6">
-          <LiveRaceBanner race={nextRace} />
-        </div>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-4">
-          {race.state === 'error' ? (
-            <Card header={<span className="font-semibold text-text-primary">Next Race</span>}>
-              <ErrorState message={`Couldn’t load the race calendar. ${race.message}`} onRetry={retryRace} />
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-3 lg:col-span-8">
+          {upcoming.state === 'loading' ? (
+            <div className="ink rounded-2xl bg-surface p-5 lg:p-7">
+              <SkeletonGroup label={t('home.loadingRace')} className="space-y-3">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-12 w-56" />
+                <Skeleton className="h-16 w-64" />
+              </SkeletonGroup>
+            </div>
+          ) : upcoming.state === 'error' ? (
+            <Card>
+              <ErrorState message={t('home.calendarError', { reason: upcoming.message })} onRetry={() => setRaceReload((n) => n + 1)} />
             </Card>
-          ) : race.state === 'ready' && race.data === null ? (
-            <Card header={<span className="font-semibold text-text-primary">Next Race</span>}>
-              <EmptyState
-                title="No upcoming races"
-                description="No upcoming races on the calendar yet. Predictions open when the next race is scheduled."
-              />
+          ) : nextRace === null ? (
+            <Card>
+              <EmptyState title={t('home.noRaceTitle')} description={t('home.noRaceBody')} />
             </Card>
           ) : (
-            <>
-              {/* Race info */}
-              <Card
-                header={
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-text-primary">Next Race</span>
-                    {nextRace && (
-                      <Badge variant={nextRace.status === 'live' ? 'live' : 'upcoming'} dot>
-                        {nextRace.status === 'live' ? 'Live' : 'Upcoming'}
-                      </Badge>
-                    )}
-                  </div>
-                }
-              >
-                {!nextRace ? (
-                  <SkeletonGroup label="Loading next race…" className="space-y-2">
-                    <Skeleton className="h-6 w-48" />
-                    <Skeleton className="h-4 w-64" />
-                  </SkeletonGroup>
-                ) : (
-                  <>
-                    <p className="text-xl font-bold text-text-primary">{nextRace.name}</p>
-                    <p className="mt-1 text-sm text-text-secondary">
-                      {nextRace.circuitName} · {nextRace.city}
-                    </p>
-                    <p className="mt-1 text-xs text-text-muted">
-                      Round {nextRace.round} · {formatDate(nextRace.raceDateTime)}
-                    </p>
-                  </>
-                )}
-              </Card>
-
-              {/* Countdown card */}
-              <Card
-                header={
-                  <span className="font-semibold text-text-primary">
-                    Qualifying in (predictions lock)
-                  </span>
-                }
-              >
-                {!nextRace ? (
-                  <div className="flex gap-6">
-                    {[...Array(4)].map((_, i) => (
-                      <Skeleton key={i} className="h-10 w-12" />
-                    ))}
-                  </div>
-                ) : (
-                  <LockCountdown targetIso={nextRace.qualifyingDateTime} onExpire={handleLockExpired} />
-                )}
-              </Card>
-
-              {/* Prediction status + CTA */}
-              <Card
-                header={<span className="font-semibold text-text-primary">Your Prediction</span>}
-              >
-                {!nextRace || predictionStatus === 'loading' ? (
-                  <Skeleton className="h-8 w-40" />
-                ) : predictionStatus === 'error' ? (
-                  <ErrorState
-                    message="Couldn’t load your prediction."
-                    onRetry={() => setPredictionReload((n) => n + 1)}
-                  />
-                ) : predictionStatus === 'submitted' ? (
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-success">Submitted ✓</p>
-                      {prediction && prediction.rankedDriverCodes.length > 0 && (
-                        <p className="text-xs text-text-muted mt-0.5">
-                          Top {prediction.rankedDriverCodes.length} ranked
-                        </p>
-                      )}
-                    </div>
-                    {canPredict && (
-                      <LinkButton to={`/predict/${nextRace.id}`} variant="secondary" size="sm">Edit</LinkButton>
-                    )}
-                  </div>
-                ) : predictionStatus === 'locked' || !canPredict ? (
-                  <div className="flex items-center gap-3">
-                    <Badge variant="locked">Locked</Badge>
-                    <span className="text-sm text-text-secondary">Predictions are locked.</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between">
-                    <p className="text-text-secondary">No prediction submitted yet.</p>
-                    <LinkButton to={`/predict/${nextRace.id}`} variant="primary" size="sm">Submit Prediction</LinkButton>
-                  </div>
-                )}
-              </Card>
-            </>
+            <RaceHero
+              race={nextRace}
+              prediction={prediction}
+              status={predictionStatus}
+              canPredict={canPredict}
+              onLockExpired={handleLockExpired}
+              onRetryPrediction={() => setPredictionReload((n) => n + 1)}
+            />
           )}
           <SeasonPicksCard />
         </div>
 
-        {/* League snapshots */}
-        <div>
-          <Card
-            header={
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-text-primary">My Leagues</span>
-                <Link to="/leagues" className="text-xs text-brand hover:underline">
-                  View all
-                </Link>
-              </div>
-            }
-          >
+        <div className="space-y-3 lg:col-span-4">
+          <div className="flex items-center justify-between px-1">
+            <Overline>{t('home.myLeagues')}</Overline>
+            <Link to="/leagues" className="text-[13px] font-semibold text-text-secondary underline underline-offset-2 hover:text-text-primary">
+              {t('home.allLeagues')}
+            </Link>
+          </div>
+          <Card noPadding className="overflow-hidden">
             {leagues.state === 'loading' ? (
-              <SkeletonGroup label="Loading your leagues…" className="space-y-2">
+              <SkeletonGroup label={t('home.loadingLeagues')} className="space-y-2 p-4">
                 {[...Array(3)].map((_, i) => (
-                  <Skeleton key={i} className="h-8 w-full" />
+                  <Skeleton key={i} className="h-10 w-full" />
                 ))}
               </SkeletonGroup>
             ) : leagues.state === 'error' ? (
-              <ErrorState
-                message="Couldn’t load your leagues."
-                onRetry={() => setLeaguesReload((n) => n + 1)}
-              />
+              <div className="p-4">
+                <ErrorState message={t('home.leaguesError')} onRetry={() => setLeaguesReload((n) => n + 1)} />
+              </div>
             ) : leagues.data.length === 0 ? (
               <EmptyState
-                title="No leagues yet"
-                description="Join a league to start scoring."
-                action={
-                  <LinkButton to="/leagues" variant="secondary" size="sm">Browse Leagues</LinkButton>
-                }
+                title={t('home.noLeaguesTitle')}
+                description={t('home.noLeaguesBody')}
+                action={<LinkButton to="/leagues" variant="outline" size="md">{t('home.browseLeagues')}</LinkButton>}
               />
             ) : (
-              <div className="flex flex-col gap-1">
-                {leagues.data.slice(0, 5).map((league) => (
-                  <LeagueRow
-                    key={league.id}
-                    league={league}
-                    snapshot={snapshots.get(league.id) ?? null}
-                  />
-                ))}
-              </div>
+              leagues.data.slice(0, 5).map((league) => (
+                <LeagueRow
+                  key={league.id}
+                  league={league}
+                  snapshot={snapshots.get(league.id) ?? null}
+                  lastRound={lastRoundPoints(league.id)}
+                />
+              ))
             )}
           </Card>
+
+          {lastRace && (
+            <>
+              <Overline className="px-1 pt-3">{t('home.lastRound')}</Overline>
+              <Card noPadding className="overflow-hidden">
+                <Link to="/history" className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-raised lg:px-5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-text-primary">
+                      {t('home.roundCountry', { round: lastRace.round, country: lastRace.country })}
+                    </span>
+                    <span className="block truncate text-[13px] text-text-muted">{t('home.lastRoundBody')}</span>
+                  </span>
+                  <Icon name="chevronRight" size={18} className="text-text-muted" />
+                </Link>
+              </Card>
+            </>
+          )}
         </div>
       </div>
+
+      {upcoming.state === 'ready' && <CalendarStrip races={upcoming.data} />}
     </div>
   )
 }

@@ -51,4 +51,22 @@ class MemberRemovedScoringTest {
         verify(raceScores, never()).findByUserId(any());
         assertThat(List.of(a.getRank(), b.getRank(), c.getRank())).containsExactly(1, 1, 3);
     }
+
+    @Test
+    void joiner_appearsInStandingsWithCatchUpPoints_andRanksAreRecomputed() {
+        UUID joiner = UUID.randomUUID();
+        when(standings.findByUserIdAndLeagueId(joiner, leagueId)).thenReturn(Optional.empty());
+        when(raceScores.sumPointsByUserIdAndLeagueId(joiner, leagueId)).thenReturn(0);
+        LeagueStanding leader = standing(80, 1);
+        LeagueStanding[] saved = new LeagueStanding[1];
+        when(standings.saveAndFlush(any(LeagueStanding.class))).thenAnswer(inv -> saved[0] = inv.getArgument(0));
+        when(standings.findByLeagueIdOrderByRankAsc(leagueId)).thenAnswer(inv -> List.of(leader, saved[0]));
+
+        listener.onMemberJoined(new com.f1predict.league.api.LeagueMemberJoinedEvent(leagueId, joiner, 40));
+
+        assertThat(saved[0].getUserId()).isEqualTo(joiner);
+        assertThat(saved[0].getTotalPoints()).isEqualTo(40);
+        assertThat(saved[0].getRank()).isEqualTo(2);
+        assertThat(leader.getRank()).isEqualTo(1);
+    }
 }

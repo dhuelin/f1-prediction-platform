@@ -3,6 +3,7 @@ package com.f1predict.league.service;
 import com.f1predict.auth.api.AuthDirectory;
 import com.f1predict.auth.api.UserSummary;
 import com.f1predict.league.api.LeagueDirectory;
+import com.f1predict.league.api.LeagueMemberJoinedEvent;
 import com.f1predict.league.api.LeagueMemberRemovedEvent;
 import com.f1predict.league.api.LeagueMemberSnapshot;
 import com.f1predict.league.api.LeagueScoringConfig;
@@ -124,6 +125,7 @@ public class LeagueService implements LeagueDirectory {
         member.setUserId(userId);
         member.setCatchUpPoints(catchUpPoints);
         memberRepository.save(member);
+        events.publishEvent(new LeagueMemberJoinedEvent(leagueId, userId, catchUpPoints));
 
         long count = memberRepository.countByLeagueId(leagueId);
         return toResponse(league, userId, count);

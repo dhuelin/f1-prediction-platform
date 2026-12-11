@@ -33,9 +33,14 @@ public class SeasonPredictionService implements SeasonPicksDirectory {
         this.clock = clock;
     }
 
+    /**
+     * The opener's qualifying; when that can't be read, the season's first
+     * qualifying or race time, so picks never stay open into the season.
+     */
     @Override
     public Instant lockTime(int season) {
-        return f1Data.getPredictionDeadline(openerOf(season), "RACE");
+        Instant opener = f1Data.getPredictionDeadline(openerOf(season), "RACE");
+        return opener != null ? opener : f1Data.firstSessionOfSeason(season);
     }
 
     /** Race ids are "<season>-<round>", round two digits ("2027-01"). */
@@ -60,7 +65,8 @@ public class SeasonPredictionService implements SeasonPicksDirectory {
     private SeasonPicksResponse response(int season, SeasonPrediction p) {
         Instant lockedAt = lockTime(season);
         boolean locked = isLocked(season, lockedAt);
-        List<SeasonPicksResponse.DriverOption> drivers = f1Data.seasonDrivers(season).stream()
+        F1DataClient.Lineup lineup = f1Data.seasonDrivers(season);
+        List<SeasonPicksResponse.DriverOption> drivers = lineup.drivers().stream()
             .map(d -> new SeasonPicksResponse.DriverOption(d.code(), d.name(), d.team()))
             .toList();
         List<String> teams = drivers.stream()
@@ -70,9 +76,9 @@ public class SeasonPredictionService implements SeasonPicksDirectory {
             .sorted()
             .toList();
         return p == null
-            ? new SeasonPicksResponse(season, List.of(), List.of(), lockedAt, locked, null, drivers, teams)
+            ? new SeasonPicksResponse(season, List.of(), List.of(), lockedAt, locked, null, drivers, teams, lineup.season())
             : new SeasonPicksResponse(season, p.getDrivers(), p.getConstructors(),
-                lockedAt, locked, p.getUpdatedAt(), drivers, teams);
+                lockedAt, locked, p.getUpdatedAt(), drivers, teams, lineup.season());
     }
 
     @Transactional
@@ -89,6 +95,14 @@ public class SeasonPredictionService implements SeasonPicksDirectory {
         List<String> constructors = req.constructors().stream().map(String::trim).toList();
         if (new HashSet<>(drivers).size() != 3 || new HashSet<>(constructors).size() != 3) {
             throw new IllegalArgumentException("Pick three different drivers and three different constructors");
+        }
+        // Only what the picker offers: a code or team name the final standings can match.
+        List<F1DataClient.DriverOption> options = f1Data.seasonDrivers(season).drivers();
+        java.util.Set<String> codes = new HashSet<>();
+        java.util.Set<String> teams = new HashSet<>();
+        options.forEach(o -> { codes.add(o.code()); if (o.team() != null) teams.add(o.team()); });
+        if (!codes.containsAll(drivers) || !teams.containsAll(constructors)) {
+            throw new IllegalArgumentException("Pick drivers and constructors from the season's line-up");
         }
         SeasonPrediction p = repository.findByUserIdAndSeason(userId, season).orElseGet(SeasonPrediction::new);
         p.setUserId(userId);

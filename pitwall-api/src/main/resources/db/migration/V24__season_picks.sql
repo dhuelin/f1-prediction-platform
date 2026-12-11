@@ -11,19 +11,19 @@ CREATE TABLE season_predictions (
     constructor_1 VARCHAR(100) NOT NULL,
     constructor_2 VARCHAR(100) NOT NULL,
     constructor_3 VARCHAR(100) NOT NULL,
-    updated_at    TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (user_id, season)
 );
 
 CREATE TABLE season_scores (
     id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id            UUID NOT NULL,
-    league_id          UUID NOT NULL,
+    league_id          UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
     season             INT NOT NULL,
     driver_points      INT NOT NULL DEFAULT 0,
     constructor_points INT NOT NULL DEFAULT 0,
     total_points       INT NOT NULL DEFAULT 0,
-    scored_at          TIMESTAMP NOT NULL DEFAULT now(),
+    scored_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (user_id, league_id, season)
 );
 CREATE INDEX idx_season_scores_league ON season_scores(league_id);

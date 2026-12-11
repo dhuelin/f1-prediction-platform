@@ -21,9 +21,9 @@ function formatLock(iso: string): string {
   })
 }
 
-function hasDuplicates(values: string[]): boolean {
-  const filled = values.filter(Boolean).map((v) => v.trim().toLowerCase())
-  return new Set(filled).size !== filled.length
+/** Puts value in place i; if it was in another place, that place is cleared (it moved). */
+function putAt(values: string[], i: number, value: string): string[] {
+  return values.map((x, j) => (j === i ? value : value && x === value ? '' : x))
 }
 
 /**
@@ -60,10 +60,12 @@ export function SeasonPicksCard() {
       setLoad({ state: 'ready', data })
       setStatus({ kind: 'saved', text: 'Season picks saved' })
     } catch (e) {
+      const locked = (e as { response?: { status?: number } }).response?.status === 409
       setStatus({
         kind: 'error',
         text: errorMessage(e, { 409: 'Season picks are locked: the opener’s qualifying has started.' }),
       })
+      if (locked) setReload((n) => n + 1)
     } finally {
       setSaving(false)
     }
@@ -125,15 +127,20 @@ export function SeasonPicksCard() {
   }
 
   const complete = drivers.every(Boolean) && teams.every(Boolean)
-  const duplicate = hasDuplicates(drivers) || hasDuplicates(teams)
   const unchanged = data.drivers.join() === drivers.join() && data.constructors.join() === teams.join()
 
   return (
     <Card header={header}>
       <p className="text-sm text-text-secondary">
-        Pick the top 3 of both championships. Each pick in its exact place scores your league’s season-pick
-        points (20 by default), half if they finish in the top 3 in another place. Scored after the last race.
+        Pick the top 3 of both championships. After the last race, each pick in its exact place scores
+        points in your leagues (20 by default, each league sets its own), half if they finish in the top 3
+        in another place.
       </p>
+      {data.lineupSeason < data.season && (
+        <p className="mt-1 text-xs text-text-muted">
+          The choices are the {data.lineupSeason} line-up until the {data.season} one is published.
+        </p>
+      )}
       <p className="mt-1 text-xs text-text-muted">
         {data.lockedAt ? `Locks at the opener’s qualifying, ${formatLock(data.lockedAt)}.` : 'Locks at the opener’s qualifying.'}
       </p>
@@ -149,7 +156,7 @@ export function SeasonPicksCard() {
               key={place}
               label={place}
               value={drivers[i]}
-              onChange={(v) => setDrivers((d) => d.map((x, j) => (j === i ? v : x)))}
+              onChange={(v) => { setStatus(null); setDrivers((d) => putAt(d, i, v)) }}
               options={data.driverOptions.map((d) => ({ value: d.code, label: `${d.name} (${d.team})` }))}
             />
           ))}
@@ -161,22 +168,20 @@ export function SeasonPicksCard() {
               key={place}
               label={place}
               value={teams[i]}
-              onChange={(v) => setTeams((t) => t.map((x, j) => (j === i ? v : x)))}
+              onChange={(v) => { setStatus(null); setTeams((t) => putAt(t, i, v)) }}
               options={data.constructorOptions.map((t) => ({ value: t, label: t }))}
             />
           ))}
         </fieldset>
 
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-          <Button type="submit" size="sm" loading={saving} disabled={!complete || duplicate || unchanged || saving}>
+          <Button type="submit" size="sm" loading={saving} disabled={!complete || unchanged || saving}>
             {data.drivers.length === 0 ? 'Save season picks' : 'Update season picks'}
           </Button>
           <p aria-live="polite" className="text-sm">
-            {duplicate ? (
-              <span className="text-text-secondary">Pick each driver and constructor only once.</span>
-            ) : status ? (
+            {status && (
               <span className={status.kind === 'saved' ? 'text-green-400' : 'text-f1-red'}>{status.text}</span>
-            ) : null}
+            )}
           </p>
         </div>
       </form>

@@ -52,6 +52,10 @@ class PredictionControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         predictionRepository.deleteAll();
+        Mockito.when(f1DataClient.seasonDrivers(Mockito.anyInt())).thenReturn(new F1DataClient.Lineup(2027, java.util.List.of(
+            new F1DataClient.DriverOption("NOR", "Lando Norris", "McLaren"),
+            new F1DataClient.DriverOption("VER", "Max Verstappen", "Red Bull"),
+            new F1DataClient.DriverOption("LEC", "Charles Leclerc", "Ferrari"))));
     }
 
     @Test

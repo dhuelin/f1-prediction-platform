@@ -238,6 +238,8 @@ export interface SeasonPicks {
   updatedAt: string | null
   driverOptions: { code: string; name: string; team: string }[]
   constructorOptions: string[]
+  /** Whose line-up the options are: last season's until the new one is published. */
+  lineupSeason: number
 }
 
 /** GET /scores/races/{raceId}/projected */

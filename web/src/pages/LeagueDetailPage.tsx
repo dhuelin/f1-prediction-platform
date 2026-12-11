@@ -97,7 +97,7 @@ function StandingRow({
         </span>
         {standing.seasonPoints > 0 && (
           <span className="block text-xs text-text-muted tabular-nums">
-            incl. {standing.seasonPoints} season picks
+            incl. {standing.seasonPoints} pts from season picks
           </span>
         )}
       </span>

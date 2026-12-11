@@ -43,7 +43,8 @@ class SeasonScoringServiceTest {
     private final SeasonScoreRepository scores = mock(SeasonScoreRepository.class);
     private final StandingsService standings = mock(StandingsService.class);
     private final SeasonScoringService service = new SeasonScoringService(
-        f1, picks, leagues, scores, standings, Clock.fixed(NOW, ZoneOffset.UTC));
+        f1, picks, leagues, scores, standings, Clock.fixed(NOW, ZoneOffset.UTC),
+        mock(org.springframework.transaction.PlatformTransactionManager.class));
 
     @BeforeEach
     void setUp() {

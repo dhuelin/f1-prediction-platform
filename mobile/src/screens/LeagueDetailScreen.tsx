@@ -170,7 +170,7 @@ export default function LeagueDetailScreen() {
         <View style={styles.rowInfo}>
           <Text style={[styles.displayName, { color: c.textPrimary }]}>{username}</Text>
           <Text style={[styles.races, { color: c.textMuted }]}>
-            Rank {item.rank}{item.seasonPoints > 0 ? ` · incl. ${item.seasonPoints} season picks` : ''}
+            Rank {item.rank}{item.seasonPoints > 0 ? ` · incl. ${item.seasonPoints} pts from season picks` : ''}
           </Text>
         </View>
         <Text style={[styles.points, { color: c.primary }]}>{item.totalPoints} pts</Text>

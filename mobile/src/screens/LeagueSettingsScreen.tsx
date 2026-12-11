@@ -211,7 +211,7 @@ export default function LeagueSettingsScreen() {
 
         <Card style={styles.card}>
           <Text style={[styles.section, { color: c.textMuted }]}>SEASON PICKS</Text>
-          {switchRow('Count season picks', seasonPicks, setSeasonPicks, 'Top 3 of both championships, scored after the last race.')}
+          {switchRow('Count season picks', seasonPicks, setSeasonPicks, 'Top 3 of both championships, scored with the rules in force at the last race.')}
           {seasonPicks && (
             <TextInput label="Points per pick in its exact place (half in the top 3 elsewhere)" value={seasonPoints} onChangeText={setSeasonPoints} keyboardType="number-pad" />
           )}

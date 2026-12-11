@@ -31,9 +31,15 @@ class SeasonPredictionServiceTest {
     private final SeasonPredictionService service =
         new SeasonPredictionService(repo, f1, Clock.fixed(NOW, ZoneOffset.UTC));
 
+    private static final F1DataClient.Lineup LINEUP = new F1DataClient.Lineup(2027, List.of(
+        new F1DataClient.DriverOption("NOR", "Lando Norris", "McLaren"),
+        new F1DataClient.DriverOption("VER", "Max Verstappen", "Red Bull"),
+        new F1DataClient.DriverOption("LEC", "Charles Leclerc", "Ferrari")));
+
     {
         when(repo.findByUserIdAndSeason(any(), anyInt())).thenReturn(Optional.empty());
         when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(f1.seasonDrivers(anyInt())).thenReturn(LINEUP);
     }
 
     @Test
@@ -73,15 +79,33 @@ class SeasonPredictionServiceTest {
 
     @Test
     void offersTheSeasonsDriversAndTheirTeams() {
-        when(f1.seasonDrivers(2027)).thenReturn(List.of(
+        when(f1.seasonDrivers(2027)).thenReturn(new F1DataClient.Lineup(2026, List.of(
             new F1DataClient.DriverOption("NOR", "Lando Norris", "McLaren"),
             new F1DataClient.DriverOption("LEC", "Charles Leclerc", "Ferrari"),
-            new F1DataClient.DriverOption("PIA", "Oscar Piastri", "McLaren")));
+            new F1DataClient.DriverOption("PIA", "Oscar Piastri", "McLaren"))));
 
         SeasonPicksResponse r = service.get(ME, 2027);
 
         assertThat(r.driverOptions()).extracting(SeasonPicksResponse.DriverOption::code).containsExactly("NOR", "LEC", "PIA");
         assertThat(r.constructorOptions()).containsExactly("Ferrari", "McLaren");
+        assertThat(r.lineupSeason()).isEqualTo(2026);
+    }
+
+    @Test
+    void withoutTheOpenerTheSeasonsFirstSessionLocks() {
+        when(f1.firstSessionOfSeason(2027)).thenReturn(NOW.minusSeconds(1));
+        assertThat(service.get(ME, 2027).locked()).isTrue();
+        assertThatThrownBy(() -> service.save(ME, 2027, PICKS)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void onlyPicksFromTheLineup() {
+        assertThatThrownBy(() -> service.save(ME, 2027, new SeasonPicksRequest(
+            List.of("NOR", "VER", "XYZ"), List.of("McLaren", "Ferrari", "Red Bull"))))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.save(ME, 2027, new SeasonPicksRequest(
+            List.of("NOR", "VER", "LEC"), List.of("McLaren", "Ferrari", "Sauber"))))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.f1predict.integration.f1data;
 
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.Session;
+import com.f1predict.f1data.client.F1Feed;
 import com.f1predict.f1data.model.Driver;
 import com.f1predict.f1data.repository.DriverRepository;
 import com.f1predict.f1data.repository.RaceRepository;
@@ -41,10 +42,12 @@ public class F1DataClient {
     private final SessionRepository sessionRepository;
     private final RaceResultRepository raceResultRepository;
     private final DriverRepository driverRepository;
+    private final F1Feed feed;
 
     public F1DataClient(RaceRepository raceRepository, LiveSessionService liveSessionService,
                         SessionRepository sessionRepository, RaceResultRepository raceResultRepository,
-                        DriverRepository driverRepository) {
+                        DriverRepository driverRepository, F1Feed feed) {
+        this.feed = feed;
         this.raceRepository = raceRepository;
         this.raceResultRepository = raceResultRepository;
         this.driverRepository = driverRepository;
@@ -161,15 +164,24 @@ public class F1DataClient {
 
     /**
      * The season's championship order once its last race has a result (or was
-     * cancelled); empty before that or when F1 data cannot be read. Computed from
-     * stored results like /f1/standings, so penalties applied outside the results
-     * are not in it.
+     * cancelled); empty before that or when F1 data cannot be read. The official
+     * tables once they include the last round; until then computed from stored
+     * results like /f1/standings (penalties applied outside the results missing).
+     * Scoring runs again daily, so the official order replaces the computed one.
      */
     public Optional<SeasonFinal> seasonFinal(int season) {
         try {
             Optional<Race> last = lastRaceIfOver(season);
             if (last.isEmpty()) return Optional.empty();
             String lastId = last.get().getId();
+            int lastRound = last.get().getRound();
+
+            Optional<F1Feed.Standings> official = officialStandings(season);
+            if (official.isPresent() && official.get().round() >= lastRound) {
+                return Optional.of(new SeasonFinal(lastId, lastRound,
+                    official.get().drivers().stream().map(F1Feed.DriverTeam::code).toList(),
+                    official.get().constructors()));
+            }
 
             List<DriverStandings.Row> drivers = DriverStandings.compute(raceResultRepository.findByRace_Season(season));
             Map<String, String> teams = new HashMap<>();
@@ -182,6 +194,15 @@ public class F1DataClient {
                     .map(DriverStandings.ConstructorRow::constructor).toList()));
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for season {} standings, season picks not scored yet", season, e);
+            return Optional.empty();
+        }
+    }
+
+    private Optional<F1Feed.Standings> officialStandings(int season) {
+        try {
+            return feed.fetchStandings(season);
+        } catch (RuntimeException e) {
+            log.warn("Official {} standings unavailable, using stored results: {}", season, e.getMessage());
             return Optional.empty();
         }
     }
@@ -209,22 +230,48 @@ public class F1DataClient {
     /** A driver to choose from in season picks. */
     public record DriverOption(String code, String name, String team) {}
 
+    /** The drivers to choose from, and the season whose line-up they are. */
+    public record Lineup(int season, List<DriverOption> drivers) {}
+
     /**
      * The season's drivers by number, or last season's while the new line-up
-     * isn't in yet; empty when F1 data cannot be read.
+     * isn't in yet (the feed lists a season's drivers once it has started);
+     * empty when F1 data cannot be read.
      */
-    public List<DriverOption> seasonDrivers(int season) {
+    public Lineup seasonDrivers(int season) {
         try {
+            int from = season;
             List<Driver> drivers = driverRepository.findBySeason(season);
-            if (drivers.isEmpty()) drivers = driverRepository.findBySeason(season - 1);
-            return drivers.stream()
+            if (drivers.isEmpty()) {
+                from = season - 1;
+                drivers = driverRepository.findBySeason(from);
+            }
+            return new Lineup(from, drivers.stream()
                 .filter(d -> d.getCode() != null)
                 .sorted(Comparator.comparingInt(d -> d.getDriverNumber() != null ? d.getDriverNumber() : 99))
                 .map(d -> new DriverOption(d.getCode(), d.getFirstName() + " " + d.getLastName(), d.getConstructorName()))
-                .toList();
+                .toList());
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for the {} drivers", season, e);
-            return List.of();
+            return new Lineup(season, List.of());
+        }
+    }
+
+    /**
+     * The earliest qualifying (or race) time of the season: the lock for season
+     * picks when the opener itself can't be read. Null when the season has no
+     * races yet or F1 data cannot be read.
+     */
+    public Instant firstSessionOfSeason(int season) {
+        try {
+            return raceRepository.findBySeason(season).stream()
+                .map(r -> r.getQualifyingDeadline() != null ? r.getQualifyingDeadline() : r.getRaceDate())
+                .filter(java.util.Objects::nonNull)
+                .min(Instant::compareTo)
+                .orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for the {} calendar", season, e);
+            return null;
         }
     }
 }

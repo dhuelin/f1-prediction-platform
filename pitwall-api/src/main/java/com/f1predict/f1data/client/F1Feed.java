@@ -25,6 +25,19 @@ public interface F1Feed {
     /** Classified results of one session, or an empty list while they are not published. */
     List<JolpicaResultDto> fetchSessionResults(int season, int round, Session.SessionType type);
 
+    /**
+     * Official championship standings after the latest counted round, or empty
+     * when the feed has none (a season not started, or a replayed season).
+     */
+    default java.util.Optional<Standings> fetchStandings(int season) {
+        return java.util.Optional.empty();
+    }
+
+    /** The drivers' order (code and the team they drove for last) and the constructors' order, by name. */
+    record Standings(int round, List<DriverTeam> drivers, List<String> constructors) {}
+
+    record DriverTeam(String code, String team) {}
+
     /** Final race results (the amendment check compares these with what is stored). */
     default List<JolpicaResultDto> fetchRaceResults(int season, int round) {
         return fetchSessionResults(season, round, Session.SessionType.RACE);

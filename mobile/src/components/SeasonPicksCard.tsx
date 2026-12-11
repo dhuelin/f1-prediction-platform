@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { AccessibilityInfo, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { AccessibilityInfo, ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, Card } from '@/components/ui'
@@ -30,8 +30,11 @@ export default function SeasonPicksCard() {
   const [picking, setPicking] = useState<Picking>(null)
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  // Unsaved changes survive switching tabs: a focus reload only runs without them.
+  const dirty = useRef(false)
 
   const load = useCallback(async () => {
+    dirty.current = false
     setLoadError(false)
     try {
       const d = await getCurrentSeasonPicks()
@@ -43,7 +46,7 @@ export default function SeasonPicksCard() {
     }
   }, [])
 
-  useFocusEffect(useCallback(() => { void load() }, [load]))
+  useFocusEffect(useCallback(() => { if (!dirty.current) void load() }, [load]))
 
   useEffect(() => {
     if (status) AccessibilityInfo.announceForAccessibility(status.text)
@@ -62,7 +65,16 @@ export default function SeasonPicksCard() {
       </Card>
     )
   }
-  if (!data) return null
+  if (!data) {
+    return (
+      <Card style={styles.card}>
+        {label('SEASON PICKS')}
+        <View accessible accessibilityLabel="Loading season picks" style={{ paddingVertical: spacing.md }}>
+          <ActivityIndicator color={c.primary} />
+        </View>
+      </Card>
+    )
+  }
 
   const nameOf = new Map(data.driverOptions.map(d => [d.code, d.name]))
   const title = `SEASON PICKS ${data.season}`
@@ -108,10 +120,12 @@ export default function SeasonPicksCard() {
     try {
       const d = await saveSeasonPicks(data.season, drivers, teams)
       setData(d)
+      dirty.current = false
       setStatus({ ok: true, text: 'Season picks saved' })
     } catch (err: unknown) {
       const code = (err as { response?: { status?: number } })?.response?.status
       setStatus({ ok: false, text: code === 409 ? 'Season picks are locked: the opener’s qualifying has started.' : 'Couldn’t save your season picks. Try again.' })
+      if (code === 409) void load()
     } finally {
       setSaving(false)
     }
@@ -120,6 +134,8 @@ export default function SeasonPicksCard() {
   const choose = (value: string) => {
     if (!picking) return
     const set = picking.kind === 'driver' ? setDrivers : setTeams
+    dirty.current = true
+    setStatus(null)
     // Picking someone already in another place moves them here.
     set(prev => prev.map((x, j) => (j === picking.index ? value : x === value ? '' : x)))
     setPicking(null)
@@ -150,9 +166,14 @@ export default function SeasonPicksCard() {
     <Card style={styles.card}>
       {label(title)}
       <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm }}>
-        Pick the top 3 of both championships. Each pick in its exact place scores your league’s season-pick points
-        (20 by default), half if they finish in the top 3 in another place. Scored after the last race.
+        Pick the top 3 of both championships. After the last race, each pick in its exact place scores points in
+        your leagues (20 by default, each league sets its own), half if they finish in the top 3 in another place.
       </Text>
+      {data.lineupSeason < data.season && (
+        <Text style={{ color: c.textMuted, fontSize: typography.sizes.xs }}>
+          The choices are the {data.lineupSeason} line-up until the {data.season} one is published.
+        </Text>
+      )}
       <Text style={{ color: c.textMuted, fontSize: typography.sizes.xs }}>
         {data.lockedAt ? `Locks at the opener’s qualifying, ${formatLock(data.lockedAt)}.` : 'Locks at the opener’s qualifying.'}
       </Text>

@@ -11,6 +11,7 @@ import com.f1predict.scoring.api.ScoringDirectory;
 import com.f1predict.league.dto.*;
 import com.f1predict.league.model.League;
 import com.f1predict.league.model.LeagueMember;
+import com.f1predict.league.model.RuleSet;
 import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
@@ -70,6 +71,7 @@ public class LeagueService implements LeagueDirectory {
         if (!visibility.equals("PUBLIC") && !visibility.equals("PRIVATE")) {
             throw new IllegalArgumentException("visibility must be PUBLIC or PRIVATE");
         }
+        RuleSet ruleSet = req.rules() != null && !req.rules().isBlank() ? RuleSet.parse(req.rules()) : null;
 
         League league = new League();
         league.setName(req.name());
@@ -91,10 +93,12 @@ public class LeagueService implements LeagueDirectory {
         // Default scoring config
         ScoringConfig config = new ScoringConfig();
         config.setLeagueId(saved.getId());
-        if (req.predictionDepth() != null) {
+        if (ruleSet != null) {
+            ruleSet.applyTo(config);
+        } else if (req.predictionDepth() != null) {
             config.setPredictionDepth(req.predictionDepth());
         }
-        if (Boolean.FALSE.equals(req.bonusBets())) {
+        if (ruleSet == null && Boolean.FALSE.equals(req.bonusBets())) {
             config.setActiveBets(
                 "{\"fastestLap\":false,\"dnfDsqDns\":false,\"scDeployed\":false,\"scCount\":false}");
         }

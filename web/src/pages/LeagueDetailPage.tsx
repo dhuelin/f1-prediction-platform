@@ -16,6 +16,7 @@ import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import { cn } from '@/lib/utils'
+import { HowPointsWork } from '@/components/HowPointsWork'
 
 // ---------------------------------------------------------------------------
 // Tabs
@@ -130,6 +131,7 @@ export function LeagueDetailPage() {
   const [standingsNote, setStandingsNote] = useState<string | null>(null)
 
   const [activeTab, setActiveTab] = useState(0)
+  const [rulesOpen, setRulesOpen] = useState(false)
 
   // Standings carry user ids only; names come from the members endpoint.
   const usernameById = new Map((members ?? []).map((m) => [m.userId, m.username]))
@@ -333,6 +335,15 @@ export function LeagueDetailPage() {
             <p className="text-sm text-text-muted">
               {league.memberCount} member{league.memberCount !== 1 ? 's' : ''}
               {config && ` · Top ${config.predictionDepth}`}
+              {config && (
+                <>
+                  {' · '}
+                  <button type="button" onClick={() => setRulesOpen(true)}
+                    className="text-f1-red underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
+                    How points work
+                  </button>
+                </>
+              )}
             </p>
             {league.inviteCode && (
               <p className="mt-1 text-xs text-text-muted">
@@ -510,6 +521,12 @@ export function LeagueDetailPage() {
             )}
           </div>
         </Card>
+      )}
+
+      {config && (
+        <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" description={`Scoring in ${league.name}`} size="lg">
+          <div className="max-h-[65vh] overflow-y-auto pr-1"><HowPointsWork config={config} /></div>
+        </Modal>
       )}
 
       {/* Confirm leave modal */}

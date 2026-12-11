@@ -10,7 +10,8 @@ import { getConfig, getMyLeagues } from '@/api/leagues'
 import { getUserBalance } from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
 import { spacing, typography, colors as rawColors } from '@/theme/tokens'
-import type { BetType, BonusBet, Driver, League, Race, SessionType, SubmitBetRequest } from '@/api/types'
+import type { BetType, BonusBet, Driver, League, LeagueScoringConfig, Race, SessionType, SubmitBetRequest } from '@/api/types'
+import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
 import { raceLabel, useShareCard } from '@/share/ShareCard'
 
 // Same model as the web predict page (#180): tap drivers in finishing order,
@@ -144,6 +145,9 @@ export default function PredictScreen() {
   const sessionRef = useRef<SessionType>('RACE')
   // Leagues that score sprints (null = some configs didn't load).
   const [sprintLeagueCount, setSprintLeagueCount] = useState<number | null>(null)
+  // Each league's rules, for "How points work".
+  const [leagueRules, setLeagueRules] = useState<{ id: string; name: string; config: LeagueScoringConfig }[]>([])
+  const [rulesOpen, setRulesOpen] = useState(false)
 
   // Unsaved edits: a tab switch must not reload over them.
   const dirty = useRef(false)
@@ -177,6 +181,10 @@ export default function PredictScreen() {
       const configs = await Promise.allSettled(l.map(league => getConfig(league.id)))
       if (stale()) return
       const ok = configs.flatMap(cfg => (cfg.status === 'fulfilled' ? [cfg.value] : []))
+      setLeagueRules(l.flatMap((league, i) => {
+        const cfg = configs[i]
+        return cfg.status === 'fulfilled' ? [{ id: league.id, name: league.name, config: cfg.value }] : []
+      }))
       const dep = ok.length > 0 ? Math.min(MAX_DEPTH, Math.max(1, ...ok.map(x => x.predictionDepth))) : DEFAULT_DEPTH
       setDepth(dep)
       const caps = ok.flatMap(x => (x.maxStakePerBet != null ? [x.maxStakePerBet] : []))
@@ -524,6 +532,12 @@ export default function PredictScreen() {
         </View>
       )}
       <Text style={[styles.small, { color: c.textMuted }]}>{leagueLine}</Text>
+      {leagueRules.length > 0 && (
+        <Pressable onPress={() => setRulesOpen(true)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' }}>
+          <Text style={[styles.small, { color: rawColors.primary, fontWeight: '600' }]}>How points work</Text>
+        </Pressable>
+      )}
+      <HowPointsWorkSheet visible={rulesOpen} onClose={() => setRulesOpen(false)} leagues={leagueRules} />
       {notice && <Text style={[styles.small, { color: c.textPrimary, marginTop: spacing.xs }]} accessibilityLiveRegion="polite">{notice}</Text>}
     </View>
   )

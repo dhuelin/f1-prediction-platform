@@ -5,6 +5,7 @@ import type { BetType, LeaguePicks, Race, SessionType } from '@/api/types'
 import { Loader } from '@/components/ui/Loader'
 import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
 import { errorMessage, httpStatus } from '@/lib/errors'
+import { isAxiosError } from 'axios'
 import { cn } from '@/lib/utils'
 
 const BET_LABELS: Record<BetType, string> = {
@@ -25,6 +26,26 @@ function lockOf(race: Race, session: SessionType): number {
   return new Date(iso).getTime()
 }
 
+/** The session to show first: the Grand Prix once it has locked, else the sprint. */
+function defaultSession(race: Race): SessionType {
+  return race.sprintWeekend && lockOf(race, 'RACE') > Date.now() ? 'SPRINT' : 'RACE'
+}
+
+/** What a refused picks request means for the user. */
+function refusal(e: unknown): { message: string; retry: boolean } {
+  if (httpStatus(e) === 403) {
+    const body = isAxiosError(e) ? (e.response?.data as { code?: string; locksAt?: string } | undefined) : undefined
+    if (body?.code === 'NOT_LOCKED') {
+      const when = body.locksAt
+        ? new Date(body.locksAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+        : null
+      return { message: when ? `Picks are revealed when predictions lock (${when}).` : 'Picks are revealed when predictions lock.', retry: false }
+    }
+    return { message: 'Only league members can see the league’s picks.', retry: false }
+  }
+  return { message: `Couldn’t load the picks. ${errorMessage(e)}`, retry: true }
+}
+
 /** League members' picks for a race once it has locked (#215). */
 export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string; currentUserId?: string }) {
   const [races, setRaces] = useState<Race[] | null>(null)
@@ -34,7 +55,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
   const [picks, setPicks] = useState<LeaguePicks | null>(null)
   const [result, setResult] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; retry: boolean } | null>(null)
   const [reload, setReload] = useState(0)
 
   // Races whose Grand Prix or sprint has locked, latest first.
@@ -49,9 +70,8 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
           .sort((a, b) => b.round - a.round)
         setRaces(locked)
         if (locked.length > 0) {
-          const latest = locked[0]
-          setRaceId(latest.id)
-          setSession(latest.sprintWeekend && lockOf(latest, 'RACE') > now ? 'SPRINT' : 'RACE')
+          setRaceId(locked[0].id)
+          setSession(defaultSession(locked[0]))
         }
       })
       .catch((e: unknown) => { if (!cancelled) setRacesError(errorMessage(e)) })
@@ -78,9 +98,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
       })
       .catch((e: unknown) => {
         if (cancelled) return
-        setError(httpStatus(e) === 403
-          ? 'Picks are revealed when predictions lock.'
-          : `Couldn’t load the picks. ${errorMessage(e)}`)
+        setError(refusal(e))
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
@@ -101,7 +119,11 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
           Race{' '}
           <select
             value={raceId ?? ''}
-            onChange={(e) => { setRaceId(e.target.value); setSession('RACE') }}
+            onChange={(e) => {
+              const next = races.find((r) => r.id === e.target.value)
+              setRaceId(e.target.value)
+              if (next) setSession(defaultSession(next))
+            }}
             className="ml-1 rounded-md border border-border bg-surface px-2 py-1.5 text-text-primary"
           >
             {races.map((r) => <option key={r.id} value={r.id}>Round {r.round}: {r.name}</option>)}
@@ -121,7 +143,9 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
       </div>
 
       {loading && <div className="flex justify-center py-8"><Loader label="Loading picks…" /></div>}
-      {!loading && error && <ErrorState message={error} onRetry={() => setReload((n) => n + 1)} />}
+      {!loading && error && (error.retry
+        ? <ErrorState message={error.message} onRetry={() => setReload((n) => n + 1)} />
+        : <EmptyState title={error.message} />)}
       {!loading && !error && picks && (
         <>
           {result.length > 0 && (
@@ -129,7 +153,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
               Result: {result.slice(0, 10).map((c, i) => `${i + 1} ${c}`).join(' · ')}
             </p>
           )}
-          {!picks.scored && <p className="text-xs text-text-muted">Not scored yet. Points appear once the results are in.</p>}
+          {!picks.scored && <p className="text-xs text-text-muted">No points yet. They appear once the race is scored.</p>}
           <ul className="divide-y divide-border rounded-lg border border-border">
             {picks.members.map((m) => (
               <li key={m.userId} className={cn('px-4 py-3', m.userId === currentUserId && 'bg-surface-raised')}>
@@ -138,7 +162,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
                     {m.username}{m.userId === currentUserId && <span className="ml-1 text-xs text-text-muted">(you)</span>}
                   </span>
                   {m.points && (
-                    <span className="tabular-nums font-semibold text-text-primary" aria-label={`${m.points.totalPoints} points`}>
+                    <span className="tabular-nums font-semibold text-text-primary">
                       {m.points.totalPoints} pts
                     </span>
                   )}
@@ -153,8 +177,9 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
                       return (
                         <li key={code}
                           className={cn('rounded border px-1.5 py-0.5 tabular-nums',
-                            exact ? 'border-green-500/50 text-green-400' : 'border-border text-text-secondary')}
+                            exact ? 'border-green-500/60 font-semibold text-green-600 dark:text-green-400' : 'border-border text-text-secondary')}
                           title={actual ? `Finished P${actual}` : undefined}>
+                          {exact && <span aria-hidden="true">✓ </span>}
                           {i + 1} {code}{actual && !exact ? <span className="text-text-muted"> → P{actual}</span> : null}
                           {exact && <span className="sr-only"> (exact)</span>}
                         </li>

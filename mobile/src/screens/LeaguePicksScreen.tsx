@@ -29,6 +29,9 @@ const betText = (b: MemberPicks['bets'][number]) => {
 const lockOf = (race: Race, session: SessionType) =>
   new Date(session === 'SPRINT' ? race.sprintLockDateTime ?? race.qualifyingDateTime : race.qualifyingDateTime).getTime()
 
+const defaultSession = (race: Race): SessionType =>
+  race.sprintWeekend && lockOf(race, 'RACE') > Date.now() ? 'SPRINT' : 'RACE'
+
 /** League members' picks for a race once it has locked (#215). */
 export default function LeaguePicksScreen() {
   const { colors: c } = useTheme()
@@ -43,7 +46,7 @@ export default function LeaguePicksScreen() {
   const [picks, setPicks] = useState<LeaguePicks | null>(null)
   const [result, setResult] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; retry: boolean } | null>(null)
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -59,7 +62,7 @@ export default function LeaguePicksScreen() {
         setRaces(locked)
         if (locked.length > 0) {
           setRaceId(locked[0].id)
-          setSession(locked[0].sprintWeekend && lockOf(locked[0], 'RACE') > now ? 'SPRINT' : 'RACE')
+          setSession(defaultSession(locked[0]))
         }
       })
       .catch(() => { if (!cancelled) setRacesError(true) })
@@ -81,8 +84,17 @@ export default function LeaguePicksScreen() {
       })
       .catch((e: unknown) => {
         if (cancelled) return
-        const status = (e as { response?: { status?: number } })?.response?.status
-        setError(status === 403 ? 'Picks are revealed when predictions lock.' : 'Couldn’t load the picks. Check your connection and try again.')
+        const res = (e as { response?: { status?: number; data?: { code?: string; locksAt?: string } } })?.response
+        if (res?.status === 403 && res.data?.code === 'NOT_LOCKED') {
+          const when = res.data.locksAt
+            ? new Date(res.data.locksAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+            : null
+          setError({ message: when ? `Picks are revealed when predictions lock (${when}).` : 'Picks are revealed when predictions lock.', retry: false })
+        } else if (res?.status === 403) {
+          setError({ message: 'Only league members can see the league’s picks.', retry: false })
+        } else {
+          setError({ message: 'Couldn’t load the picks. Check your connection and try again.', retry: true })
+        }
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
@@ -91,21 +103,34 @@ export default function LeaguePicksScreen() {
   const race = useMemo(() => races?.find(r => r.id === raceId) ?? null, [races, raceId])
   const positionOf = useMemo(() => new Map(result.map((code, i) => [code, i + 1])), [result])
 
-  const chip = (label: string, on: boolean, onPress: () => void, key: string) => (
+  const chip = (label: string, on: boolean, onPress: () => void, key: string, a11y?: string) => (
     <Pressable key={key} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} hitSlop={4}
+      accessibilityLabel={a11y ?? label}
       style={[styles.chip, { borderColor: on ? rawColors.primary : c.border, backgroundColor: on ? c.surfaceElevated : c.surface }]}>
       <Text style={{ color: on ? c.textPrimary : c.textSecondary, fontSize: typography.sizes.sm }}>{label}</Text>
     </Pressable>
   )
 
   const back = (
-    <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" hitSlop={12} style={styles.back}>
+    <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} style={styles.back}>
       <Text style={{ color: c.primary, fontSize: typography.sizes.base }}>‹ Back</Text>
     </TouchableOpacity>
   )
 
+  const summary = (m: MemberPicks) => {
+    const parts = [m.username + (m.userId === userId ? ', you' : '')]
+    if (m.points) parts.push(`${m.points.totalPoints} points`)
+    if (m.picks.length === 0) parts.push('no prediction')
+    else parts.push('picks: ' + m.picks.map((code, i) => {
+      const actual = positionOf.get(code)
+      return `${i + 1} ${code}${actual === i + 1 ? ' exact' : actual ? ` finished ${actual}` : ''}`
+    }).join(', '))
+    if (m.bets.length > 0) parts.push('bets: ' + m.bets.map(betText).join(', '))
+    return parts.join('. ')
+  }
+
   const renderMember = ({ item: m }: { item: MemberPicks }) => (
-    <View style={[styles.member, { borderBottomColor: c.border, backgroundColor: m.userId === userId ? c.surfaceElevated : 'transparent' }]}>
+    <View accessible accessibilityLabel={summary(m)} style={[styles.member, { borderBottomColor: c.border, backgroundColor: m.userId === userId ? c.surfaceElevated : 'transparent' }]}>
       <View style={styles.memberHead}>
         <Text style={[styles.name, { color: c.textPrimary }]}>{m.username}{m.userId === userId ? ' (you)' : ''}</Text>
         {m.points && <Text style={[styles.points, { color: c.textPrimary }]}>{m.points.totalPoints} pts</Text>}
@@ -118,10 +143,9 @@ export default function LeaguePicksScreen() {
             const actual = positionOf.get(code)
             const exact = actual === i + 1
             return (
-              <View key={code} style={[styles.pick, { borderColor: exact ? rawColors.success : c.border }]}
-                accessible accessibilityLabel={`${i + 1}: ${code}${actual ? `, finished P${actual}` : ''}${exact ? ', exact' : ''}`}>
-                <Text style={{ color: exact ? rawColors.success : c.textSecondary, fontSize: typography.sizes.xs }}>
-                  {i + 1} {code}{actual && !exact ? ` → P${actual}` : ''}
+              <View key={code} style={[styles.pick, { borderColor: exact ? rawColors.success : c.border }]}>
+                <Text style={{ color: exact ? rawColors.success : c.textSecondary, fontSize: typography.sizes.xs, fontWeight: exact ? '700' : '400' }}>
+                  {exact ? '✓ ' : ''}{i + 1} {code}{actual && !exact ? ` → P${actual}` : ''}
                 </Text>
               </View>
             )
@@ -159,7 +183,8 @@ export default function LeaguePicksScreen() {
         ListHeaderComponent={
           <View style={{ gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.sm }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              {races.map(r => chip(`R${r.round} ${r.name.replace(/ Grand Prix$/, '')}`, r.id === raceId, () => { setRaceId(r.id); setSession('RACE') }, r.id))}
+              {races.map(r => chip(`R${r.round} ${r.name.replace(/ Grand Prix$/, '')}`, r.id === raceId,
+                () => { setRaceId(r.id); setSession(defaultSession(r)) }, r.id, `Round ${r.round}, ${r.name}`))}
             </ScrollView>
             {race?.sprintWeekend && (
               <View style={styles.chips}>
@@ -169,15 +194,15 @@ export default function LeaguePicksScreen() {
             {loading && <Loader />}
             {!loading && error && (
               <View style={{ gap: spacing.sm }}>
-                <Text style={[styles.body, { color: c.textSecondary }]}>{error}</Text>
-                <Button label="Try again" variant="outline" onPress={() => setReload(n => n + 1)} />
+                <Text style={[styles.body, { color: c.textSecondary }]}>{error.message}</Text>
+                {error.retry && <Button label="Try again" variant="outline" onPress={() => setReload(n => n + 1)} />}
               </View>
             )}
             {!loading && !error && picks && result.length > 0 && (
               <Text style={[styles.small, { color: c.textMuted }]}>Result: {result.slice(0, 10).map((code, i) => `${i + 1} ${code}`).join(' · ')}</Text>
             )}
             {!loading && !error && picks && !picks.scored && (
-              <Text style={[styles.small, { color: c.textMuted }]}>Not scored yet. Points appear once the results are in.</Text>
+              <Text style={[styles.small, { color: c.textMuted }]}>No points yet. They appear once the race is scored.</Text>
             )}
           </View>
         }

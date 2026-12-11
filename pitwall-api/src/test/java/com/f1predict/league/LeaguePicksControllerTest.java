@@ -77,10 +77,10 @@ class LeaguePicksControllerTest {
         when(f1.getPredictionDeadline("2027-01", "RACE")).thenReturn(NOW.minusSeconds(60));
         when(predictions.getPredictions("2027-01", "RACE")).thenReturn(List.of(
             new InternalPredictionResponse(ME, "RACE", List.of("VER", "NOR"), List.of(
-                new InternalPredictionResponse.InternalBetData("FASTEST_LAP", 10, "VER")), NOW),
-            new InternalPredictionResponse(FRIEND, "RACE", List.of("NOR", "VER"), List.of(), NOW),
+                new InternalPredictionResponse.InternalBetData("FASTEST_LAP", 10, "VER")), NOW.minusSeconds(120)),
+            new InternalPredictionResponse(FRIEND, "RACE", List.of("NOR", "VER"), List.of(), NOW.minusSeconds(120)),
             // Not in this league: never shown.
-            new InternalPredictionResponse(UUID.randomUUID(), "RACE", List.of("HAM"), List.of(), NOW)));
+            new InternalPredictionResponse(UUID.randomUUID(), "RACE", List.of("HAM"), List.of(), NOW.minusSeconds(120))));
         when(scoring.getRacePoints(LEAGUE, "2027-01", "RACE")).thenReturn(Map.of(
             ME, new ScoringDirectory.RacePoints(14, -10, 4),
             FRIEND, new ScoringDirectory.RacePoints(20, 0, 20)));
@@ -95,5 +95,40 @@ class LeaguePicksControllerTest {
         assertThat(body.members().get(1).bets()).containsExactly(new LeaguePicksController.Bet("FASTEST_LAP", "VER", 10));
         assertThat(body.members().get(2).picks()).isEmpty();
         assertThat(body.members().get(2).points()).isNull();
+    }
+
+    @Test
+    void hiddenWhenTheDeadlineIsUnknown() {
+        when(f1.getPredictionDeadline("2027-01", "RACE")).thenReturn(null);
+        assertThat(controller.picks(LEAGUE, "2027-01", "RACE", ME).getStatusCode().value()).isEqualTo(403);
+    }
+
+    @Test
+    void sprintUsesTheSprintDeadline() {
+        when(f1.getPredictionDeadline("2027-01", "SPRINT")).thenReturn(NOW.minusSeconds(60));
+        when(f1.getPredictionDeadline("2027-01", "RACE")).thenReturn(NOW.plusSeconds(86_400));
+        when(predictions.getPredictions("2027-01", "SPRINT")).thenReturn(List.of(
+            new InternalPredictionResponse(FRIEND, "SPRINT", List.of("PIA"), List.of(), NOW.minusSeconds(3600))));
+        when(scoring.getRacePoints(LEAGUE, "2027-01", "SPRINT")).thenReturn(Map.of());
+
+        assertThat(controller.picks(LEAGUE, "2027-01", "SPRINT", ME).getStatusCode().value()).isEqualTo(200);
+        assertThat(controller.picks(LEAGUE, "2027-01", "RACE", ME).getStatusCode().value()).isEqualTo(403);
+    }
+
+    @Test
+    void aPredictionChangedAfterTheDeadlineIsNotShown() {
+        // Scoring ignores it too: it never counted.
+        when(f1.getPredictionDeadline("2027-01", "RACE")).thenReturn(NOW.minusSeconds(60));
+        when(predictions.getPredictions("2027-01", "RACE")).thenReturn(List.of(
+            new InternalPredictionResponse(FRIEND, "RACE", List.of("NOR"), List.of(), NOW.minusSeconds(30))));
+        when(scoring.getRacePoints(LEAGUE, "2027-01", "RACE")).thenReturn(Map.of());
+
+        var body = (LeaguePicksController.PicksResponse) controller.picks(LEAGUE, "2027-01", "RACE", ME).getBody();
+        assertThat(body.members()).allSatisfy(m -> assertThat(m.picks()).isEmpty());
+    }
+
+    @Test
+    void anUnknownSessionIsABadRequest() {
+        assertThat(controller.picks(LEAGUE, "2027-01", "QUALIFYING", ME).getStatusCode().value()).isEqualTo(400);
     }
 }

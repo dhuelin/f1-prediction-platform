@@ -142,7 +142,9 @@ export function LeagueDetailPage() {
   const isAdmin = user?.id === league?.adminUserId
   usePageTitle(league?.name ?? 'League')
 
-  const availableTabs = ['Standings', 'Picks', ...(isAdmin ? ['Settings', 'Members'] : [])]
+  // Picks are for members only; a public league's page is open to anyone.
+  const isMember = !!user && (members ?? []).some((m) => m.userId === user.id)
+  const availableTabs = ['Standings', ...(isMember ? ['Picks'] : []), ...(isAdmin ? ['Settings', 'Members'] : [])]
   const tabIs = (name: string) => availableTabs[activeTab] === name
 
   useEffect(() => {
@@ -442,14 +444,14 @@ export function LeagueDetailPage() {
         </Card>
       )}
 
-      {/* Tab: Settings (admin only) */}
       {/* Tab: Picks (#215) */}
       {tabIs('Picks') && leagueId && (
-        <Card header={<span className="font-semibold text-text-primary">Picks</span>}>
+        <Card>
           <LeaguePicksPanel leagueId={leagueId} currentUserId={user?.id} />
         </Card>
       )}
 
+      {/* Tab: Settings (admin only) */}
       {tabIs('Settings') && isAdmin && (
         <Card header={<span className="font-semibold text-text-primary">Scoring Config</span>}>
           {!config ? (
@@ -559,7 +561,7 @@ export function LeagueDetailPage() {
                 size="sm"
                 onClick={() => {
                   setConfirmLeaveOpen(false)
-                  setActiveTab(2)
+                  setActiveTab(availableTabs.indexOf('Members'))
                 }}
               >
                 Go to Members

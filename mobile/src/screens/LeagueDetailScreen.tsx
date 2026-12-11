@@ -1,33 +1,40 @@
-import React, { useEffect, useState } from 'react'
-import { Alert, FlatList, Platform, Share, StyleSheet, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useState } from 'react'
+import { Alert, FlatList, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Avatar, Badge, Button, Loader } from '@/components/ui'
+import { Avatar, BackLink, Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useTheme } from '@/hooks/useTheme'
 import { getConfig, getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
 import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
-import { spacing, typography } from '@/theme/tokens'
+import { radius, spacing, typography } from '@/theme/tokens'
 import { getCurrentSeasonCalendar } from '@/api/f1data'
 import { raceLabel, standingsRows, useShareCard } from '@/share/ShareCard'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
+import { useT, type MessageId } from '@/i18n'
 
 // Invite links open the web app, which works logged out (#179).
 const WEB_APP_URL = process.env.EXPO_PUBLIC_WEB_APP_URL ?? 'https://app.pitwall.guru'
 
 type RoutePropType = RouteProp<LeagueStackParamList, 'LeagueDetail'>
 
+/** Podium columns left to right: second, first, third. */
+const PODIUM_ORDER = [1, 0, 2]
+const PODIUM_STEP = [72, 52, 40]
+
 export default function LeagueDetailScreen() {
-  const { colors: c } = useTheme()
+  const { colors: c, isDark } = useTheme()
+  const t = useT()
   const { params } = useRoute<RoutePropType>()
   const [league, setLeague] = useState<League | null>(null)
   const [standings, setStandings] = useState<Standing[]>([])
+  const [standingsFailed, setStandingsFailed] = useState(false)
   // Standings carry user ids only; usernames come from the members endpoint.
   const [members, setMembers] = useState<LeagueMember[]>([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<MessageId | null>(null)
   const [leaving, setLeaving] = useState(false)
   const [config, setConfig] = useState<LeagueScoringConfig | null>(null)
   const [rulesOpen, setRulesOpen] = useState(false)
@@ -35,35 +42,34 @@ export default function LeagueDetailScreen() {
   const userId = useAuthStore(s => s.user?.id)
   const { host: shareHost, share: shareCard, sharing } = useShareCard()
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const [l, s, m, cfg] = await Promise.all([
-          getLeague(params.leagueId),
-          getStandings(params.leagueId).catch(() => [] as Standing[]),
-          getMembers(params.leagueId).catch(() => [] as LeagueMember[]),
-          getConfig(params.leagueId).catch(() => null),
-        ])
-        setConfig(cfg)
-        setLeague(l)
-        setStandings(s)
-        setMembers(m)
-        setLoadError(null)
-      } catch (e: unknown) {
-        const status = (e as { response?: { status?: number } })?.response?.status
-        setLoadError(status === 403
-          ? 'This is a private league, and you’re not a member.'
-          : status === 404
-            ? 'This league doesn’t exist or was deleted.'
-            : 'Couldn’t load this league. Check your connection and try again.')
-      }
-      finally { setLoading(false) }
+  const load = useCallback(async () => {
+    try {
+      let failed = false
+      const [l, s, m, cfg] = await Promise.all([
+        getLeague(params.leagueId),
+        getStandings(params.leagueId).catch(() => { failed = true; return [] as Standing[] }),
+        getMembers(params.leagueId).catch(() => [] as LeagueMember[]),
+        getConfig(params.leagueId).catch(() => null),
+      ])
+      setConfig(cfg)
+      setLeague(l)
+      setStandings(s)
+      setStandingsFailed(failed)
+      setMembers(m)
+      setLoadError(null)
+    } catch (e: unknown) {
+      const status = (e as { response?: { status?: number } })?.response?.status
+      setLoadError(status === 403 ? 'league.private' : status === 404 ? 'league.notFound' : 'league.loadError')
+    } finally {
+      setLoading(false)
     }
-    load()
   }, [params.leagueId])
 
+  useEffect(() => { load() }, [load])
+
+  const retry = () => { setLoading(true); load() }
+
   const isAdmin = !!league && league.adminUserId === userId
-  const ADMIN_FIRST = 'You’re the admin. Make another member admin (Members tab on the web app), then you can leave.'
 
   const backToLeagues = () => {
     // Opened from a notification there may be nothing behind this screen.
@@ -76,15 +82,15 @@ export default function LeagueDetailScreen() {
     try {
       await leaveLeague(params.leagueId)
       backToLeagues()
-    } catch (e: any) {
+    } catch (e: unknown) {
       setLeaving(false)
-      const status = e?.response?.status
+      const status = (e as { response?: { status?: number } })?.response?.status
       if (status === 404) {
-        Alert.alert('Leave league', 'This league no longer exists.')
+        Alert.alert(t('league.leave'), t('league.gone'))
         backToLeagues()
         return
       }
-      Alert.alert('Leave league', status === 409 ? ADMIN_FIRST : 'Couldn’t leave the league. Please try again.')
+      Alert.alert(t('league.leave'), status === 409 ? t('league.leaveAdminFirst') : t('league.leaveError'))
     }
   }
 
@@ -93,17 +99,15 @@ export default function LeagueDetailScreen() {
   const confirmLeave = () => {
     const lastMember = (league?.memberCount ?? 0) <= 1
     Alert.alert(
-      'Leave league?',
+      t('league.leaveTitle'),
       isAdmin
-        ? lastMember
-          ? 'You’re the last member, so the league will be deleted.'
-          : ADMIN_FIRST
-        : 'Your points in this league are removed. Your predictions still count in your other leagues.',
+        ? lastMember ? t('league.leaveLastBody') : t('league.leaveAdminFirst')
+        : t('league.leaveBody'),
       isAdmin && !lastMember
-        ? [{ text: 'OK' }]
+        ? [{ text: t('common.ok') }]
         : [
-            { text: 'Cancel', style: 'cancel' },
-            { text: isAdmin ? 'Delete league' : 'Leave', style: 'destructive', onPress: doLeave },
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: isAdmin ? t('league.deleteLeague') : t('league.leaveConfirm'), style: 'destructive', onPress: doLeave },
           ],
     )
   }
@@ -112,153 +116,293 @@ export default function LeagueDetailScreen() {
   const shareInvite = () => {
     if (!league || !inviteKey) return
     const url = `${WEB_APP_URL}/join/${inviteKey}`
-    const text = `Join my league “${league.name}” on Pitwall Guru and predict every race`
     // iOS shows `url` as its own item, so leave it out of the text; Android only reads `message`.
     Share.share(
       Platform.OS === 'ios'
-        ? { title: league.name, message: `${text}.`, url }
-        : { title: league.name, message: `${text}: ${url}` },
-    ).catch(() => Alert.alert('Share invite', `Couldn’t open the share sheet. Send this link: ${url}`))
+        ? { title: league.name, message: t('league.inviteText', { league: league.name }), url }
+        : { title: league.name, message: t('league.inviteTextUrl', { league: league.name, url }) },
+    ).catch(() => Alert.alert(t('league.shareInvite'), t('league.shareFailed', { url })))
   }
 
   if (loading) return <Loader />
 
-  if (!league && loadError) {
+  const back = <BackLink label={t('nav.leagues')} onPress={backToLeagues} />
+
+  if (!league) {
     return (
       <ScreenWrapper>
-        <View style={{ padding: 24 }}>
-          <Text style={[styles.leagueName, { color: c.textPrimary }]}>League unavailable</Text>
-          <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{loadError}</Text>
-        </View>
+        {back}
+        <Card style={styles.state}>
+          <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('league.unavailable')}</Text>
+          <Text style={[styles.stateText, { color: c.textSecondary }]}>{t(loadError ?? 'league.loadError')}</Text>
+          {loadError !== 'league.private' && loadError !== 'league.notFound' && (
+            <Button label={t('common.retry')} variant="outline" onPress={retry} style={{ marginTop: spacing.md }} />
+          )}
+        </Card>
       </ScreenWrapper>
     )
   }
 
   const usernameById = new Map(members.map(m => [m.userId, m.username]))
-  const usernameFor = (userId: string) =>
-    usernameById.get(userId) ?? `User ${userId.slice(0, 8)}`
+  const usernameFor = (id: string) => usernameById.get(id) ?? t('league.unknownUser', { id: id.slice(0, 8) })
+  const isMember = members.some(m => m.userId === userId)
+  const leaderPoints = standings[0]?.totalPoints ?? 0
+  // A podium only says something once the top three are not all level.
+  const showPodium = standings.length >= 3 && standings[0].totalPoints > standings[2].totalPoints
+  const medal: Record<number, string> = { 1: c.gold, 2: c.silver, 3: c.bronze }
 
   const shareStandings = () => {
-    if (!league || standings.length === 0) return
+    if (standings.length === 0) return
     void shareCard(async () => {
       // "after <race>": the latest finished race. Leave it out if the calendar fails.
-      let after = ''
+      let title = t('league.standings')
       try {
         const calendar = await getCurrentSeasonCalendar()
         const last = calendar.races
           .filter(r => r.status === 'finished')
           .sort((a, b) => b.raceDateTime.localeCompare(a.raceDateTime))[0]
-        if (last) after = `after ${raceLabel(last.name)}`
+        if (last) title = t('league.standingsAfter', { race: raceLabel(last.name) })
       } catch { /* the image works without it */ }
       return {
         eyebrow: league.name,
-        title: after ? `Standings ${after}` : 'Standings',
+        title,
         rows: standingsRows(standings, usernameFor, userId),
       }
-    }, `${league.name} standings`)
+    }, t('league.shareStandingsTitle', { league: league.name }))
   }
+
+  const navRow = (label: string, onPress: () => void, first: boolean) => (
+    <Pressable
+      key={label}
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.navRow,
+        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+        pressed && { backgroundColor: c.surfaceElevated },
+      ]}
+    >
+      <Text style={[styles.navLabel, { color: c.textPrimary }]}>{label}</Text>
+      <Icon name="chevronRight" color={c.textMuted} size={20} />
+    </Pressable>
+  )
+
+  const links: [string, () => void][] = []
+  if (isMember) links.push([t('league.everyonesPicks'), () => navigation.navigate('LeaguePicks', { leagueId: league.id, leagueName: league.name })])
+  if (config) links.push([t('league.howPointsWork'), () => setRulesOpen(true)])
+  if (isAdmin) links.push([t('league.scoringRules'), () => navigation.navigate('LeagueSettings', { leagueId: league.id, leagueName: league.name })])
+
+  const header = (
+    <View>
+      {back}
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[styles.leagueName, { color: c.textPrimary }]}>{league.name}</Text>
+      <View style={styles.metaRow}>
+        <Text style={[styles.leagueMeta, { color: c.textSecondary }]}>
+          {t('leagues.members', { count: league.memberCount })} · {t(league.visibility === 'PRIVATE' ? 'leagues.private' : 'leagues.public')}
+        </Text>
+        {league.founding && <Badge label={t('leagues.founding')} />}
+      </View>
+
+      {inviteKey && (
+        <Card style={styles.invite}>
+          {league.inviteCode && (
+            <View
+              accessible
+              accessibilityLabel={`${t('leagues.inviteCode')}: ${league.inviteCode.split('').join(' ')}`}
+              style={styles.codeRow}
+            >
+              <Text style={[styles.eyebrow, { color: c.textMuted }]}>{t('leagues.inviteCode')}</Text>
+              <Text selectable maxFontSizeMultiplier={1.3} style={[styles.code, { color: c.textPrimary }]}>{league.inviteCode}</Text>
+            </View>
+          )}
+          <Button label={t('league.shareInvite')} onPress={shareInvite} fullWidth />
+        </Card>
+      )}
+
+      {links.length > 0 && (
+        <Card style={styles.navCard}>
+          {links.map(([label, onPress], i) => navRow(label, onPress, i === 0))}
+        </Card>
+      )}
+
+      <View style={styles.sectionHead}>
+        <Text accessibilityRole="header" style={[styles.eyebrow, { color: c.textMuted }]}>{t('league.standings')}</Text>
+        {standings.length > 0 && (
+          <Pressable
+            onPress={shareStandings}
+            disabled={sharing}
+            accessibilityRole="button"
+            accessibilityLabel={t('league.shareStandings')}
+            accessibilityState={{ busy: sharing, disabled: sharing }}
+            style={({ pressed }) => [styles.shareLink, (pressed || sharing) && { opacity: 0.5 }]}
+          >
+            <Icon name="share" color={c.textSecondary} size={18} />
+            <Text style={[styles.shareText, { color: c.textSecondary }]}>{t('league.share')}</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {showPodium && (
+        <View
+          style={[styles.podium, styles.cardTop, { backgroundColor: c.surface, borderColor: isDark ? 'transparent' : c.border }]}
+          accessibilityLabel={t('league.podium')}
+        >
+          {PODIUM_ORDER.map(i => {
+            const s = standings[i]
+            const name = usernameFor(s.userId)
+            const me = s.userId === userId
+            return (
+              <View
+                key={s.userId}
+                accessible
+                accessibilityLabel={[
+                  t('league.rankA11y', { rank: s.rank }), name, me ? t('league.you') : null, t('common.points', { count: s.totalPoints }),
+                ].filter(Boolean).join(', ')}
+                style={styles.podiumCol}
+              >
+                <Avatar name={name} size={i === 0 ? 52 : 42} me={me} />
+                <Text numberOfLines={1} style={[styles.podiumName, { color: c.textPrimary }]}>{name}</Text>
+                <Text maxFontSizeMultiplier={1.3} style={[styles.podiumPoints, { color: c.textPrimary }]}>{s.totalPoints}</Text>
+                <View style={[styles.step, { height: PODIUM_STEP[Math.min(s.rank, 3) - 1], backgroundColor: c.surface3 }]}>
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.stepRank, { color: medal[s.rank] ?? c.textMuted }]}>{s.rank}</Text>
+                </View>
+              </View>
+            )
+          })}
+        </View>
+      )}
+    </View>
+  )
 
   const renderStanding = ({ item, index }: { item: Standing; index: number }) => {
     const username = usernameFor(item.userId)
-    const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : null
+    const me = item.userId === userId
+    const gap = leaderPoints - item.totalPoints
+    const first = index === 0 && !showPodium
+    const last = index === standings.length - 1
     return (
-      <View style={[styles.row, { borderBottomColor: c.border }]}>
-        <Text style={[styles.rank, { color: index < 3 ? c.primary : c.textMuted }]}>
-          {medal ?? item.rank}
-        </Text>
-        <Avatar name={username} size={36} />
+      <View
+        accessible
+        accessibilityLabel={[
+          t('league.rankA11y', { rank: item.rank }), username, me ? t('league.you') : null,
+          t('common.points', { count: item.totalPoints }),
+          gap > 0 ? t('league.gapBehind', { points: gap }) : null,
+          item.seasonPoints > 0 ? t('league.seasonPoints', { points: item.seasonPoints }) : null,
+        ].filter(Boolean).join(', ')}
+        style={[
+          styles.row,
+          { backgroundColor: me ? c.surface3 : c.surface, borderColor: isDark ? 'transparent' : c.border },
+          first && styles.cardTop,
+          last && styles.cardBottom,
+          !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+        ]}
+      >
+        {/* Own row: a neutral bar and a tint; the avatar keeps its "you" ring. */}
+        {me && <View style={[styles.meBar, { backgroundColor: c.textPrimary }]} />}
+        <Text maxFontSizeMultiplier={1.2} style={[styles.rank, { color: medal[item.rank] ?? c.textSecondary }]}>{item.rank}</Text>
+        <Avatar name={username} size={32} me={me} />
         <View style={styles.rowInfo}>
-          <Text style={[styles.displayName, { color: c.textPrimary }]}>{username}</Text>
-          <Text style={[styles.races, { color: c.textMuted }]}>
-            Rank {item.rank}{item.seasonPoints > 0 ? ` · incl. ${item.seasonPoints} pts from season picks` : ''}
+          <Text numberOfLines={1} style={[styles.name, { color: c.textPrimary }]}>
+            {username}{me && <Text style={[styles.you, { color: c.textMuted }]}>{`  ${t('league.you')}`}</Text>}
           </Text>
+          {item.seasonPoints > 0 && (
+            <Text numberOfLines={1} style={[styles.sub, { color: c.textMuted }]}>{t('league.seasonPoints', { points: item.seasonPoints })}</Text>
+          )}
         </View>
-        <Text style={[styles.points, { color: c.primary }]}>{item.totalPoints} pts</Text>
+        {gap > 0 && <Text style={[styles.gap, { color: c.textMuted }]}>{t('league.gap', { points: gap })}</Text>}
+        {/* Points are neutral: red is for the primary action and Live only. */}
+        <Text maxFontSizeMultiplier={1.3} style={[styles.points, { color: c.textPrimary }]}>{item.totalPoints}</Text>
       </View>
     )
   }
 
   return (
-    <ScreenWrapper>
-      <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-        <Text style={[styles.leagueName, { color: c.textPrimary }]}>{league?.name}</Text>
-        {league?.founding && <View style={{ marginTop: 4 }}><Badge label="Founding league" variant="primary" /></View>}
-        <Text style={[styles.leagueMeta, { color: c.textMuted }]}>
-          {league?.memberCount} members{league?.inviteCode ? ` · Invite code: ${league.inviteCode}` : ''}
-        </Text>
-        {inviteKey && (
-          <View style={styles.shareRow}>
-            <Button label="Share invite" onPress={shareInvite} fullWidth />
-          </View>
-        )}
-        {league && members.some(m => m.userId === userId) && (
-          <View style={styles.shareRow}>
-            <Button label="Everyone’s picks" variant="outline" fullWidth
-              onPress={() => navigation.navigate('LeaguePicks', { leagueId: league.id, leagueName: league.name })} />
-          </View>
-        )}
-        {config && league && (
-          <View style={styles.shareRow}>
-            <Button label="How points work" variant="ghost" onPress={() => setRulesOpen(true)} fullWidth />
-            <HowPointsWorkSheet visible={rulesOpen} onClose={() => setRulesOpen(false)}
-              leagues={[{ id: league.id, name: league.name, config }]} />
-          </View>
-        )}
-        {isAdmin && league && (
-          <View style={styles.shareRow}>
-            <Button
-              label="Scoring rules"
-              variant="outline"
-              onPress={() => navigation.navigate('LeagueSettings', { leagueId: league.id, leagueName: league.name })}
-              fullWidth
-            />
-          </View>
-        )}
-      </View>
-
+    <ScreenWrapper padded={false}>
       <FlatList
         data={standings}
         keyExtractor={s => s.userId}
         renderItem={renderStanding}
-        ListHeaderComponent={
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: c.textMuted }]}>STANDINGS</Text>
-            {standings.length > 0 && (
-              <Button label="Share standings" variant="outline" onPress={shareStandings} loading={sharing} />
-            )}
-          </View>
-        }
+        ListHeaderComponent={header}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
-          <Text style={[styles.empty, { color: c.textMuted }]}>No standings yet.</Text>
+          <Card style={styles.state}>
+            {standingsFailed ? (
+              <>
+                <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('league.standingsError')}</Text>
+                <Button label={t('common.retry')} variant="outline" onPress={retry} style={{ marginTop: spacing.md }} />
+              </>
+            ) : (
+              <>
+                <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('league.noStandingsTitle')}</Text>
+                <Text style={[styles.stateText, { color: c.textSecondary }]}>{t('league.noStandingsBody')}</Text>
+              </>
+            )}
+          </Card>
         }
         ListFooterComponent={
-          league ? (
+          isMember || members.length === 0 ? (
             <View style={styles.footer}>
-              <Button label="Leave league" variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
+              <Button label={t('league.leave')} variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
             </View>
           ) : undefined
         }
       />
+      {config && (
+        <HowPointsWorkSheet visible={rulesOpen} onClose={() => setRulesOpen(false)}
+          leagues={[{ id: league.id, name: league.name, config }]} />
+      )}
       {shareHost}
     </ScreenWrapper>
   )
 }
 
 const styles = StyleSheet.create({
-  footer: { marginTop: spacing.xl },
-  shareRow: { marginTop: spacing.md },
-  header: { padding: spacing.md, borderBottomWidth: 1, marginBottom: spacing.sm },
-  leagueName: { fontSize: typography.sizes.xl, fontWeight: '700' },
-  leagueMeta: { fontSize: typography.sizes.sm, marginTop: 4 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md, marginBottom: spacing.sm },
-  sectionTitle: { fontSize: typography.sizes.xs, fontWeight: '700', letterSpacing: 1.5 },
-  list: { paddingBottom: 40 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderBottomWidth: 1, gap: spacing.sm },
-  rank: { width: 28, fontSize: typography.sizes.base, fontWeight: '700', textAlign: 'center' },
+  list: { paddingHorizontal: spacing.md, paddingBottom: 40 },
+  leagueName: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38, marginTop: 4 },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginTop: 4 },
+  leagueMeta: { fontSize: 14 },
+  eyebrow: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
+
+  invite: { marginTop: spacing.md, gap: 12 },
+  codeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  code: { fontFamily: typography.displayBold, fontSize: 26, letterSpacing: 3 },
+
+  navCard: { marginTop: spacing.sm, padding: 0, overflow: 'hidden' },
+  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: spacing.md },
+  navLabel: { fontSize: 16, fontWeight: '500' },
+
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.md, paddingHorizontal: 4 },
+  shareLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, justifyContent: 'flex-end' },
+  shareText: { fontSize: 14, fontWeight: '600' },
+
+  cardTop: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, borderTopWidth: 1 },
+  cardBottom: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, borderBottomWidth: 1 },
+
+  podium: {
+    flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm,
+    paddingHorizontal: 12, paddingTop: 20, borderLeftWidth: 1, borderRightWidth: 1,
+  },
+  podiumCol: { flex: 1, alignItems: 'center' },
+  podiumName: { fontSize: 14, fontWeight: '600', marginTop: 8, maxWidth: '100%' },
+  podiumPoints: { fontFamily: typography.displayBold, fontSize: 22, fontVariant: ['tabular-nums'] },
+  step: { alignSelf: 'stretch', marginTop: 8, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, alignItems: 'center', paddingTop: 4 },
+  stepRank: { fontFamily: typography.displayBold, fontSize: 30, lineHeight: 34 },
+
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, overflow: 'hidden',
+    paddingHorizontal: spacing.md, paddingVertical: 8, borderLeftWidth: 1, borderRightWidth: 1,
+  },
+  meBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
+  rank: { width: 28, textAlign: 'center', fontFamily: typography.displayBold, fontSize: 22, fontVariant: ['tabular-nums'] },
   rowInfo: { flex: 1 },
-  displayName: { fontSize: typography.sizes.base, fontWeight: '600' },
-  races: { fontSize: typography.sizes.xs },
-  points: { fontSize: typography.sizes.lg, fontWeight: '800' },
-  empty: { textAlign: 'center', paddingTop: 40 },
+  name: { fontSize: 15, fontWeight: '500' },
+  you: { fontSize: 13, fontWeight: '400' },
+  sub: { fontSize: 13, marginTop: 1 },
+  gap: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  points: { minWidth: 44, textAlign: 'right', fontFamily: typography.displayBold, fontSize: 24, fontVariant: ['tabular-nums'] },
+
+  state: { marginTop: spacing.sm, alignItems: 'center', paddingVertical: spacing.lg },
+  stateTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  stateText: { fontSize: 14, textAlign: 'center', marginTop: 4 },
+  footer: { marginTop: spacing.xl },
 })

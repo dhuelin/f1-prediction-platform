@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import {
   Alert, FlatList, KeyboardAvoidingView, Modal,
-  Platform, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View, useWindowDimensions,
+  Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -10,7 +10,7 @@ import { Badge, Button, Card, Loader, TextInput } from '@/components/ui'
 import Icon from '@/components/ui/Icon'
 import { useTheme } from '@/hooks/useTheme'
 import { createLeague, getMyLeagues, joinLeague } from '@/api/leagues'
-import { spacing, typography } from '@/theme/tokens'
+import { radius, spacing, typography } from '@/theme/tokens'
 import type { League, RuleSet } from '@/api/types'
 import { useT, type MessageId } from '@/i18n'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
@@ -26,12 +26,13 @@ const RULE_SETS: { id: RuleSet; name: MessageId; summary: MessageId }[] = [
 ]
 
 export default function LeaguesScreen() {
-  const { colors: c } = useTheme()
+  const { colors: c, isDark } = useTheme()
   const t = useT()
   const { height: screenHeight } = useWindowDimensions()
   const navigation = useNavigation<Nav>()
   const [leagues, setLeagues] = useState<League[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [showJoin, setShowJoin] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
   const [inviteCode, setInviteCode] = useState('')
@@ -42,8 +43,8 @@ export default function LeaguesScreen() {
   const [actionLoading, setActionLoading] = useState(false)
 
   const load = async () => {
-    try { setLeagues(await getMyLeagues()) }
-    catch { /* ignore */ }
+    try { setLeagues(await getMyLeagues()); setLoadFailed(false) }
+    catch { setLoadFailed(true) }
     finally { setLoading(false) }
   }
 
@@ -87,51 +88,65 @@ export default function LeaguesScreen() {
   if (loading) return <Loader />
 
   return (
-    <ScreenWrapper>
-      {/* Header — no extra paddingTop; ScreenWrapper's SafeAreaView handles the inset */}
-      <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-        <Text style={[styles.title, { color: c.textPrimary }]}>{t('leagues.myLeagues')}</Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            onPress={() => setShowJoin(true)}
-            style={[styles.iconBtn, { backgroundColor: c.surfaceElevated }]}
-            accessibilityLabel={t('leagues.joinA11y')}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: c.textPrimary, fontSize: 18, lineHeight: 22 }}>+</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setShowCreate(true)}
-            style={[styles.iconBtn, { backgroundColor: c.surfaceElevated }]}
-            accessibilityLabel={t('leagues.createA11y')}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: '700', lineHeight: 16 }}>{t('leagues.new')}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
+    <ScreenWrapper padded={false}>
       <FlatList
         data={leagues}
         keyExtractor={l => l.id}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <TouchableOpacity onPress={() => navigation.navigate('LeagueDetail', { leagueId: item.id, leagueName: item.name })}>
-            <Card style={styles.leagueCard}>
-              <Text style={[styles.leagueName, { color: c.textPrimary }]}>{item.name}</Text>
-              {item.founding && <View style={{ marginBottom: 4 }}><Badge label={t('leagues.founding')} variant="primary" /></View>}
-              <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{item.inviteCode
-                  ? t('leagues.membersCode', { count: item.memberCount, code: item.inviteCode })
-                  : t('leagues.members', { count: item.memberCount })}</Text>
-            </Card>
-          </TouchableOpacity>
-        )}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={[styles.emptyText, { color: c.textMuted }]}>{t('leagues.empty')}</Text>
-            <Button label={t('leagues.joinALeague')} onPress={() => setShowJoin(true)} variant="outline" />
-            <Button label={t('leagues.createALeague')} onPress={() => setShowCreate(true)} style={{ marginTop: 8 }} />
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[styles.title, { color: c.textPrimary }]}>
+              {t('leagues.title')}
+            </Text>
+            <View style={styles.headerActions}>
+              <Button label={t('leagues.joinWithCode')} onPress={() => setShowJoin(true)} variant="outline" style={styles.headerBtn} />
+              <Button label={t('leagues.createTitle')} onPress={() => setShowCreate(true)} variant="secondary" style={styles.headerBtn} />
+            </View>
+            {leagues.length > 0 && (
+              <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('leagues.myLeagues')}</Text>
+            )}
           </View>
+        }
+        renderItem={({ item, index }) => {
+          const first = index === 0
+          const last = index === leagues.length - 1
+          const meta = `${t('leagues.members', { count: item.memberCount })} · ${t(item.visibility === 'PRIVATE' ? 'leagues.private' : 'leagues.public')}`
+          return (
+            <Pressable
+              onPress={() => navigation.navigate('LeagueDetail', { leagueId: item.id, leagueName: item.name })}
+              accessibilityRole="button"
+              accessibilityLabel={[item.name, meta, item.founding ? t('leagues.founding') : null].filter(Boolean).join(', ')}
+              style={({ pressed }) => [
+                styles.row,
+                { backgroundColor: pressed ? c.surfaceElevated : c.surface, borderColor: isDark ? 'transparent' : c.border },
+                first && styles.rowFirst,
+                last && styles.rowLast,
+                !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+              ]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.leagueName, { color: c.textPrimary }]} numberOfLines={1}>{item.name}</Text>
+                <Text style={[styles.leagueMeta, { color: c.textMuted }]} numberOfLines={1}>{meta}</Text>
+                {item.founding && <View style={{ marginTop: 6 }}><Badge label={t('leagues.founding')} /></View>}
+              </View>
+              <Icon name="chevronRight" color={c.textMuted} size={20} />
+            </Pressable>
+          )
+        }}
+        ListEmptyComponent={
+          <Card style={styles.state}>
+            {loadFailed ? (
+              <>
+                <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('leagues.loadError')}</Text>
+                <Button label={t('common.retry')} variant="outline" onPress={() => { setLoading(true); load() }} style={{ marginTop: spacing.md }} />
+              </>
+            ) : (
+              <>
+                <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('leagues.empty')}</Text>
+                <Text style={[styles.stateText, { color: c.textSecondary }]}>{t('leagues.emptyBody')}</Text>
+              </>
+            )}
+          </Card>
         }
       />
 
@@ -174,7 +189,7 @@ export default function LeaguesScreen() {
               onChangeText={setNewLeagueName}
               placeholder={t('leagues.namePlaceholder')}
             />
-            <Text style={[styles.sectionLabel, { color: c.textPrimary }]}>{t('leagues.rulesLegend')}</Text>
+            <Text style={[styles.ruleLegend, { color: c.textPrimary }]}>{t('leagues.rulesLegend')}</Text>
             <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginBottom: spacing.sm }}>
               {t('leagues.rulesHint')}
             </Text>
@@ -190,7 +205,7 @@ export default function LeaguesScreen() {
                     style={[
                       styles.ruleOption,
                       {
-                        borderColor: selected ? c.primary : c.border,
+                        borderColor: selected ? c.textPrimary : c.border,
                         borderWidth: selected ? 2 : 1,
                         backgroundColor: selected ? c.surfaceElevated : 'transparent',
                       },
@@ -198,7 +213,7 @@ export default function LeaguesScreen() {
                   >
                     {selected && (
                       <View style={styles.ruleCheck} importantForAccessibility="no" accessibilityElementsHidden>
-                        <Icon name="check" color={c.primary} size={18} />
+                        <Icon name="check" color={c.textPrimary} size={18} />
                       </View>
                     )}
                     <Text style={{ color: c.textPrimary, fontWeight: '700' }}>{t(r.name)}</Text>
@@ -236,25 +251,30 @@ export default function LeaguesScreen() {
 }
 
 const styles = StyleSheet.create({
-  // No paddingTop here — ScreenWrapper's SafeAreaView handles the status bar inset
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md, borderBottomWidth: 1 },
-  title: { fontSize: typography.sizes['2xl'], fontWeight: '700' },
-  headerActions: { flexDirection: 'row', gap: 8 },
-  // 44×44 minimum touch target
-  iconBtn: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
-  list: { padding: spacing.md, gap: spacing.sm },
-  leagueCard: {},
-  leagueName: { fontSize: typography.sizes.lg, fontWeight: '700', marginBottom: 4 },
-  leagueMeta: { fontSize: typography.sizes.sm },
-  empty: { flex: 1, alignItems: 'center', paddingTop: 60, gap: 12, paddingHorizontal: spacing.lg },
-  emptyText: { fontSize: typography.sizes.base, marginBottom: spacing.sm },
+  header: { paddingTop: spacing.sm, paddingBottom: spacing.sm },
+  title: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38 },
+  headerActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  headerBtn: { flex: 1, paddingHorizontal: spacing.sm },
+  sectionLabel: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', marginTop: spacing.lg, paddingHorizontal: 4 },
+  list: { paddingHorizontal: spacing.md, paddingBottom: 40 },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64,
+    paddingHorizontal: spacing.md, paddingVertical: 12, borderLeftWidth: 1, borderRightWidth: 1,
+  },
+  rowFirst: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, borderTopWidth: 1 },
+  rowLast: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, borderBottomWidth: 1 },
+  leagueName: { fontSize: 16, fontWeight: '600' },
+  leagueMeta: { fontSize: 13, marginTop: 2 },
+  state: { marginTop: spacing.lg, alignItems: 'center', paddingVertical: spacing.lg },
+  stateTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  stateText: { fontSize: 14, textAlign: 'center', marginTop: 4 },
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
   modalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: spacing.lg, paddingBottom: 40 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.lg },
-  sectionLabel: { fontSize: typography.sizes.base, fontWeight: '600', marginBottom: 2 },
+  ruleLegend: { fontSize: typography.sizes.base, fontWeight: '600', marginBottom: 2 },
   ruleList: { gap: spacing.sm, marginBottom: spacing.md },
   ruleOption: { borderRadius: 10, paddingVertical: 10, paddingLeft: 12, paddingRight: 36, minHeight: 44 },
   ruleCheck: { position: 'absolute', right: 10, top: 10 },
   modalSheetScroll: { flexGrow: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  modalTitle: { fontSize: typography.sizes.xl, fontWeight: '700', marginBottom: spacing.md },
+  modalTitle: { fontFamily: typography.displayBold, fontSize: 26, marginBottom: spacing.md },
 })

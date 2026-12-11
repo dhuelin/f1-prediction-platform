@@ -1,29 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Button, Loader } from '@/components/ui'
+import { BackLink, Button, Card, Icon, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { getCurrentSeasonCalendar, getRaceResults } from '@/api/f1data'
 import { getLeaguePicks } from '@/api/leagues'
-import { spacing, typography, colors as rawColors } from '@/theme/tokens'
+import { radius, spacing, typography } from '@/theme/tokens'
+import { useT, type MessageId } from '@/i18n'
 import type { BetType, LeaguePicks, MemberPicks, Race, SessionType } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
 type RoutePropType = RouteProp<LeagueStackParamList, 'LeaguePicks'>
 
-const BET_LABELS: Record<BetType, string> = {
-  FASTEST_LAP: 'Fastest lap',
-  DNF_DSQ_DNS: 'DNF',
-  SC_DEPLOYED: 'Safety car',
-  SC_COUNT: 'Safety cars',
-}
-
-const betText = (b: MemberPicks['bets'][number]) => {
-  const v = b.betType === 'SC_DEPLOYED' ? (['true', 'yes'].includes(b.betValue.toLowerCase()) ? 'yes' : 'no') : b.betValue
-  return `${BET_LABELS[b.betType]}: ${v} (${b.stake})`
+const BET_LABELS: Record<BetType, MessageId> = {
+  FASTEST_LAP: 'picks.bet.fastestLap',
+  DNF_DSQ_DNS: 'picks.bet.dnf',
+  SC_DEPLOYED: 'picks.bet.scDeployed',
+  SC_COUNT: 'picks.bet.scCount',
 }
 
 const lockOf = (race: Race, session: SessionType) =>
@@ -35,6 +31,7 @@ const defaultSession = (race: Race): SessionType =>
 /** League members' picks for a race once it has locked (#215). */
 export default function LeaguePicksScreen() {
   const { colors: c } = useTheme()
+  const t = useT()
   const { params } = useRoute<RoutePropType>()
   const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList>>()
   const userId = useAuthStore(s => s.user?.id)
@@ -48,6 +45,13 @@ export default function LeaguePicksScreen() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<{ message: string; retry: boolean } | null>(null)
   const [reload, setReload] = useState(0)
+
+  const betText = (b: MemberPicks['bets'][number]) => {
+    const value = b.betType === 'SC_DEPLOYED'
+      ? t(['true', 'yes'].includes(b.betValue.toLowerCase()) ? 'picks.yes' : 'picks.no')
+      : b.betValue
+    return t('picks.bet', { bet: t(BET_LABELS[b.betType]), value, stake: b.stake })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -89,79 +93,94 @@ export default function LeaguePicksScreen() {
           const when = res.data.locksAt
             ? new Date(res.data.locksAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
             : null
-          setError({ message: when ? `Picks are revealed when predictions lock (${when}).` : 'Picks are revealed when predictions lock.', retry: false })
+          setError({ message: when ? t('picks.notLockedAt', { when }) : t('picks.notLocked'), retry: false })
         } else if (res?.status === 403) {
-          setError({ message: 'Only league members can see the league’s picks.', retry: false })
+          setError({ message: t('picks.membersOnly'), retry: false })
         } else {
-          setError({ message: 'Couldn’t load the picks. Check your connection and try again.', retry: true })
+          setError({ message: t('picks.loadError'), retry: true })
         }
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.leagueId, raceId, session, reload])
 
   const race = useMemo(() => races?.find(r => r.id === raceId) ?? null, [races, raceId])
   const positionOf = useMemo(() => new Map(result.map((code, i) => [code, i + 1])), [result])
 
+  // Selected is neutral (a stronger border and fill): red is for the primary action and Live.
   const chip = (label: string, on: boolean, onPress: () => void, key: string, a11y?: string) => (
-    <Pressable key={key} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} hitSlop={4}
+    <Pressable key={key} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
       accessibilityLabel={a11y ?? label}
-      style={[styles.chip, { borderColor: on ? rawColors.primary : c.border, backgroundColor: on ? c.surfaceElevated : c.surface }]}>
-      <Text style={{ color: on ? c.textPrimary : c.textSecondary, fontSize: typography.sizes.sm }}>{label}</Text>
+      style={[styles.chip, { borderColor: on ? c.textPrimary : c.border, backgroundColor: on ? c.surface3 : 'transparent' }]}>
+      <Text maxFontSizeMultiplier={1.3} style={{ color: on ? c.textPrimary : c.textSecondary, fontSize: 14, fontWeight: on ? '600' : '400' }}>{label}</Text>
     </Pressable>
   )
 
-  const back = (
-    <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} style={styles.back}>
-      <Text style={{ color: c.primary, fontSize: typography.sizes.base }}>‹ Back</Text>
-    </TouchableOpacity>
-  )
+  const back = <BackLink label={t('common.back')} onPress={() => navigation.goBack()} />
 
   const summary = (m: MemberPicks) => {
-    const parts = [m.username + (m.userId === userId ? ', you' : '')]
-    if (m.points) parts.push(`${m.points.totalPoints} points`)
-    if (m.picks.length === 0) parts.push('no prediction')
-    else parts.push('picks: ' + m.picks.map((code, i) => {
+    const parts = [m.userId === userId ? t('picks.nameYou', { name: m.username }) : m.username]
+    if (m.points) parts.push(t('common.points', { count: m.points.totalPoints }))
+    if (m.picks.length === 0) parts.push(t('picks.noPrediction'))
+    else parts.push(m.picks.map((code, i) => {
       const actual = positionOf.get(code)
-      return `${i + 1} ${code}${actual === i + 1 ? ' exact' : actual ? ` finished ${actual}` : ''}`
+      return actual === i + 1
+        ? t('picks.pickExactA11y', { position: i + 1, code })
+        : actual
+          ? t('picks.pickFinishedA11y', { position: i + 1, code, actual })
+          : t('picks.pickA11y', { position: i + 1, code })
     }).join(', '))
-    if (m.bets.length > 0) parts.push('bets: ' + m.bets.map(betText).join(', '))
+    if (m.bets.length > 0) parts.push(m.bets.map(betText).join(', '))
     return parts.join('. ')
   }
 
-  const renderMember = ({ item: m }: { item: MemberPicks }) => (
-    <View accessible accessibilityLabel={summary(m)} style={[styles.member, { borderBottomColor: c.border, backgroundColor: m.userId === userId ? c.surfaceElevated : 'transparent' }]}>
-      <View style={styles.memberHead}>
-        <Text style={[styles.name, { color: c.textPrimary }]}>{m.username}{m.userId === userId ? ' (you)' : ''}</Text>
-        {m.points && <Text style={[styles.points, { color: c.textPrimary }]}>{m.points.totalPoints} pts</Text>}
-      </View>
-      {m.picks.length === 0 ? (
-        <Text style={[styles.small, { color: c.textMuted }]}>No prediction</Text>
-      ) : (
-        <View style={styles.picks}>
-          {m.picks.map((code, i) => {
-            const actual = positionOf.get(code)
-            const exact = actual === i + 1
-            return (
-              <View key={code} style={[styles.pick, { borderColor: exact ? rawColors.success : c.border }]}>
-                <Text style={{ color: exact ? c.success : c.textSecondary, fontSize: typography.sizes.xs, fontWeight: exact ? '700' : '400' }}>
-                  {exact ? '✓ ' : ''}{i + 1} {code}{actual && !exact ? ` → P${actual}` : ''}
-                </Text>
-              </View>
-            )
-          })}
+  const renderMember = ({ item: m }: { item: MemberPicks }) => {
+    const me = m.userId === userId
+    return (
+      <Card style={me ? { ...styles.member, backgroundColor: c.surface3 } : styles.member}>
+        <View accessible accessibilityLabel={summary(m)}>
+          <View style={styles.memberHead}>
+            <Text numberOfLines={1} style={[styles.name, { color: c.textPrimary }]}>
+              {m.username}{me && <Text style={[styles.you, { color: c.textMuted }]}>{`  ${t('league.you')}`}</Text>}
+            </Text>
+            {m.points && (
+              <Text maxFontSizeMultiplier={1.3} style={[styles.points, { color: c.textPrimary }]}>{m.points.totalPoints}</Text>
+            )}
+          </View>
+          {m.picks.length === 0 ? (
+            <Text style={[styles.small, { color: c.textMuted }]}>{t('picks.noPrediction')}</Text>
+          ) : (
+            <View style={styles.picks}>
+              {m.picks.map((code, i) => {
+                const actual = positionOf.get(code)
+                const exact = actual === i + 1
+                return (
+                  <View key={code} style={[styles.pick, { borderColor: exact ? c.success : c.border, backgroundColor: exact ? c.successTint : 'transparent' }]}>
+                    <Text style={[styles.pickPos, { color: c.textMuted }]}>{i + 1}</Text>
+                    <Text style={[styles.pickCode, { color: exact ? c.success : c.textPrimary }]}>{code}</Text>
+                    {exact
+                      ? <Icon name="check" color={c.success} size={14} />
+                      : actual
+                        ? <Text style={[styles.pickActual, { color: c.textMuted }]}>{t('picks.finished', { position: actual })}</Text>
+                        : null}
+                  </View>
+                )
+              })}
+            </View>
+          )}
+          {m.bets.length > 0 && <Text style={[styles.small, { color: c.textSecondary }]}>{m.bets.map(betText).join(' · ')}</Text>}
         </View>
-      )}
-      {m.bets.length > 0 && <Text style={[styles.small, { color: c.textMuted }]}>{m.bets.map(betText).join(' · ')}</Text>}
-    </View>
-  )
+      </Card>
+    )
+  }
 
   let body: React.ReactNode
   if (racesError) {
     body = (
       <View style={styles.state}>
-        <Text style={[styles.body, { color: c.textSecondary }]}>Couldn’t load the calendar.</Text>
-        <Button label="Try again" onPress={() => setReload(n => n + 1)} />
+        <Text style={[styles.body, { color: c.textSecondary }]}>{t('picks.calendarError')}</Text>
+        <Button label={t('common.retry')} variant="outline" onPress={() => setReload(n => n + 1)} />
       </View>
     )
   } else if (races === null) {
@@ -169,8 +188,8 @@ export default function LeaguePicksScreen() {
   } else if (races.length === 0) {
     body = (
       <View style={styles.state}>
-        <Text style={[styles.body, { color: c.textPrimary, fontWeight: '600' }]}>No picks to show yet</Text>
-        <Text style={[styles.body, { color: c.textSecondary }]}>Everyone’s picks are revealed here when a race’s predictions lock at qualifying.</Text>
+        <Text style={[styles.body, { color: c.textPrimary, fontWeight: '600' }]}>{t('picks.emptyTitle')}</Text>
+        <Text style={[styles.body, { color: c.textSecondary }]}>{t('picks.emptyBody')}</Text>
       </View>
     )
   } else {
@@ -179,30 +198,33 @@ export default function LeaguePicksScreen() {
         data={!loading && !error && picks ? picks.members : []}
         keyExtractor={m => m.userId}
         renderItem={renderMember}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={styles.list}
+        ListEmptyComponent={!loading && !error && picks
+          ? <Text style={[styles.body, { color: c.textSecondary }]}>{t('picks.noMembers')}</Text>
+          : undefined}
         ListHeaderComponent={
-          <View style={{ gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.sm }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              {races.map(r => chip(`R${r.round} ${r.name.replace(/ Grand Prix$/, '')}`, r.id === raceId,
-                () => { setRaceId(r.id); setSession(defaultSession(r)) }, r.id, `Round ${r.round}, ${r.name}`))}
+          <View style={{ gap: spacing.sm, paddingBottom: spacing.sm }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.raceScroll} contentContainerStyle={styles.raceChips}>
+              {races.map(r => chip(t('picks.raceChip', { round: r.round, country: r.country }), r.id === raceId,
+                () => { setRaceId(r.id); setSession(defaultSession(r)) }, r.id, t('picks.raceChipA11y', { round: r.round, race: r.name })))}
             </ScrollView>
             {race?.sprintWeekend && (
               <View style={styles.chips}>
-                {(['RACE', 'SPRINT'] as const).map(st => chip(st === 'RACE' ? 'Grand Prix' : 'Sprint', session === st, () => setSession(st), st))}
+                {(['RACE', 'SPRINT'] as const).map(st => chip(t(st === 'RACE' ? 'picks.sessionRace' : 'picks.sessionSprint'), session === st, () => setSession(st), st))}
               </View>
             )}
             {loading && <Loader />}
             {!loading && error && (
               <View style={{ gap: spacing.sm }}>
                 <Text style={[styles.body, { color: c.textSecondary }]}>{error.message}</Text>
-                {error.retry && <Button label="Try again" variant="outline" onPress={() => setReload(n => n + 1)} />}
+                {error.retry && <Button label={t('common.retry')} variant="outline" onPress={() => setReload(n => n + 1)} />}
               </View>
             )}
             {!loading && !error && picks && result.length > 0 && (
-              <Text style={[styles.small, { color: c.textMuted }]}>Result: {result.slice(0, 10).map((code, i) => `${i + 1} ${code}`).join(' · ')}</Text>
+              <Text style={[styles.note, { color: c.textMuted }]}>{t('picks.result', { result: result.slice(0, 10).map((code, i) => `${i + 1} ${code}`).join(' · ') })}</Text>
             )}
             {!loading && !error && picks && !picks.scored && (
-              <Text style={[styles.small, { color: c.textMuted }]}>No points yet. They appear once the race is scored.</Text>
+              <Text style={[styles.note, { color: c.textMuted }]}>{t('picks.notScored')}</Text>
             )}
           </View>
         }
@@ -211,11 +233,11 @@ export default function LeaguePicksScreen() {
   }
 
   return (
-    <ScreenWrapper>
-      <View style={[styles.header, { borderBottomColor: c.border }]}>
+    <ScreenWrapper padded={false}>
+      <View style={styles.header}>
         {back}
-        <Text style={[styles.title, { color: c.textPrimary }]} accessibilityRole="header">Picks</Text>
-        <Text style={[styles.small, { color: c.textMuted }]}>{params.leagueName}</Text>
+        <Text style={[styles.title, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} accessibilityRole="header">{t('league.everyonesPicks')}</Text>
+        <Text style={[styles.subtitle, { color: c.textSecondary }]} numberOfLines={1}>{params.leagueName}</Text>
       </View>
       {body}
     </ScreenWrapper>
@@ -223,18 +245,27 @@ export default function LeaguePicksScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { padding: spacing.md, borderBottomWidth: 1, marginBottom: spacing.sm },
-  back: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
-  title: { fontSize: typography.sizes['2xl'], fontWeight: '700' },
+  header: { paddingHorizontal: spacing.md, paddingTop: spacing.md, marginBottom: spacing.md },
+  title: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38, marginTop: 4 },
+  subtitle: { fontSize: 14, marginTop: 2 },
   body: { fontSize: typography.sizes.base },
-  small: { fontSize: typography.sizes.sm, marginTop: 4 },
-  state: { padding: spacing.lg, gap: spacing.md },
-  chips: { flexDirection: 'row', gap: spacing.xs },
-  chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: spacing.md, minHeight: 36, justifyContent: 'center' },
-  member: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, borderBottomWidth: 1 },
-  memberHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  name: { fontSize: typography.sizes.base, fontWeight: '600' },
-  points: { fontSize: typography.sizes.base, fontWeight: '800' },
-  picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
-  pick: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  small: { fontSize: typography.sizes.sm, marginTop: 8 },
+  state: { paddingHorizontal: spacing.md, paddingVertical: spacing.lg, gap: spacing.md },
+  list: { paddingHorizontal: spacing.md, paddingBottom: 40, gap: spacing.sm },
+  // The race chips scroll edge to edge inside the padded list.
+  raceScroll: { marginHorizontal: -spacing.md },
+  raceChips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md },
+  note: { fontSize: typography.sizes.sm },
+  chips: { flexDirection: 'row', gap: spacing.sm },
+  chip: { borderWidth: 1, borderRadius: radius.full, paddingHorizontal: spacing.md, minHeight: 44, justifyContent: 'center' },
+  member: { paddingVertical: 12 },
+  memberHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+  name: { flex: 1, fontSize: 16, fontWeight: '600' },
+  you: { fontSize: 13, fontWeight: '400' },
+  points: { fontFamily: typography.displayBold, fontSize: 24, fontVariant: ['tabular-nums'] },
+  picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  pick: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 8, minHeight: 28 },
+  pickPos: { fontFamily: typography.display, fontSize: 13 },
+  pickCode: { fontFamily: typography.display, fontSize: 15, letterSpacing: 0.5 },
+  pickActual: { fontSize: 12 },
 })

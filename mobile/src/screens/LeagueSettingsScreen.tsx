@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native'
+import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Button, Card, Loader, TextInput } from '@/components/ui'
+import { BackLink, Button, Card, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useT, type MessageId } from '@/i18n'
 import { getConfig, updateConfig } from '@/api/leagues'
@@ -149,22 +149,17 @@ export default function LeagueSettingsScreen() {
     }
   }
 
-  const back = (
-    <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel={t('common.back')}
-      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} style={styles.back}>
-      <Text style={{ color: c.primary, fontSize: typography.sizes.base }}>{t('rules.back')}</Text>
-    </TouchableOpacity>
-  )
+  const back = <BackLink label={t('common.back')} onPress={() => navigation.goBack()} />
 
-  if (loading) return <Loader />
+  if (loading) return <ScreenWrapper>{back}<Loader /></ScreenWrapper>
 
   if (loadError) {
     return (
       <ScreenWrapper>
-        <View style={{ padding: spacing.lg, gap: spacing.md }}>
+        <View style={{ gap: spacing.md }}>
           {back}
           <Text style={{ color: c.textSecondary, fontSize: typography.sizes.base }}>{loadError}</Text>
-          <Button label={t('common.retry')} onPress={() => void load()} />
+          <Button label={t('common.retry')} variant="outline" onPress={() => void load()} />
         </View>
       </ScreenWrapper>
     )
@@ -181,11 +176,11 @@ export default function LeagueSettingsScreen() {
   )
 
   return (
-    <ScreenWrapper>
+    <ScreenWrapper padded={false}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {back}
-        <Text style={[styles.title, { color: c.textPrimary }]}>{t('rules.title')}</Text>
-        <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginBottom: spacing.md }}>
+        <Text style={[styles.title, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} accessibilityRole="header">{t('rules.title')}</Text>
+        <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: spacing.md }}>
           {nextRace
             ? t('rules.intro', { league: params.leagueName, round: nextRace.round, race: nextRace.name })
             : t('rules.introLocked', { league: params.leagueName })}
@@ -236,9 +231,8 @@ export default function LeagueSettingsScreen() {
 
 const styles = StyleSheet.create({
   content: { padding: spacing.md, paddingBottom: 48 },
-  back: { alignSelf: 'flex-start', marginBottom: spacing.sm, minHeight: 44, justifyContent: 'center' },
-  title: { fontSize: typography.sizes['2xl'], fontWeight: '700', marginBottom: spacing.xs },
+  title: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38, marginTop: 4, marginBottom: spacing.xs },
   card: { marginBottom: spacing.md, gap: spacing.xs },
-  section: { fontSize: typography.sizes.xs, fontWeight: '700', letterSpacing: 1.5, marginBottom: spacing.sm },
+  section: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', marginBottom: spacing.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
 })

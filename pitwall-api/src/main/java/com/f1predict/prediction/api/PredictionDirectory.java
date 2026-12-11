@@ -25,6 +25,13 @@ public interface PredictionDirectory {
      */
     int lockRemaining(String raceId, String sessionType);
 
+    /**
+     * Every prediction for a race and session type, locked or not. For showing a
+     * league's picks once the session's deadline has passed (#215); callers check
+     * the deadline.
+     */
+    List<InternalPredictionResponse> getPredictions(String raceId, String sessionType);
+
     /** Users who have a prediction (locked or not) for a race and session type. */
     Set<UUID> usersWithPrediction(String raceId, String sessionType);
 }

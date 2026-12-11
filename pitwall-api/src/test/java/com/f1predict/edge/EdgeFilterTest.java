@@ -22,8 +22,11 @@ class EdgeFilterTest {
     private static final String SECRET = "test-secret-that-is-long-enough-for-hmac-sha-256";
     private static final String USER = "6b0c1f6e-3d1c-4c55-9a39-2c3f0b6f4a11";
 
+    private static final String DELETED = "0e9d7a41-1c55-4b0a-8f7e-5d7f2f0d9b22";
+
     private final EdgeFilter filter = new EdgeFilter(SECRET,
-        new TokenBucketLimiter(1, 60, 10, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)));
+        new TokenBucketLimiter(1, 60, 10, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
+        id -> !id.toString().equals(DELETED));
 
     private static String token(String subject) {
         return Jwts.builder().subject(subject)
@@ -44,6 +47,20 @@ class EdgeFilterTest {
     @Test
     void protectedPathWithoutTokenIs401() throws Exception {
         assertThat(run(new MockHttpServletRequest("GET", "/leagues/mine")).status()).isEqualTo(401);
+    }
+
+    @Test
+    void tokenOfADeletedAccountIs401() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/leagues/mine");
+        req.addHeader("Authorization", "Bearer " + token(DELETED));
+        assertThat(run(req).status()).isEqualTo(401);
+    }
+
+    @Test
+    void tokenWhoseSubjectIsNotAUserIdIs401() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/leagues/mine");
+        req.addHeader("Authorization", "Bearer " + token("not-a-uuid"));
+        assertThat(run(req).status()).isEqualTo(401);
     }
 
     @Test
@@ -137,7 +154,7 @@ class EdgeFilterTest {
         assertThat(allowed).isEqualTo(6);
 
         MockHttpServletRequest other = new MockHttpServletRequest("POST", "/leagues/join");
-        other.addHeader("Authorization", "Bearer " + token("another-user"));
+        other.addHeader("Authorization", "Bearer " + token("7c2e5a90-8b3d-4f1e-9a6c-1d2e3f4a5b6c"));
         assertThat(run(other).status()).isEqualTo(200);
     }
 

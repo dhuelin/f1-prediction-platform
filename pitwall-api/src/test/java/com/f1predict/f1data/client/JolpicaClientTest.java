@@ -178,4 +178,45 @@ class JolpicaClientTest {
         assertThat(drivers.get(0).code()).isEqualTo("RUS");
         assertThat(drivers.get(0).permanentNumber()).isEqualTo("63");
     }
+
+    private static void stubStandings(String table, String round, String rows) {
+        String key = table.equals("driverstandings") ? "DriverStandings" : "ConstructorStandings";
+        wireMock.stubFor(get(urlEqualTo("/ergast/f1/2026/" + table + ".json?limit=100"))
+            .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(
+                "{\"MRData\":{\"StandingsTable\":{\"season\":\"2026\",\"StandingsLists\":[{\"round\":\"" + round
+                    + "\",\"" + key + "\":[" + rows + "]}]}}}")));
+    }
+
+    @Test
+    void fetchStandings_readsBothTablesInOrder() {
+        stubStandings("driverstandings", "24", """
+            {"position":"1","Driver":{"code":"ANT"},"Constructors":[{"constructorId":"mercedes","name":"Mercedes"}]},
+            {"position":"2","Driver":{"code":"NOR"},"Constructors":[{"constructorId":"mclaren","name":"McLaren"}]}
+            """);
+        stubStandings("constructorstandings", "24", """
+            {"position":"1","Constructor":{"constructorId":"mercedes","name":"Mercedes"}},
+            {"position":"2","Constructor":{"constructorId":"ferrari","name":"Ferrari"}}
+            """);
+
+        var st = client.fetchStandings(2026).orElseThrow();
+        assertThat(st.round()).isEqualTo(24);
+        assertThat(st.drivers()).extracting(F1Feed.DriverTeam::code).containsExactly("ANT", "NOR");
+        assertThat(st.drivers().get(1).team()).isEqualTo("McLaren");
+        assertThat(st.constructors()).containsExactly("Mercedes", "Ferrari");
+    }
+
+    @Test
+    void fetchStandings_emptyWhenTheTablesAreFromDifferentRounds() {
+        stubStandings("driverstandings", "24", "{\"position\":\"1\",\"Driver\":{\"code\":\"ANT\"}}");
+        stubStandings("constructorstandings", "23", "{\"position\":\"1\",\"Constructor\":{\"name\":\"Mercedes\"}}");
+        assertThat(client.fetchStandings(2026)).isEmpty();
+    }
+
+    @Test
+    void fetchStandings_emptyBeforeTheSeasonStarts() {
+        wireMock.stubFor(get(urlPathMatching("/ergast/f1/2026/.*")).willReturn(aResponse()
+            .withHeader("Content-Type", "application/json")
+            .withBody("{\"MRData\":{\"StandingsTable\":{\"season\":\"2026\",\"StandingsLists\":[]}}}")));
+        assertThat(client.fetchStandings(2026)).isEmpty();
+    }
 }

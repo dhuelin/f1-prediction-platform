@@ -65,6 +65,10 @@ export interface Race {
   round: number
   season: number
   status: RaceStatus
+  /** Weekend with a sprint race (its own prediction, locking earlier). */
+  sprintWeekend?: boolean
+  /** When sprint predictions lock (sprint qualifying); only on sprint weekends. */
+  sprintLockDateTime?: string | null
 }
 
 export interface RaceResult {
@@ -176,6 +180,25 @@ export interface LeagueScoringConfig {
   activeBets: string
   sprintScoringEnabled: boolean
   maxStakePerBet: number | null
+  /** Season picks (#216) count in this league. */
+  seasonPicksEnabled: boolean
+  /** Points for each season pick in its exact place; half in the top 3 elsewhere. */
+  seasonPickPoints: number
+}
+
+/** PUT /leagues/{id}/config?nextRace=N. Omitted JSON fields keep their current value. */
+export interface UpdateScoringConfigRequest {
+  predictionDepth: number
+  exactPositionPoints: number
+  inRangePoints: number
+  offsetTiers?: string
+  betMultiplier?: number
+  activeBets?: string
+  sprintScoringEnabled?: boolean
+  /** null = no limit. */
+  maxStakePerBet: number | null
+  seasonPicksEnabled?: boolean
+  seasonPickPoints?: number
 }
 
 // --- Standings & Scoring ---
@@ -188,13 +211,35 @@ export interface LeagueScoringConfig {
  */
 export interface Standing {
   userId: string
+  /** Includes seasonPoints. */
   totalPoints: number
   rank: number
+  /** Points from season picks (#216), added after the last race; 0 before. */
+  seasonPoints: number
+}
+
+/** GET /predictions/season/current and GET|PUT /predictions/season/{season} (#216). */
+export interface SeasonPicks {
+  season: number
+  /** Driver codes, champion first; empty before the first save. */
+  drivers: string[]
+  /** Constructor names, champion first; empty before the first save. */
+  constructors: string[]
+  /** The opener's qualifying; null while the calendar isn't known. */
+  lockedAt: string | null
+  locked: boolean
+  updatedAt: string | null
+  driverOptions: { code: string; name: string; team: string }[]
+  constructorOptions: string[]
+  /** Whose line-up the options are: last season's until the new one is published. */
+  lineupSeason: number
 }
 
 /** GET /scores/races/{raceId}/projected */
 export interface ProjectedStanding {
   userId: string
+  /** Username, for the live leaderboard. */
+  username: string
   projectedRacePoints: number
   currentLeaguePoints: number
 }
@@ -204,6 +249,21 @@ export interface AveragePoints {
   leagueId: string
   averagePoints: number
   raceCount: number
+}
+
+/**
+ * GET /scores/me/races and /scores/races/{raceId}/me: the signed-in user's
+ * points for one session of one race in one league.
+ */
+export interface MyRaceScore {
+  raceId: string
+  leagueId: string
+  sessionType: 'RACE' | 'SPRINT'
+  topNPoints: number
+  bonusPoints: number
+  totalPoints: number
+  partialDistance: boolean
+  cancelled: boolean
 }
 
 // --- Generic API wrappers ---
@@ -221,4 +281,24 @@ export interface PagedResponse<T> {
   totalPages: number
   page: number
   size: number
+}
+
+/** GET /leagues/{id}/races/{raceId}/picks (#215): members' picks once the session has locked. */
+export interface LeaguePicks {
+  raceId: string
+  session: SessionType
+  lockedAt: string
+  /** false until the session has been scored. */
+  scored: boolean
+  members: MemberPicks[]
+}
+
+export interface MemberPicks {
+  userId: string
+  username: string
+  /** Empty = no prediction. */
+  picks: string[]
+  bets: { betType: BetType; betValue: string; stake: number }[]
+  /** null until scored. */
+  points: { topNPoints: number; bonusPoints: number; totalPoints: number } | null
 }

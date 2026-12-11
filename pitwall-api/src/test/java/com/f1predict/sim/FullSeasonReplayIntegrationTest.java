@@ -96,10 +96,21 @@ class FullSeasonReplayIntegrationTest {
         // for scoring before the next, as a real weekend (a day apart) would.
         int expectedScores = 0;
         UUID latecomer = UUID.randomUUID();
+        int latecomerCatchUp = 0;
         for (int round = 1; round <= replay.races().size(); round++) {
             if (round == LATECOMER_FROM) {
                 // #192: someone joins mid-season and predicts like "perfect" from here on.
                 leagueService.joinLeague(latecomer, leagueId, null);
+                // #203: they join with the league's average points so far.
+                latecomerCatchUp = leagueService.getMembers(leagueId).stream()
+                    .filter(m -> m.userId().equals(latecomer))
+                    .mapToInt(m -> m.catchUpPoints()).findFirst().orElseThrow();
+                Map<String, Integer> before = new HashMap<>();
+                golden.path("scores").fields().forEachRemaining(p -> p.getValue().fields().forEachRemaining(e -> {
+                    if (roundOf(e.getKey()) < LATECOMER_FROM) before.merge(p.getKey(), e.getValue().asInt(), Integer::sum);
+                }));
+                double goldenAverage = before.values().stream().mapToInt(Integer::intValue).average().orElse(0);
+                assertThat((double) latecomerCatchUp).isCloseTo(goldenAverage, org.assertj.core.data.Offset.offset(1.0));
                 golden.path("predictions").path("perfect").fields().forEachRemaining(e -> {
                     if (roundOf(e.getKey()) < LATECOMER_FROM) return;
                     List<String> picks = new ArrayList<>();
@@ -152,7 +163,8 @@ class FullSeasonReplayIntegrationTest {
         Map<String, Integer> expectedTable = new HashMap<>();
         golden.path("totals").fields().forEachRemaining(e -> expectedTable.put(e.getKey(), e.getValue().asInt()));
         nameOf.put(latecomer, "latecomer");
-        expectedTable.put("latecomer", latecomerExpected.values().stream().mapToInt(Integer::intValue).sum());
+        expectedTable.put("latecomer",
+            latecomerExpected.values().stream().mapToInt(Integer::intValue).sum() + latecomerCatchUp);
         Instant until = Instant.now().plusSeconds(30);
         Map<String, Integer> table = table(leagueId, nameOf);
         while (!table.equals(expectedTable) && Instant.now().isBefore(until)) {

@@ -6,5 +6,5 @@ import java.util.List;
 import java.util.UUID;
 
 public interface BonusBetRepository extends JpaRepository<BonusBet, UUID> {
-    List<BonusBet> findByPredictionId(UUID predictionId);
+    List<BonusBet> findByPredictionIdOrderByCreatedAtAscIdAsc(UUID predictionId);
 }

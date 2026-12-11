@@ -1,5 +1,7 @@
 package com.f1predict.league.dto;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -10,8 +12,10 @@ public record UpdateScoringConfigRequest(
     @NotNull @Min(0) Integer exactPositionPoints,
     String offsetTiers,       // JSON string, null = keep existing
     @NotNull @Min(0) Integer inRangePoints,
-    BigDecimal betMultiplier,
+    @DecimalMin("1.0") @DecimalMax("10.0") BigDecimal betMultiplier,  // NUMERIC(3,1)
     String activeBets,        // JSON string, null = keep existing
     Boolean sprintScoringEnabled,
-    Integer maxStakePerBet    // null = unlimited
+    @Min(1) Integer maxStakePerBet,   // null = unlimited
+    Boolean seasonPicksEnabled,       // null = keep existing
+    @Min(0) @Max(100) Integer seasonPickPoints  // null = keep existing
 ) {}

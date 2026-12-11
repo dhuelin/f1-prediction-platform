@@ -9,4 +9,5 @@ import java.util.UUID;
 public interface RaceResultRepository extends JpaRepository<RaceResult, UUID> {
     List<RaceResult> findByRaceIdAndSessionType(String raceId, Session.SessionType sessionType);
     List<RaceResult> findByRaceId(String raceId);
+    List<RaceResult> findByRace_Season(int season);
 }

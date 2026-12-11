@@ -18,6 +18,9 @@ import java.util.List;
  *   SC_DEPLOYED  — betValue "true" if safetyCarsDeployed > 0, "false" otherwise
  *   SC_COUNT     — betValue matches exact number of safety cars deployed
  *
+ * When the safety-car count is unknown (negative), SC_DEPLOYED and SC_COUNT
+ * bets are void: no win, no loss, and their stake isn't used (#250).
+ *
  * Win payout  = +floor(stake * multiplier)
  * Lose penalty = -stake
  *
@@ -41,6 +44,9 @@ public class BonusBetScoreEngine {
         int remaining = Math.max(0, availablePoints);
         for (BetData bet : bets) {
             if (!isBetTypeEnabled(bet.betType(), config)) continue;
+            // Unknown safety-car count: the bet is void, its stake neither won nor lost (#250).
+            boolean safetyCarBet = "SC_DEPLOYED".equals(bet.betType()) || "SC_COUNT".equals(bet.betType());
+            if (safetyCarBet && result.safetyCarsDeployed() < 0) continue;
             int stake = Math.max(0, bet.stake());
             if (config.maxStakePerBet() != null) stake = Math.min(stake, config.maxStakePerBet());
             stake = Math.min(stake, remaining);
@@ -61,12 +67,14 @@ public class BonusBetScoreEngine {
 
     private boolean evaluate(BetData bet, RaceResultData result) {
         return switch (bet.betType()) {
-            case "FASTEST_LAP" -> bet.betValue() != null && bet.betValue().equals(result.fastestLapDriver());
+            case "FASTEST_LAP" -> bet.betValue() != null && bet.betValue().equalsIgnoreCase(result.fastestLapDriver());
             case "DNF_DSQ_DNS" -> result.dnfDsqDnsDrivers() != null
                 && result.dnfDsqDnsDrivers().contains(bet.betValue());
             case "SC_DEPLOYED" -> {
                 boolean scHappened = result.safetyCarsDeployed() > 0;
-                yield "true".equalsIgnoreCase(bet.betValue()) == scHappened;
+                // Older clients sent YES/NO; the API now stores true/false.
+                String v = bet.betValue() == null ? "" : bet.betValue().trim();
+                yield ("true".equalsIgnoreCase(v) || "yes".equalsIgnoreCase(v)) == scHappened;
             }
             case "SC_COUNT" -> {
                 try {

@@ -40,6 +40,7 @@ class ResultAmendmentServiceTest {
     @Mock private F1Feed feed;
     @Mock private RaceRepository raceRepository;
     @Mock private RaceResultRepository raceResultRepository;
+    @Mock private com.f1predict.f1data.repository.SessionRepository sessionRepository;
     @Mock private F1EventPublisher eventPublisher;
     @Mock private PlatformTransactionManager transactionManager;
 
@@ -47,7 +48,7 @@ class ResultAmendmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ResultAmendmentService(feed, raceRepository, raceResultRepository, eventPublisher,
+        service = new ResultAmendmentService(feed, raceRepository, raceResultRepository, sessionRepository, eventPublisher,
             Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
         lenient().when(feed.fetchSessionResults(anyInt(), anyInt(), any())).thenReturn(List.of());
     }

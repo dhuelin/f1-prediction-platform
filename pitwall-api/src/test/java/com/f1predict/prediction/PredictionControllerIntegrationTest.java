@@ -52,6 +52,10 @@ class PredictionControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         predictionRepository.deleteAll();
+        Mockito.when(f1DataClient.seasonDrivers(Mockito.anyInt())).thenReturn(new F1DataClient.Lineup(2027, java.util.List.of(
+            new F1DataClient.DriverOption("NOR", "Lando Norris", "McLaren"),
+            new F1DataClient.DriverOption("VER", "Max Verstappen", "Red Bull"),
+            new F1DataClient.DriverOption("LEC", "Charles Leclerc", "Ferrari"))));
     }
 
     @Test
@@ -316,5 +320,146 @@ class PredictionControllerIntegrationTest {
         mockMvc.perform(get("/predictions/BAHRAIN_2027/internal/all")
                 .header("X-User-Id", userId.toString()))
             .andExpect(status().isNotFound());
+    }
+
+    private void submitRanking() throws Exception {
+        mockMvc.perform(post("/predictions/" + raceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"rankedDriverCodes":["VER","HAM","LEC","NOR","PIA","RUS","ALO","SAI","GAS","HUL"]}
+                    """))
+            .andExpect(status().isCreated());
+    }
+
+    @Test
+    void replaceBets_twice_keepsOnlyTheLatestSet() throws Exception {
+        submitRanking();
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[
+                      {"betType":"FASTEST_LAP","stake":10,"betValue":"ver"},
+                      {"betType":"DNF_DSQ_DNS","stake":5,"betValue":"HAM"},
+                      {"betType":"DNF_DSQ_DNS","stake":5,"betValue":"ALO"},
+                      {"betType":"SC_DEPLOYED","stake":10,"betValue":"yes"}
+                    ]}
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(4))
+            .andExpect(jsonPath("$[0].betValue").value("VER"))
+            .andExpect(jsonPath("$[3].betValue").value("true"));
+
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[{"betType":"SC_COUNT","stake":20,"betValue":"2"}]}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/predictions/" + raceId + "/bets")
+                .header("X-User-Id", userId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].betType").value("SC_COUNT"))
+            .andExpect(jsonPath("$[0].stake").value(20));
+    }
+
+    @Test
+    void replaceBets_invalidBet_returns422WithMessage_andKeepsOldBets() throws Exception {
+        submitRanking();
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[{"betType":"FASTEST_LAP","stake":10,"betValue":"VER"}]}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[
+                      {"betType":"FASTEST_LAP","stake":10,"betValue":"LEC"},
+                      {"betType":"SC_COUNT","stake":10,"betValue":"lots"}
+                    ]}
+                    """))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("Safety car count")));
+
+        mockMvc.perform(get("/predictions/" + raceId + "/bets")
+                .header("X-User-Id", userId.toString()))
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].betValue").value("VER"));
+    }
+
+    @Test
+    void replaceBets_emptyList_removesAllBets() throws Exception {
+        submitRanking();
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"bets":[{"betType":"FASTEST_LAP","stake":10,"betValue":"VER"}]}
+                    """))
+            .andExpect(status().isOk());
+        mockMvc.perform(put("/predictions/" + raceId + "/bets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("{\"bets\":[]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    // ── Season picks (#216) ───────────────────────────────────────────────
+
+    @Test
+    void seasonPicks_saveThenRead() throws Exception {
+        int season = java.time.Year.now().getValue() + 1;
+        mockMvc.perform(get("/predictions/season/" + season).header("X-User-Id", userId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.drivers").isEmpty())
+            .andExpect(jsonPath("$.locked").value(false));
+
+        mockMvc.perform(put("/predictions/season/" + season)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"drivers":["NOR","VER","LEC"],"constructors":["McLaren","Ferrari","Red Bull"]}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/predictions/season/" + season).header("X-User-Id", userId.toString()))
+            .andExpect(jsonPath("$.drivers[0]").value("NOR"))
+            .andExpect(jsonPath("$.constructors[2]").value("Red Bull"));
+    }
+
+    @Test
+    void seasonPicks_afterTheOpenersQualifying_returns409() throws Exception {
+        int season = java.time.Year.now().getValue() + 1;
+        Mockito.when(f1DataClient.getPredictionDeadline(season + "-01", "RACE"))
+            .thenReturn(Instant.now().minusSeconds(60));
+        mockMvc.perform(put("/predictions/season/" + season)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"drivers":["NOR","VER","LEC"],"constructors":["McLaren","Ferrari","Red Bull"]}
+                    """))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void seasonPicks_needThreeOfEach() throws Exception {
+        int season = java.time.Year.now().getValue() + 1;
+        mockMvc.perform(put("/predictions/season/" + season)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"drivers":["NOR","VER"],"constructors":["McLaren","Ferrari","Red Bull"]}
+                    """))
+            .andExpect(status().isBadRequest());
     }
 }

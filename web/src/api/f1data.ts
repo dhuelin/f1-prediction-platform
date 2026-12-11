@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { Calendar, Driver, RaceResult } from './types'
+import type { Calendar, Driver, DriverStandings, RaceResult } from './types'
 
 export async function getCalendar(): Promise<Calendar> {
   const { data } = await apiClient.get<Calendar>('/f1/calendar/current')
@@ -11,9 +11,21 @@ export async function getDrivers(): Promise<Driver[]> {
   return data
 }
 
-export async function getRaceResults(raceId: string): Promise<RaceResult[]> {
-  const { data } = await apiClient.get<RaceResult[]>(`/f1/races/${raceId}/results`)
+export async function getRaceResults(raceId: string, sessionType: 'RACE' | 'SPRINT' = 'RACE'): Promise<RaceResult[]> {
+  const { data } = await apiClient.get<RaceResult[]>(`/f1/races/${raceId}/results`, { params: { sessionType } })
   return data
+}
+
+export interface LiveDriverPosition {
+  driverNumber: number
+  driverCode: string
+  position: number
+}
+
+/** Latest positions of the running session; empty when nothing is live. */
+export async function getLivePositions(): Promise<LiveDriverPosition[]> {
+  const { data } = await apiClient.get<{ positions: LiveDriverPosition[] }>('/f1/live/positions')
+  return data.positions ?? []
 }
 
 export interface RaceState {
@@ -31,5 +43,11 @@ export async function getLiveRaceState(): Promise<RaceState> {
 
 export async function getNextRace() {
   const { data } = await apiClient.get('/f1/races/next')
+  return data
+}
+
+/** Without a season: this year, or last year before the first result is in. */
+export async function getDriverStandings(): Promise<DriverStandings> {
+  const { data } = await apiClient.get<DriverStandings>('/f1/standings/drivers')
   return data
 }

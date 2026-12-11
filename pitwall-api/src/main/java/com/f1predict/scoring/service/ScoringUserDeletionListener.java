@@ -1,6 +1,7 @@
 package com.f1predict.scoring.service;
 
 import com.f1predict.auth.api.UserDeletedEvent;
+import com.f1predict.league.api.LeagueMemberJoinedEvent;
 import com.f1predict.league.api.LeagueMemberRemovedEvent;
 import com.f1predict.scoring.model.LeagueStanding;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
@@ -54,6 +55,22 @@ public class ScoringUserDeletionListener {
             .ifPresent(standingRepository::delete);
         standingRepository.flush();
         rerank(standingRepository.findByLeagueIdOrderByRankAsc(event.leagueId()));
+    }
+
+    /** A member joined: they show in the standings with their catch-up points at once. */
+    @EventListener
+    public void onMemberJoined(LeagueMemberJoinedEvent event) {
+        LeagueStanding standing = standingRepository.findByUserIdAndLeagueId(event.userId(), event.leagueId())
+            .orElseGet(LeagueStanding::new);
+        standing.setUserId(event.userId());
+        standing.setLeagueId(event.leagueId());
+        standing.setTotalPoints(event.catchUpPoints()
+            + raceScoreRepository.sumPointsByUserIdAndLeagueId(event.userId(), event.leagueId()));
+        standing.setUpdatedAt(java.time.Instant.now());
+        standingRepository.saveAndFlush(standing);
+        List<LeagueStanding> all = standingRepository.findByLeagueIdOrderByRankAsc(event.leagueId());
+        rerank(all);
+        standingRepository.saveAll(all);
     }
 
     /** Same rule as StandingsService: by points descending, ties share a rank. */

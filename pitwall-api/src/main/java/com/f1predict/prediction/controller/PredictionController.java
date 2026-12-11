@@ -3,6 +3,7 @@ package com.f1predict.prediction.controller;
 import com.f1predict.prediction.dto.BonusBetRequest;
 import com.f1predict.prediction.dto.BonusBetResponse;
 import com.f1predict.prediction.dto.PredictionResponse;
+import com.f1predict.prediction.dto.ReplaceBetsRequest;
 import com.f1predict.prediction.dto.SubmitPredictionRequest;
 import com.f1predict.prediction.service.PredictionService;
 import jakarta.validation.Valid;
@@ -72,5 +73,15 @@ public class PredictionController {
             @RequestParam(required = false) UUID leagueId,
             @Valid @RequestBody BonusBetRequest request) {
         return predictionService.submitBet(userId, raceId, sessionType, leagueId, request);
+    }
+
+    /** Replaces all of the user's bets for this race at once (#180). */
+    @PutMapping("/{raceId}/bets")
+    public List<BonusBetResponse> replaceBets(
+            @PathVariable @Pattern(regexp = "^[A-Z0-9_-]{3,20}$") String raceId,
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestParam(defaultValue = "RACE") @Pattern(regexp = "RACE|SPRINT") String sessionType,
+            @Valid @RequestBody ReplaceBetsRequest request) {
+        return predictionService.replaceBets(userId, raceId, sessionType, request.bets());
     }
 }

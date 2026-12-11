@@ -1,5 +1,6 @@
 package com.f1predict.league.controller;
 
+import com.f1predict.f1data.service.OpenRounds;
 import com.f1predict.league.dto.*;
 import com.f1predict.league.service.LeagueService;
 import jakarta.validation.Valid;
@@ -14,8 +15,10 @@ import java.util.UUID;
 public class LeagueController {
 
     private final LeagueService leagueService;
+    private final OpenRounds openRounds;
 
-    public LeagueController(LeagueService leagueService) {
+    public LeagueController(LeagueService leagueService, OpenRounds openRounds) {
+        this.openRounds = openRounds;
         this.leagueService = leagueService;
     }
 
@@ -71,8 +74,10 @@ public class LeagueController {
 
     // #67 — Get scoring config
     @GetMapping("/{leagueId}/config")
-    public ScoringConfigResponse getConfig(@PathVariable UUID leagueId) {
-        return leagueService.getConfig(leagueId);
+    public ScoringConfigResponse getConfig(
+            @PathVariable UUID leagueId,
+            @RequestHeader("X-User-Id") UUID userId) {
+        return leagueService.getConfig(leagueId, userId);
     }
 
     // #67 — Update scoring config (admin only), next race number required
@@ -82,6 +87,13 @@ public class LeagueController {
             @RequestHeader("X-User-Id") UUID userId,
             @RequestParam int nextRace,
             @Valid @RequestBody UpdateScoringConfigRequest request) {
+        // Rules apply from a race nobody has predicted yet: never rewrite the
+        // rules of a race already locked or scored (#221).
+        OpenRounds.Result open = openRounds.firstOpenRound();
+        if (open.state() == OpenRounds.State.NONE_OPEN
+                || (open.state() == OpenRounds.State.OPEN && nextRace < open.round())) {
+            throw new IllegalArgumentException("Rule changes start at the next race that hasn't locked");
+        }
         return leagueService.updateConfig(leagueId, userId, request, nextRace);
     }
 

@@ -17,6 +17,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * What the api-gateway used to do in front of the app, now done in it.
@@ -26,6 +28,10 @@ import java.util.List;
  *       access token (Authorization: Bearer, or ?token= on /ws, since a browser
  *       cannot set headers on a WebSocket upgrade). Missing or bad token, or a
  *       refresh token: 401. Paths are matched decoded and normalised.</li>
+ *   <li><b>Deleted accounts.</b> A valid token of an account that no longer
+ *       exists is a 401, so deleting an account signs it out everywhere at
+ *       once instead of when its access token expires (#204). One primary-key
+ *       lookup per authenticated request.</li>
  *   <li><b>X-User-Id.</b> Controllers trust this header. Whatever the client
  *       sent is always removed, on every path, and replaced by the JWT's
  *       subject when there is one. Otherwise a client could name any user.</li>
@@ -62,10 +68,12 @@ public class EdgeFilter extends OncePerRequestFilter {
 
     private final SecretKey key;
     private final TokenBucketLimiter joinLimiter;
+    private final Predicate<UUID> userExists;
 
-    public EdgeFilter(String jwtSecret, TokenBucketLimiter joinLimiter) {
+    public EdgeFilter(String jwtSecret, TokenBucketLimiter joinLimiter, Predicate<UUID> userExists) {
         this.key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
         this.joinLimiter = joinLimiter;
+        this.userExists = userExists;
     }
 
     static boolean requiresAuth(String path) {
@@ -133,7 +141,11 @@ public class EdgeFilter extends OncePerRequestFilter {
                 return null;
             }
             String subject = claims.getSubject();
-            return subject == null || subject.isBlank() ? null : subject;
+            if (subject == null || subject.isBlank()) {
+                return null;
+            }
+            // Subjects are user ids; anything else is not a token we issued.
+            return userExists.test(UUID.fromString(subject)) ? subject : null;
         } catch (JwtException | IllegalArgumentException e) {
             return null;
         }

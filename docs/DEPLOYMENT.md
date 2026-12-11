@@ -80,6 +80,7 @@ and alerts on Telegram.
 | 2026-12-10 | Google Cloud `pitwall-guru` → Clients | iOS client `382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com` (bundle `dev.huelin.pitwallguru`, team `P46W22T3X8`). Web client "Pitwall Guru Web (server)" `382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com`. The web client secret lives only in the console. |
 | 2026-12-10 | App Store Connect | App "Pitwall Guru", Apple ID 6845694287, SKU `pitwall-guru-ios`, en-US. 1.0 listing texts, support and marketing URLs, subtitle and categories (Sports, Games → Sports) saved from `mobile/store/listing.json`. Age rating, App Privacy, content rights and privacy URL still empty. |
 | 2026-12-10 | Play Console (developer account Huelin.dev) | App "Pitwall Guru", package `dev.huelin.pitwallguru`, game, free. Default listing texts saved as draft, category Games → Sports, contact `support@pitwall.guru`, website `https://pitwall.guru`. Graphics, App content forms and privacy URL still to do. |
+| 2026-12-11 | App Store Connect → TestFlight | First prototype 1.0.0 (build 1) uploaded for internal testing, built by hand on the owner's Mac: `npx expo prebuild --platform ios`, then `xcodebuild archive` with the Apple Development certificate and export (app-store-connect, upload) with App Store Connect API key `Z6S2F7C8XG` (issuer `3b81fbed-8509-406b-9fb2-fc1eb37cfbb3`), as app-ci's `ios-testflight.yml` does. There is no Expo account, so `mobile-release.yml` (EAS) cannot run yet. The next upload needs build number 2 or higher. |
 
 ### Still to do before the first store build
 
@@ -88,7 +89,7 @@ and alerts on Telegram.
 - [ ] **Firebase config files**: download `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from Firebase project settings when FCM is wired into the build.
 - [ ] **FCM server credentials**: Firebase → Project settings → Service accounts → generate a private key. Store it as `FIREBASE_CREDENTIALS_JSON` on the server, never in git.
 - [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).
-- [ ] **Google sign-in audience**: the backend accepts one `GOOGLE_CLIENT_ID`, but ID tokens from iOS carry the iOS client ID and those from Android the Android client ID. The verifier must accept a list of client IDs.
+- [ ] **Google sign-in audience**: `GOOGLE_CLIENT_ID` is a comma-separated list (#199). Set it to the iOS and web client IDs, and add the Android one once its signing SHA-1 exists. A token is accepted when its audience is any of them.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
 - [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play App content (privacy policy, app access, ads, content rating, target audience, data safety). Fill them once the issues in the "Before submission" table of `mobile/store/README.md` have shipped in mobile (#180, #181, #208, #220, #221).
 - [ ] **Store graphics**: Play icon 512x512, App Store icon 1024x1024, Play feature graphic 1024x500, phone screenshots for both stores.

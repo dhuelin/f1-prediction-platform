@@ -90,4 +90,22 @@ class EdgeWiringTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.email").value("edge@example.com"));
     }
+
+    @Test
+    void tokenStopsWorkingOnceTheAccountIsDeleted() throws Exception {
+        String body = mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"gone@example.com","username":"goneuser","password":"securepass123"}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String token = objectMapper.readTree(body).get("accessToken").asText();
+
+        mockMvc.perform(delete("/auth/me").header("Authorization", "Bearer " + token))
+            .andExpect(status().is2xxSuccessful());
+
+        mockMvc.perform(get("/auth/me").header("Authorization", "Bearer " + token))
+            .andExpect(status().isUnauthorized());
+    }
 }

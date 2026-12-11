@@ -6,6 +6,8 @@ import LiveRaceScreen from '@/screens/LiveRaceScreen'
 import PredictScreen from '@/screens/PredictScreen'
 import LeaguesScreen from '@/screens/LeaguesScreen'
 import LeagueDetailScreen from '@/screens/LeagueDetailScreen'
+import LeagueSettingsScreen from '@/screens/LeagueSettingsScreen'
+import LeaguePicksScreen from '@/screens/LeaguePicksScreen'
 import ProfileScreen from '@/screens/ProfileScreen'
 import { colors } from '@/theme/tokens'
 
@@ -29,6 +31,8 @@ export type HomeStackParamList = {
 export type LeagueStackParamList = {
   Leagues: undefined
   LeagueDetail: { leagueId: string; leagueName: string }
+  LeagueSettings: { leagueId: string; leagueName: string }
+  LeaguePicks: { leagueId: string; leagueName: string }
 }
 
 const Tab = createBottomTabNavigator<AppTabParamList>()
@@ -53,6 +57,8 @@ function LeaguesStackNavigator() {
     <LeagueStack.Navigator screenOptions={{ headerShown: false }}>
       <LeagueStack.Screen name="Leagues" component={LeaguesScreen} />
       <LeagueStack.Screen name="LeagueDetail" component={LeagueDetailScreen} />
+      <LeagueStack.Screen name="LeagueSettings" component={LeagueSettingsScreen} />
+      <LeagueStack.Screen name="LeaguePicks" component={LeaguePicksScreen} />
     </LeagueStack.Navigator>
   )
 }

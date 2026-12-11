@@ -1,10 +1,13 @@
 package com.f1predict.scoring.service;
 
 import com.f1predict.common.events.SessionCompleteEvent;
+import com.f1predict.scoring.dto.LeagueMemberData;
+import com.f1predict.scoring.internal.LeagueLookup;
 import com.f1predict.scoring.model.LeagueStanding;
 import com.f1predict.scoring.publisher.ScoringEventPublisher;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
+import com.f1predict.scoring.repository.SeasonScoreRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,12 +23,18 @@ public class StandingsService {
     private final LeagueStandingRepository standingRepository;
     private final ScoringEventPublisher eventPublisher;
     private final Clock clock;
+    private final LeagueLookup leagueLookup;
+    private final SeasonScoreRepository seasonScoreRepository;
 
     public StandingsService(RaceScoreRepository raceScoreRepository,
                             LeagueStandingRepository standingRepository,
                             ScoringEventPublisher eventPublisher,
-                            Clock clock) {
+                            Clock clock,
+                            LeagueLookup leagueLookup,
+                            SeasonScoreRepository seasonScoreRepository) {
+        this.seasonScoreRepository = seasonScoreRepository;
         this.clock = clock;
+        this.leagueLookup = leagueLookup;
         this.raceScoreRepository = raceScoreRepository;
         this.standingRepository = standingRepository;
         this.eventPublisher = eventPublisher;
@@ -33,16 +42,23 @@ public class StandingsService {
 
     @Transactional
     public void recalculate(UUID leagueId, String raceId, SessionCompleteEvent.SessionType sessionType) {
-        // Collect all unique users who have ever scored in this league
+        // Everyone who has scored here, plus current members who haven't yet:
+        // a late joiner's catch-up points count from the next standings update (#203).
+        Map<UUID, Integer> catchUp = leagueLookup.getMembers(leagueId).stream()
+            .collect(Collectors.toMap(LeagueMemberData::userId, LeagueMemberData::catchUpPoints, (a, b) -> a));
         Set<UUID> userIds = raceScoreRepository.findByLeagueId(leagueId)
             .stream()
             .map(rs -> rs.getUserId())
-            .collect(Collectors.toSet());
+            .collect(Collectors.toCollection(java.util.HashSet::new));
+        userIds.addAll(catchUp.keySet());
+        seasonScoreRepository.findByLeagueId(leagueId).forEach(s -> userIds.add(s.getUserId()));
 
         // Upsert standings for each user
         List<LeagueStanding> standings = new ArrayList<>();
         for (UUID userId : userIds) {
-            int total = raceScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId);
+            int total = raceScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId)
+                + catchUp.getOrDefault(userId, 0)
+                + seasonScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId);
             LeagueStanding standing = standingRepository
                 .findByUserIdAndLeagueId(userId, leagueId)
                 .orElse(new LeagueStanding());

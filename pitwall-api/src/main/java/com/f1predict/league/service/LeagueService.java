@@ -3,6 +3,7 @@ package com.f1predict.league.service;
 import com.f1predict.auth.api.AuthDirectory;
 import com.f1predict.auth.api.UserSummary;
 import com.f1predict.league.api.LeagueDirectory;
+import com.f1predict.league.api.LeagueMemberJoinedEvent;
 import com.f1predict.league.api.LeagueMemberRemovedEvent;
 import com.f1predict.league.api.LeagueMemberSnapshot;
 import com.f1predict.league.api.LeagueScoringConfig;
@@ -124,6 +125,7 @@ public class LeagueService implements LeagueDirectory {
         member.setUserId(userId);
         member.setCatchUpPoints(catchUpPoints);
         memberRepository.save(member);
+        events.publishEvent(new LeagueMemberJoinedEvent(leagueId, userId, catchUpPoints));
 
         long count = memberRepository.countByLeagueId(leagueId);
         return toResponse(league, userId, count);
@@ -200,8 +202,34 @@ public class LeagueService implements LeagueDirectory {
     public LeagueResponse getLeague(UUID leagueId, UUID requesterId) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (!visibleTo(league, requesterId)) {
+            throw new SecurityException("Only members can view a private league");
+        }
         long count = memberRepository.countByLeagueId(leagueId);
         return toResponse(league, requesterId, count);
+    }
+
+    /** GET /leagues/{id}/config: members only for a private league (#196). */
+    public ScoringConfigResponse getConfig(UUID leagueId, UUID requesterId) {
+        League league = leagueRepository.findById(leagueId)
+            .orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (!visibleTo(league, requesterId)) {
+            throw new SecurityException("Only members can view a private league's settings");
+        }
+        return getConfig(leagueId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canView(UUID leagueId, UUID userId) {
+        return leagueRepository.findById(leagueId).map(l -> visibleTo(l, userId)).orElse(false);
+    }
+
+    /** Public league, or the user is its admin or a member. */
+    private boolean visibleTo(League league, UUID userId) {
+        return "PUBLIC".equals(league.getVisibility())
+            || league.getAdminUserId().equals(userId)
+            || memberRepository.findByLeagueIdAndUserId(league.getId(), userId).isPresent();
     }
 
     public ScoringConfigResponse getConfig(UUID leagueId) {
@@ -221,14 +249,21 @@ public class LeagueService implements LeagueDirectory {
             throw new SecurityException("Only the league admin can update scoring config");
         }
 
-        ScoringConfig config = new ScoringConfig();
-        config.setLeagueId(leagueId);
-        config.setEffectiveFromRace(nextRaceNumber);
-
+        if (nextRaceNumber < 1) {
+            throw new IllegalArgumentException("nextRace must be 1 or more");
+        }
         // Copy current config as baseline
         ScoringConfig current = configRepository
             .findTopByLeagueIdOrderByEffectiveFromRaceDesc(leagueId)
             .orElse(new ScoringConfig());
+
+        // A second edit before the same race replaces the first: one version per
+        // (league, race), which the table's unique key requires anyway.
+        ScoringConfig config = configRepository
+            .findByLeagueIdAndEffectiveFromRace(leagueId, nextRaceNumber)
+            .orElseGet(ScoringConfig::new);
+        config.setLeagueId(leagueId);
+        config.setEffectiveFromRace(nextRaceNumber);
 
         config.setPredictionDepth(req.predictionDepth() != null ? req.predictionDepth() : current.getPredictionDepth());
         config.setExactPositionPoints(req.exactPositionPoints() != null ? req.exactPositionPoints() : current.getExactPositionPoints());
@@ -238,6 +273,8 @@ public class LeagueService implements LeagueDirectory {
         config.setActiveBets(req.activeBets() != null ? req.activeBets() : current.getActiveBets());
         config.setSprintScoringEnabled(req.sprintScoringEnabled() != null ? req.sprintScoringEnabled() : current.isSprintScoringEnabled());
         config.setMaxStakePerBet(req.maxStakePerBet());
+        config.setSeasonPicksEnabled(req.seasonPicksEnabled() != null ? req.seasonPicksEnabled() : current.isSeasonPicksEnabled());
+        config.setSeasonPickPoints(req.seasonPickPoints() != null ? req.seasonPickPoints() : current.getSeasonPickPoints());
 
         ScoringConfig saved = configRepository.save(config);
         return toConfigResponse(saved);
@@ -327,7 +364,9 @@ public class LeagueService implements LeagueDirectory {
             c.getBetMultiplier(),
             c.getActiveBets(),
             c.isSprintScoringEnabled(),
-            c.getMaxStakePerBet()
+            c.getMaxStakePerBet(),
+            c.isSeasonPicksEnabled(),
+            c.getSeasonPickPoints()
         );
     }
 
@@ -444,6 +483,8 @@ public class LeagueService implements LeagueDirectory {
                 c.getBetMultiplier(),
                 c.getActiveBets(),
                 c.isSprintScoringEnabled(),
-                c.getMaxStakePerBet()));
+                c.getMaxStakePerBet(),
+                c.isSeasonPicksEnabled(),
+                c.getSeasonPickPoints()));
     }
 }

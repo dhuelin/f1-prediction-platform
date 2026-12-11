@@ -58,14 +58,27 @@ export function useLiveRacePolling({
   const appStateRef = useRef<AppStateStatus>(AppState.currentState)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
+  // The league being shown. Switching league must replace the leaderboard at
+  // once, and a slow response for the previous league must not land after it.
+  const leagueKey = `${leagueId ?? ''}:${raceNumber ?? ''}`
+  const leagueKeyRef = useRef(leagueKey)
+  useEffect(() => {
+    leagueKeyRef.current = leagueKey
+    lastPositionsRef.current = ''
+    setData((prev) => ({ ...prev, projected: [] }))
+  }, [leagueKey])
+
   const poll = useCallback(async () => {
     if (!enabled || appStateRef.current !== 'active') return
+    const requestedKey = `${leagueId ?? ''}:${raceNumber ?? ''}`
 
     const [positions, raceState, projected] = await Promise.all([
       getLivePositions(),
       getLiveRaceState(),
       leagueId && raceNumber ? getProjectedScores(raceId, leagueId, raceNumber) : Promise.resolve([]),
     ])
+
+    if (requestedKey !== leagueKeyRef.current) return
 
     const positionsKey = JSON.stringify(positions)
     const changed = positionsKey !== lastPositionsRef.current

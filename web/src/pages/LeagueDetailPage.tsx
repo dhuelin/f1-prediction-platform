@@ -1,9 +1,9 @@
 import { inviteUrl, shareInvite } from '@/lib/invite'
 import { prepareShareFile, raceLabel, shareFile, shareFileName, standingsRows } from '@/lib/shareImage'
 import * as f1Api from '@/api/f1data'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -16,29 +16,54 @@ import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import { cn } from '@/lib/utils'
+import { HowPointsWork } from '@/components/HowPointsWork'
+import { LeaguePicksPanel } from '@/components/LeaguePicksPanel'
 
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
+const tabId = (tab: string) => `league-tab-${tab.toLowerCase()}`
+
+/** WAI-ARIA tabs: arrow keys move between tabs, only the active one is in the tab order (#182). */
 function Tabs({
   tabs,
   active,
   onChange,
 }: {
   tabs: string[]
-  active: number
-  onChange: (i: number) => void
+  active: string
+  onChange: (tab: string) => void
 }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+  function onKeyDown(e: KeyboardEvent, i: number) {
+    const next =
+      e.key === 'ArrowRight' ? (i + 1) % tabs.length
+        : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length
+          : e.key === 'Home' ? 0
+            : e.key === 'End' ? tabs.length - 1
+              : null
+    if (next === null) return
+    e.preventDefault()
+    onChange(tabs[next])
+    refs.current[next]?.focus()
+  }
   return (
-    <div className="flex gap-1 rounded-lg border border-border bg-surface p-1 w-fit">
+    <div role="tablist" aria-label="League sections" className="flex gap-1 rounded-lg border border-border bg-surface p-1 w-fit">
       {tabs.map((tab, i) => (
         <button
           key={tab}
+          ref={(el) => { refs.current[i] = el }}
           type="button"
-          onClick={() => onChange(i)}
+          role="tab"
+          id={tabId(tab)}
+          aria-selected={active === tab}
+          aria-controls="league-tabpanel"
+          tabIndex={active === tab ? 0 : -1}
+          onClick={() => onChange(tab)}
+          onKeyDown={(e) => onKeyDown(e, i)}
           className={cn(
             'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
-            active === i
+            active === tab
               ? 'bg-f1-red text-white'
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
           )}
@@ -65,11 +90,11 @@ function StandingRow({
 }) {
   const rankBadge =
     standing.rank === 1
-      ? 'text-yellow-400'
+      ? 'text-warning'
       : standing.rank === 2
-      ? 'text-gray-300'
+      ? 'text-text-secondary'
       : standing.rank === 3
-      ? 'text-amber-600'
+      ? 'text-bronze'
       : 'text-text-muted'
 
   return (
@@ -83,14 +108,21 @@ function StandingRow({
         {standing.rank}
       </span>
       <Avatar name={username} size="sm" />
-      <span className={cn('flex-1 text-sm font-medium', isCurrentUser ? 'text-f1-red' : 'text-text-primary')}>
+      <span className={cn('flex-1 text-sm font-medium', isCurrentUser ? 'text-brand' : 'text-text-primary')}>
         {username}
         {isCurrentUser && (
           <span className="ml-1.5 text-xs text-text-muted">(you)</span>
         )}
       </span>
-      <span className="text-sm font-semibold text-text-primary tabular-nums">
-        {standing.totalPoints}
+      <span className="text-right">
+        <span className="block text-sm font-semibold text-text-primary tabular-nums">
+          {standing.totalPoints}
+        </span>
+        {standing.seasonPoints > 0 && (
+          <span className="block text-xs text-text-muted tabular-nums">
+            incl. {standing.seasonPoints} pts from season picks
+          </span>
+        )}
       </span>
       <span className="w-14 text-right text-xs text-text-muted">pts</span>
     </div>
@@ -129,7 +161,9 @@ export function LeagueDetailPage() {
   const standingsFile = useRef<Promise<File> | null>(null)
   const [standingsNote, setStandingsNote] = useState<string | null>(null)
 
-  const [activeTab, setActiveTab] = useState(0)
+  // The tab lives in the URL (?tab=members), so it survives a reload and can be linked.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [rulesOpen, setRulesOpen] = useState(false)
 
   // Standings carry user ids only; names come from the members endpoint.
   const usernameById = new Map((members ?? []).map((m) => [m.userId, m.username]))
@@ -139,7 +173,13 @@ export function LeagueDetailPage() {
   const isAdmin = user?.id === league?.adminUserId
   usePageTitle(league?.name ?? 'League')
 
-  const availableTabs = ['Standings', ...(isAdmin ? ['Settings', 'Members'] : [])]
+  // Picks are for members only; a public league's page is open to anyone.
+  const isMember = !!user && (members ?? []).some((m) => m.userId === user.id)
+  const availableTabs = ['Standings', ...(isMember ? ['Picks'] : []), ...(isAdmin ? ['Settings', 'Members'] : [])]
+  const activeTab = availableTabs.find((t) => t.toLowerCase() === searchParams.get('tab')?.toLowerCase()) ?? 'Standings'
+  const tabIs = (name: string) => activeTab === name
+  const setActiveTab = (name: string) =>
+    setSearchParams(name === 'Standings' ? {} : { tab: name.toLowerCase() }, { replace: true })
 
   useEffect(() => {
     if (!leagueId) return
@@ -165,7 +205,7 @@ export function LeagueDetailPage() {
         setLeague(leagueData.value)
       } else {
         setLeague(null)
-        setError(errorMessage(leagueData.reason, { 404: 'This league doesn’t exist or was deleted.' }))
+        setError(errorMessage(leagueData.reason, { 404: 'This league doesn’t exist or was deleted.', 403: 'This is a private league, and you’re not a member.' }))
       }
       setStandings(standingsData.status === 'fulfilled' ? standingsData.value : null)
       setStandingsError(standingsData.status === 'rejected')
@@ -272,7 +312,7 @@ export function LeagueDetailPage() {
     setActionError(null)
     try {
       await leaguesApi.transferAdmin(leagueId, newAdminId)
-      setActiveTab(0)
+      setActiveTab('Standings')
       setReload((n) => n + 1)
     } catch (err: unknown) {
       setActionError(`Couldn’t make them admin: ${errorMessage(err)}`)
@@ -333,6 +373,15 @@ export function LeagueDetailPage() {
             <p className="text-sm text-text-muted">
               {league.memberCount} member{league.memberCount !== 1 ? 's' : ''}
               {config && ` · Top ${config.predictionDepth}`}
+              {config && (
+                <>
+                  {' · '}
+                  <button type="button" onClick={() => setRulesOpen(true)}
+                    className="text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
+                    How points work
+                  </button>
+                </>
+              )}
             </p>
             {league.inviteCode && (
               <p className="mt-1 text-xs text-text-muted">
@@ -365,7 +414,7 @@ export function LeagueDetailPage() {
       </div>
 
       {actionError && (
-        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger">
           {actionError}
         </div>
       )}
@@ -375,12 +424,13 @@ export function LeagueDetailPage() {
         <Tabs tabs={availableTabs} active={activeTab} onChange={setActiveTab} />
       </div>
 
+      <div role="tabpanel" id="league-tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="focus-visible:outline-none">
       {/* Tab: Standings */}
-      {activeTab === 0 && (
+      {tabIs('Standings') && (
         <Card
           header={
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-text-primary">Leaderboard</span>
+              <span className="font-semibold text-text-primary">Standings</span>
               {standings && standings.length > 0 && (
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-text-muted">
@@ -409,11 +459,11 @@ export function LeagueDetailPage() {
               {standingsNote}
             </p>
             {standingsError ? (
-              <ErrorState message="Couldn’t load the leaderboard." onRetry={() => setReload((n) => n + 1)} />
+              <ErrorState message="Couldn’t load the standings." onRetry={() => setReload((n) => n + 1)} />
             ) : !standings || standings.length === 0 ? (
               <EmptyState
                 title="No standings yet"
-                description="The leaderboard fills in after the first race is scored."
+                description="The standings fill in after the first race is scored."
               />
             ) : (
               standings.map((standing) => (
@@ -429,8 +479,15 @@ export function LeagueDetailPage() {
         </Card>
       )}
 
+      {/* Tab: Picks (#215) */}
+      {tabIs('Picks') && leagueId && (
+        <Card>
+          <LeaguePicksPanel leagueId={leagueId} currentUserId={user?.id} />
+        </Card>
+      )}
+
       {/* Tab: Settings (admin only) */}
-      {activeTab === 1 && isAdmin && (
+      {tabIs('Settings') && isAdmin && (
         <Card header={<span className="font-semibold text-text-primary">Scoring Config</span>}>
           {!config ? (
             <ErrorState message="Couldn’t load the scoring rules." onRetry={() => setReload((n) => n + 1)} />
@@ -442,6 +499,10 @@ export function LeagueDetailPage() {
                 { label: 'Within Range', value: `${config.inRangePoints} pts` },
                 { label: 'Bet Multiplier', value: `${config.betMultiplier}x` },
                 { label: 'Sprint Scoring', value: config.sprintScoringEnabled ? 'Enabled' : 'Disabled' },
+                {
+                  label: 'Season Picks',
+                  value: config.seasonPicksEnabled ? `${config.seasonPickPoints} pts a pick` : 'Disabled',
+                },
                 {
                   label: 'Max Stake / Bet',
                   value: config.maxStakePerBet !== null ? `${config.maxStakePerBet} pts` : 'Unlimited',
@@ -462,7 +523,7 @@ export function LeagueDetailPage() {
       )}
 
       {/* Tab: Members (admin only) */}
-      {activeTab === (isAdmin ? 2 : -1) && isAdmin && (
+      {tabIs('Members') && isAdmin && (
         <Card header={<span className="font-semibold text-text-primary">Members</span>} noPadding>
           <div className="p-3 space-y-1">
             {membersError ? (
@@ -511,6 +572,13 @@ export function LeagueDetailPage() {
           </div>
         </Card>
       )}
+      </div>
+
+      {config && (
+        <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" description={`Scoring in ${league.name}`} size="lg">
+          <div className="max-h-[65vh] overflow-y-auto pr-1"><HowPointsWork config={config} /></div>
+        </Modal>
+      )}
 
       {/* Confirm leave modal */}
       <Modal
@@ -533,7 +601,7 @@ export function LeagueDetailPage() {
                 size="sm"
                 onClick={() => {
                   setConfirmLeaveOpen(false)
-                  setActiveTab(2)
+                  setActiveTab('Members')
                 }}
               >
                 Go to Members

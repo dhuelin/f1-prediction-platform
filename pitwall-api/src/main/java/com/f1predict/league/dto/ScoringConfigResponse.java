@@ -13,5 +13,7 @@ public record ScoringConfigResponse(
     BigDecimal betMultiplier,
     String activeBets,
     boolean sprintScoringEnabled,
-    Integer maxStakePerBet
+    Integer maxStakePerBet,
+    boolean seasonPicksEnabled,
+    int seasonPickPoints
 ) {}

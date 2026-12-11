@@ -1,5 +1,5 @@
 {
-  "cli": { "version": ">= 12.0.0" },
+  "cli": { "version": ">= 12.0.0", "appVersionSource": "remote" },
   "build": {
     "development": {
       "developmentClient": true,
@@ -7,18 +7,27 @@
       "ios": { "simulator": true }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://pitwall.guru",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://pitwall.guru",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com"
+      }
     }
   },
   "submit": {
     "production": {
       "ios": {
-        "appleId": "YOUR_APPLE_ID",
-        "ascAppId": "YOUR_APP_STORE_CONNECT_APP_ID",
-        "appleTeamId": "YOUR_APPLE_TEAM_ID"
+        "ascAppId": "6845694287",
+        "appleTeamId": "P46W22T3X8"
       },
       "android": {
         "serviceAccountKeyPath": "./google-play-service-account.json",

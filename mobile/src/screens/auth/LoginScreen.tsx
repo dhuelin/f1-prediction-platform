@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useEffect, useState } from 'react'
+import { AccessibilityInfo, Alert, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Google from 'expo-auth-session/providers/google'
@@ -20,7 +20,14 @@ type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'
 
 export default function LoginScreen({ navigation }: Props) {
   const { colors } = useTheme()
-  const { signIn } = useAuthStore()
+  const { signIn, accountDeleted, dismissAccountDeleted } = useAuthStore()
+
+  // VoiceOver doesn't announce a view that mounts with an alert role.
+  useEffect(() => {
+    if (accountDeleted && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility('Your account and its data have been deleted.')
+    }
+  }, [accountDeleted])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -88,9 +95,30 @@ export default function LoginScreen({ navigation }: Props) {
   return (
     <ScreenWrapper scrollable padded>
       <View style={styles.header}>
+        <Image source={require('../../../assets/logo-mark.png')} style={styles.logo} accessibilityIgnoresInvertColors />
         <Text style={[styles.title, { color: colors.primary }]}>PITWALL GURU</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Sign in to your account</Text>
       </View>
+
+      {accountDeleted && (
+        <View
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={[styles.notice, { borderColor: colors.success, backgroundColor: colors.surface }]}
+        >
+          <Text style={[styles.noticeText, { color: colors.textPrimary }]}>
+            Your account and its data have been deleted.
+          </Text>
+          <TouchableOpacity
+            onPress={dismissAccountDeleted}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.base }}>✕</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <TextInput
         label="Email"
@@ -156,7 +184,19 @@ export default function LoginScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   header: { marginBottom: 32, marginTop: 24 },
+  logo: { width: 88, height: 88, borderRadius: 20, alignSelf: 'center', marginBottom: 16 },
   title: { fontSize: 32, fontWeight: '800', letterSpacing: 2, textAlign: 'center' },
   subtitle: { fontSize: 15, textAlign: 'center', marginTop: 8 },
   disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 32 },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginBottom: 16,
+  },
+  noticeText: { flex: 1, fontSize: 14 },
 })

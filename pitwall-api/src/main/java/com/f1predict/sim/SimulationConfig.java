@@ -55,6 +55,15 @@ public class SimulationConfig {
         return ReplaySeason.load(season, mapper);
     }
 
+    /**
+     * The recorded seasons carry no safety-car data, and a replay must not reach
+     * live OpenF1: every replayed session had none, as before #250.
+     */
+    @Bean
+    public com.f1predict.f1data.client.SafetyCarSource replaySafetyCars() {
+        return (season, type, scheduledAt) -> java.util.OptionalInt.of(0);
+    }
+
     @Bean
     public F1Feed replayF1Feed(ReplaySeason replaySeason, Clock clock) {
         return new ReplayF1Feed(replaySeason, clock);

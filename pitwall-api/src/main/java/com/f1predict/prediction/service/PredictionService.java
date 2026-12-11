@@ -123,14 +123,59 @@ public class PredictionService implements PredictionDirectory {
                 throw new IllegalArgumentException("Stake exceeds available points balance");
             }
         }
+        // Same checks and stored forms as PUT /bets, so older clients score too.
+        BonusBetRequest clean = BetRules.normalise(List.of(req)).get(0);
+        boolean single = clean.betType() != com.f1predict.prediction.model.BetType.DNF_DSQ_DNS;
+        boolean duplicate = prediction.getBonusBets().stream().anyMatch(b -> b.getBetType() == clean.betType()
+            && (single || b.getBetValue().equalsIgnoreCase(clean.betValue())));
+        if (duplicate) {
+            throw new InvalidBetException(BetRules.label(clean.betType()) + ": already placed");
+        }
         BonusBet bet = new BonusBet();
         bet.setPrediction(prediction);
-        bet.setBetType(req.betType());
-        bet.setStake(req.stake());
-        bet.setBetValue(req.betValue());
+        bet.setBetType(clean.betType());
+        bet.setStake(clean.stake());
+        bet.setBetValue(clean.betValue());
         bet.setCreatedAt(clock.instant());
         BonusBet saved = bonusBetRepository.save(bet);
         return new BonusBetResponse(saved.getId(), saved.getBetType(), saved.getStake(), saved.getBetValue());
+    }
+
+    /**
+     * Replaces the user's whole set of bets for this race in one transaction:
+     * either every bet is saved or none is. Bets not in the list are removed.
+     */
+    @Transactional
+    public List<BonusBetResponse> replaceBets(UUID userId, String raceId, String sessionType, List<BonusBetRequest> bets) {
+        String sType = sessionType != null ? sessionType : "RACE";
+        checkDeadline(raceId, sType);
+        Prediction prediction = predictionRepository
+            .lockByUserIdAndRaceIdAndSessionType(userId, raceId, sType)
+            .orElseThrow(() -> new NoSuchElementException("No prediction found for this race"));
+        if (prediction.isLocked()) {
+            throw new IllegalStateException("Prediction is locked");
+        }
+        List<BonusBetRequest> clean = BetRules.normalise(bets);
+        prediction.getBonusBets().clear();
+        // Flush the deletes first so a re-placed bet never meets its old row.
+        predictionRepository.saveAndFlush(prediction);
+        Instant now = clock.instant();
+        for (int i = 0; i < clean.size(); i++) {
+            BonusBetRequest req = clean.get(i);
+            BonusBet bet = new BonusBet();
+            bet.setPrediction(prediction);
+            bet.setBetType(req.betType());
+            bet.setStake(req.stake());
+            bet.setBetValue(req.betValue());
+            // Scoring spends each league's points budget in createdAt order, so keep
+            // the order the user listed the bets in (microsecond steps survive Postgres).
+            bet.setCreatedAt(now.plusNanos(i * 1000L));
+            prediction.getBonusBets().add(bet);
+        }
+        Prediction saved = predictionRepository.save(prediction);
+        return saved.getBonusBets().stream()
+            .map(b -> new BonusBetResponse(b.getId(), b.getBetType(), b.getStake(), b.getBetValue()))
+            .toList();
     }
 
     // #160 — Retrieve a user's existing prediction (returns empty if none yet)
@@ -142,7 +187,7 @@ public class PredictionService implements PredictionDirectory {
     // #160 — Retrieve a user's bonus bets for a race
     public List<BonusBetResponse> getBets(UUID userId, String raceId, String sessionType) {
         return predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
-            .map(p -> bonusBetRepository.findByPredictionId(p.getId()).stream()
+            .map(p -> bonusBetRepository.findByPredictionIdOrderByCreatedAtAscIdAsc(p.getId()).stream()
                 .map(b -> new BonusBetResponse(b.getId(), b.getBetType(), b.getStake(), b.getBetValue()))
                 .toList())
             .orElse(List.of());
@@ -172,7 +217,21 @@ public class PredictionService implements PredictionDirectory {
     public List<InternalPredictionResponse> getLockedPredictions(String raceId, String sessionType) {
         return predictionRepository.findByRaceIdAndSessionTypeAndLockedTrue(raceId, sessionType)
             .stream()
-            .map(p -> new InternalPredictionResponse(
+            .map(PredictionService::toInternal)
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<InternalPredictionResponse> getPredictions(String raceId, String sessionType) {
+        return predictionRepository.findByRaceIdAndSessionType(raceId, sessionType)
+            .stream()
+            .map(PredictionService::toInternal)
+            .toList();
+    }
+
+    private static InternalPredictionResponse toInternal(Prediction p) {
+        return new InternalPredictionResponse(
                 p.getUserId(),
                 p.getSessionType(),
                 p.getEntries().stream()
@@ -184,8 +243,7 @@ public class PredictionService implements PredictionDirectory {
                         b.getBetType().name(), b.getStake(), b.getBetValue()))
                     .toList(),
                 p.getUpdatedAt()
-            ))
-            .toList();
+            );
     }
 
     private List<PredictionEntry> buildEntries(List<String> driverCodes, Prediction prediction) {

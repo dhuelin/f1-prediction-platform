@@ -2,6 +2,7 @@ package com.f1predict.f1data.controller;
 
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.repository.RaceRepository;
+import com.f1predict.f1data.service.SprintLocks;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,8 +20,10 @@ public class CalendarController {
 
     private final RaceRepository raceRepository;
     private final Clock clock;
+    private final SprintLocks sprintLocks;
 
-    public CalendarController(RaceRepository raceRepository, Clock clock) {
+    public CalendarController(RaceRepository raceRepository, Clock clock, SprintLocks sprintLocks) {
+        this.sprintLocks = sprintLocks;
         this.raceRepository = raceRepository;
         this.clock = clock;
     }
@@ -36,7 +39,9 @@ public class CalendarController {
         int round,
         int season,
         String status,
-        boolean sprintWeekend
+        boolean sprintWeekend,
+        /** When sprint predictions lock; null unless sprintWeekend. */
+        String sprintLockDateTime
     ) {}
 
     record CalendarResponse(int season, List<RaceResponse> races) {}
@@ -55,7 +60,8 @@ public class CalendarController {
         return "live";
     }
 
-    private static RaceResponse toResponse(Race race, Instant now) {
+    private RaceResponse toResponse(Race race, Instant now) {
+        Instant sprintLock = sprintLocks.lockOf(race);
         return new RaceResponse(
             race.getId(),
             race.getRaceName(),
@@ -67,7 +73,8 @@ public class CalendarController {
             race.getRound(),
             race.getSeason(),
             computeStatus(race, now),
-            race.isSprintWeekend()
+            race.isSprintWeekend(),
+            sprintLock != null ? sprintLock.toString() : null
         );
     }
 

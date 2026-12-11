@@ -1,18 +1,21 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Pressable,
 } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { useLiveRacePolling } from '@/hooks/useLiveRacePolling'
 import { useAuthStore } from '@/store/authStore'
 import { colors, spacing, typography, radius } from '@/theme/tokens'
-import type { LiveRaceState } from '@/api/f1data'
-import type { ProjectedStanding } from '@/api/types'
+import { getDrivers, type LiveRaceState } from '@/api/f1data'
+import { getMyLeagues } from '@/api/leagues'
+import { getPrediction } from '@/api/predictions'
+import type { League, ProjectedStanding } from '@/api/types'
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'LiveRace'>
 
@@ -42,10 +45,12 @@ function deltaLabel(predictedPos: number, actualPos: number | null): string {
 function PositionRow({
   predictedPos,
   driverCode,
+  driverName,
   actualPos,
 }: {
   predictedPos: number
   driverCode: string
+  driverName: string | undefined
   actualPos: number | null
 }) {
   const hl = highlightStyle(predictedPos, actualPos)
@@ -62,7 +67,10 @@ function PositionRow({
   return (
     <View style={[styles.row, hl]}>
       <Text style={[styles.cell, styles.cellPos]}>{predictedPos}</Text>
-      <Text style={[styles.cell, styles.cellCode]}>{driverCode}</Text>
+      <View style={styles.cellDriver}>
+        <Text style={[styles.cell, styles.cellCode]}>{driverCode}</Text>
+        {driverName ? <Text style={[styles.cell, styles.driverName]} numberOfLines={1}>{driverName}</Text> : null}
+      </View>
       <Text style={[styles.cell, styles.cellLive]}>
         {actualPos !== null ? `P${actualPos}` : '—'}
       </Text>
@@ -85,14 +93,14 @@ function LiveLeaderboard({
   )
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Projected Leaderboard</Text>
+      <Text style={styles.cardTitle}>Projected standings</Text>
       {sorted.map((e, i) => {
         const isMe = e.userId === currentUserId
         return (
           <View key={e.userId} style={[styles.leaderboardRow, isMe && styles.leaderboardRowMe]}>
             <Text style={[styles.leaderboardRank, isMe && styles.meText]}>{i + 1}</Text>
-            <Text style={[styles.leaderboardName, isMe && styles.meText]}>
-              {isMe ? 'You' : e.userId.slice(0, 8) + '…'}
+            <Text style={[styles.leaderboardName, isMe && styles.meText]} numberOfLines={1}>
+              {isMe ? 'You' : e.username}
             </Text>
             <Text style={[styles.leaderboardPoints, isMe && styles.meText]}>
               {e.currentLeaguePoints + e.projectedRacePoints}
@@ -142,8 +150,32 @@ function BonusBetTrackers({ state }: { state: LiveRaceState }) {
 // Main screen (#120)
 // ----------------------------------------------------------------
 export default function LiveRaceScreen({ route }: Props) {
-  const { raceId, leagueId, raceNumber, rankedDriverCodes = [] } = route.params
+  const { raceId, raceNumber } = route.params
   const { user } = useAuthStore()
+
+  // Opened from Home's live card with only the race: load the pick, the
+  // user's leagues and driver names here (#181).
+  const [rankedDriverCodes, setRankedDriverCodes] = useState<string[]>(route.params.rankedDriverCodes ?? [])
+  const [predictionLoading, setPredictionLoading] = useState(!route.params.rankedDriverCodes)
+  const [leagues, setLeagues] = useState<League[]>([])
+  const [chosenLeagueId, setChosenLeagueId] = useState<string | undefined>(route.params.leagueId)
+  const [driverNames, setDriverNames] = useState<Map<string, string>>(new Map())
+  const leagueId = chosenLeagueId ?? leagues[0]?.id
+
+  useEffect(() => {
+    let cancelled = false
+    if (!route.params.rankedDriverCodes) {
+      getPrediction(raceId)
+        .then((p) => { if (!cancelled) setRankedDriverCodes(p?.rankedDriverCodes ?? []) })
+        .catch(() => {})
+        .finally(() => { if (!cancelled) setPredictionLoading(false) })
+    }
+    getMyLeagues().then((ls) => { if (!cancelled) setLeagues(ls) }).catch(() => {})
+    getDrivers()
+      .then((ds) => { if (!cancelled) setDriverNames(new Map(ds.map((d) => [d.code, d.name]))) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [raceId, route.params.rankedDriverCodes])
 
   const { positions, raceState, projected, lastUpdatedAt, isLoading } = useLiveRacePolling({
     raceId,
@@ -192,11 +224,13 @@ export default function LiveRaceScreen({ route }: Props) {
       <View style={styles.card}>
         <View style={styles.columnHeaders}>
           <Text style={[styles.columnHeader, styles.cellPos]}>Pred</Text>
-          <Text style={[styles.columnHeader, styles.cellCode]}>Driver</Text>
+          <Text style={[styles.columnHeader, styles.cellDriver]}>Driver</Text>
           <Text style={[styles.columnHeader, styles.cellLive]}>Live</Text>
           <Text style={[styles.columnHeader, styles.cellDelta]}>Δ</Text>
         </View>
-        {rankedDriverCodes.length === 0 ? (
+        {predictionLoading ? (
+          <ActivityIndicator color={colors.primary} style={{ paddingVertical: spacing.lg }} />
+        ) : rankedDriverCodes.length === 0 ? (
           <Text style={styles.empty}>No prediction for this race.</Text>
         ) : (
           rankedDriverCodes.map((code, idx) => (
@@ -204,11 +238,32 @@ export default function LiveRaceScreen({ route }: Props) {
               key={code}
               predictedPos={idx + 1}
               driverCode={code}
+              driverName={driverNames.get(code)}
               actualPos={liveMap.get(code) ?? null}
             />
           ))
         )}
       </View>
+
+      {/* League picker: one prediction scores in every league */}
+      {leagues.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {leagues.map((l) => {
+            const active = l.id === leagueId
+            return (
+              <Pressable
+                key={l.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setChosenLeagueId(l.id)}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{l.name}</Text>
+              </Pressable>
+            )
+          })}
+        </ScrollView>
+      )}
 
       {/* Projected score (own user) */}
       {myProjected !== undefined && (
@@ -276,9 +331,17 @@ const styles = StyleSheet.create({
 
   cell: { color: colors.textPrimary, fontSize: typography.sizes.sm },
   cellPos: { width: 28, textAlign: 'right', color: colors.textSecondary },
-  cellCode: { flex: 1, fontFamily: 'monospace', fontWeight: typography.weights.semibold, marginLeft: spacing.sm, letterSpacing: 2 },
+  cellCode: { fontFamily: 'monospace', fontWeight: typography.weights.semibold, letterSpacing: 2 },
   cellLive: { width: 36, textAlign: 'right' },
   cellDelta: { width: 36, textAlign: 'right', fontSize: typography.sizes.xs },
+  cellDriver: { flex: 1, flexDirection: 'row', alignItems: 'baseline', marginLeft: spacing.sm, gap: spacing.sm },
+  driverName: { flex: 1, color: colors.textSecondary },
+
+  chips: { gap: spacing.xs },
+  chip: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.full, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  chipActive: { borderColor: colors.primary, backgroundColor: `${colors.primary}20` },
+  chipText: { color: colors.textSecondary, fontSize: typography.sizes.sm },
+  chipTextActive: { color: colors.textPrimary, fontWeight: typography.weights.semibold },
 
   empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.lg },
 
@@ -289,7 +352,7 @@ const styles = StyleSheet.create({
   leaderboardRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.xs, gap: spacing.sm },
   leaderboardRowMe: { backgroundColor: `${colors.primary}15`, borderRadius: radius.sm, paddingHorizontal: spacing.xs },
   leaderboardRank: { color: colors.textMuted, width: 20, textAlign: 'right', fontSize: typography.sizes.sm },
-  leaderboardName: { flex: 1, color: colors.textPrimary, fontSize: typography.sizes.xs, fontFamily: 'monospace' },
+  leaderboardName: { flex: 1, color: colors.textPrimary, fontSize: typography.sizes.sm },
   leaderboardPoints: { color: colors.textPrimary, fontSize: typography.sizes.sm, fontWeight: typography.weights.semibold },
   projectedDelta: { color: colors.textMuted, fontSize: typography.sizes.xs, fontWeight: typography.weights.normal },
   meText: { color: colors.primary },

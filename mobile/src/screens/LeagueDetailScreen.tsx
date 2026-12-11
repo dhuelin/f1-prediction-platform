@@ -6,11 +6,12 @@ import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Avatar, Badge, Button, Loader } from '@/components/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useTheme } from '@/hooks/useTheme'
-import { getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
+import { getConfig, getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
+import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
 import { spacing, typography } from '@/theme/tokens'
 import { getCurrentSeasonCalendar } from '@/api/f1data'
 import { raceLabel, standingsRows, useShareCard } from '@/share/ShareCard'
-import type { League, LeagueMember, Standing } from '@/api/types'
+import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
 // Invite links open the web app, which works logged out (#179).
@@ -26,7 +27,10 @@ export default function LeagueDetailScreen() {
   // Standings carry user ids only; usernames come from the members endpoint.
   const [members, setMembers] = useState<LeagueMember[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
+  const [config, setConfig] = useState<LeagueScoringConfig | null>(null)
+  const [rulesOpen, setRulesOpen] = useState(false)
   const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList>>()
   const userId = useAuthStore(s => s.user?.id)
   const { host: shareHost, share: shareCard, sharing } = useShareCard()
@@ -34,15 +38,25 @@ export default function LeagueDetailScreen() {
   useEffect(() => {
     const load = async () => {
       try {
-        const [l, s, m] = await Promise.all([
+        const [l, s, m, cfg] = await Promise.all([
           getLeague(params.leagueId),
-          getStandings(params.leagueId),
+          getStandings(params.leagueId).catch(() => [] as Standing[]),
           getMembers(params.leagueId).catch(() => [] as LeagueMember[]),
+          getConfig(params.leagueId).catch(() => null),
         ])
+        setConfig(cfg)
         setLeague(l)
         setStandings(s)
         setMembers(m)
-      } catch { /* ignore */ }
+        setLoadError(null)
+      } catch (e: unknown) {
+        const status = (e as { response?: { status?: number } })?.response?.status
+        setLoadError(status === 403
+          ? 'This is a private league, and you’re not a member.'
+          : status === 404
+            ? 'This league doesn’t exist or was deleted.'
+            : 'Couldn’t load this league. Check your connection and try again.')
+      }
       finally { setLoading(false) }
     }
     load()
@@ -109,6 +123,17 @@ export default function LeagueDetailScreen() {
 
   if (loading) return <Loader />
 
+  if (!league && loadError) {
+    return (
+      <ScreenWrapper>
+        <View style={{ padding: 24 }}>
+          <Text style={[styles.leagueName, { color: c.textPrimary }]}>League unavailable</Text>
+          <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{loadError}</Text>
+        </View>
+      </ScreenWrapper>
+    )
+  }
+
   const usernameById = new Map(members.map(m => [m.userId, m.username]))
   const usernameFor = (userId: string) =>
     usernameById.get(userId) ?? `User ${userId.slice(0, 8)}`
@@ -144,7 +169,9 @@ export default function LeagueDetailScreen() {
         <Avatar name={username} size={36} />
         <View style={styles.rowInfo}>
           <Text style={[styles.displayName, { color: c.textPrimary }]}>{username}</Text>
-          <Text style={[styles.races, { color: c.textMuted }]}>Rank {item.rank}</Text>
+          <Text style={[styles.races, { color: c.textMuted }]}>
+            Rank {item.rank}{item.seasonPoints > 0 ? ` · incl. ${item.seasonPoints} pts from season picks` : ''}
+          </Text>
         </View>
         <Text style={[styles.points, { color: c.primary }]}>{item.totalPoints} pts</Text>
       </View>
@@ -162,6 +189,29 @@ export default function LeagueDetailScreen() {
         {inviteKey && (
           <View style={styles.shareRow}>
             <Button label="Share invite" onPress={shareInvite} fullWidth />
+          </View>
+        )}
+        {league && members.some(m => m.userId === userId) && (
+          <View style={styles.shareRow}>
+            <Button label="Everyone’s picks" variant="outline" fullWidth
+              onPress={() => navigation.navigate('LeaguePicks', { leagueId: league.id, leagueName: league.name })} />
+          </View>
+        )}
+        {config && league && (
+          <View style={styles.shareRow}>
+            <Button label="How points work" variant="ghost" onPress={() => setRulesOpen(true)} fullWidth />
+            <HowPointsWorkSheet visible={rulesOpen} onClose={() => setRulesOpen(false)}
+              leagues={[{ id: league.id, name: league.name, config }]} />
+          </View>
+        )}
+        {isAdmin && league && (
+          <View style={styles.shareRow}>
+            <Button
+              label="Scoring rules"
+              variant="outline"
+              onPress={() => navigation.navigate('LeagueSettings', { leagueId: league.id, leagueName: league.name })}
+              fullWidth
+            />
           </View>
         )}
       </View>

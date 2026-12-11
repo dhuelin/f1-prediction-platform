@@ -63,7 +63,15 @@
   --color-border-subtle: #242424;
   --color-text-primary: #FFFFFF;
   --color-text-secondary: #A3A3A3;
-  --color-text-muted: #6B6B6B;
+  /* #8A8A8A: 5.1:1 on surface #1A1A1A (WCAG AA, #182) */
+  --color-text-muted: #8A8A8A;
+  --color-success: #4ADE80;
+  --color-danger: #F87171;
+  --color-warning: #FBBF24;
+  --color-info: #60A5FA;
+  --color-bronze: #D97706;
+  /* Brand red as text: #E8002D is 4.2:1 on the dark background. */
+  --color-brand-text: #FF4A63;
 
   /* Shadows */
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.6);
@@ -83,7 +91,16 @@
   --color-border-subtle: #F0F0F0;
   --color-text-primary: #0A0A0A;
   --color-text-secondary: #525252;
-  --color-text-muted: #A3A3A3;
+  /* #6B6B6B: 5.3:1 on white and 4.9:1 on bg #F5F5F5 (WCAG AA, #182) */
+  --color-text-muted: #6B6B6B;
+  /* The 700 shades: at least 4.5:1 on white, where the 400s were 1.7-2.8:1. */
+  --color-success: #15803D;
+  --color-danger: #B91C1C;
+  --color-warning: #B45309;
+  --color-info: #1D4ED8;
+  --color-bronze: #92400E;
+  /* Brand red as text: #E8002D is 4.3:1 on #F5F5F5. */
+  --color-brand-text: #C40026;
 
   /* Shadows */
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);

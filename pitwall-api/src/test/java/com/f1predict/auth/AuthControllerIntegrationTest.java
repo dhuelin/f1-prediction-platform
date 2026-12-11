@@ -202,9 +202,30 @@ class AuthControllerIntegrationTest {
     }
 
     @Test
+    void emailsAreCaseInsensitive() throws Exception {
+        mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"casey@example.com","username":"casey","password":"securepass123"}
+                    """))
+            .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"Casey@Example.com","username":"casey2","password":"securepass123"}
+                    """))
+            .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"CASEY@example.com","password":"securepass123"}
+                    """))
+            .andExpect(status().isOk());
+    }
+
+    @Test
     void googleOAuth_newUser_returns200WithTokens() throws Exception {
         var claims = new com.f1predict.auth.service.GoogleTokenVerifier.GoogleClaims(
-            "google-sub-123", "googleuser@example.com", "Google User");
+            "google-sub-123", "googleuser@example.com", "Google User", true);
         Mockito.when(googleTokenVerifier.verify("fake-google-token")).thenReturn(claims);
 
         mockMvc.perform(post("/auth/oauth/google/callback")
@@ -218,7 +239,7 @@ class AuthControllerIntegrationTest {
     void googleOAuth_existingUser_linksAccountAndReturnsTokens() throws Exception {
         // First login creates the user
         var claims = new com.f1predict.auth.service.GoogleTokenVerifier.GoogleClaims(
-            "google-sub-456", "linkedgoogle@example.com", "Linked User");
+            "google-sub-456", "linkedgoogle@example.com", "Linked User", true);
         Mockito.when(googleTokenVerifier.verify("fake-google-token-2")).thenReturn(claims);
 
         mockMvc.perform(post("/auth/oauth/google/callback")
@@ -237,9 +258,39 @@ class AuthControllerIntegrationTest {
     }
 
     @Test
+    void googleOAuth_unverifiedEmail_returns401() throws Exception {
+        var claims = new com.f1predict.auth.service.GoogleTokenVerifier.GoogleClaims(
+            "google-sub-unverified", "unverified@example.com", "Unverified", false);
+        Mockito.when(googleTokenVerifier.verify("fake-google-unverified")).thenReturn(claims);
+
+        mockMvc.perform(post("/auth/oauth/google/callback")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"fake-google-unverified\"}"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void googleOAuth_existingUnverifiedPasswordAccount_isNotLinked() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"prehijack@example.com","username":"prehijack","password":"securepass123"}
+                    """))
+            .andExpect(status().isCreated());
+        var claims = new com.f1predict.auth.service.GoogleTokenVerifier.GoogleClaims(
+            "google-sub-victim", "prehijack@example.com", "Victim", true);
+        Mockito.when(googleTokenVerifier.verify("fake-google-victim")).thenReturn(claims);
+
+        mockMvc.perform(post("/auth/oauth/google/callback")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"fake-google-victim\"}"))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
     void appleOAuth_newUser_returns200WithTokens() throws Exception {
         var claims = new com.f1predict.auth.service.AppleTokenVerifier.AppleClaims(
-            "apple-sub-789", "appleuser@privaterelay.appleid.com", "Apple User");
+            "apple-sub-789", "appleuser@privaterelay.appleid.com", "Apple User", true);
         Mockito.when(appleTokenVerifier.verify("fake-apple-token")).thenReturn(claims);
 
         mockMvc.perform(post("/auth/oauth/apple/callback")
@@ -253,7 +304,7 @@ class AuthControllerIntegrationTest {
     void appleOAuth_repeatLogin_nullEmail_returns200() throws Exception {
         // First login — email and name provided
         var firstClaims = new com.f1predict.auth.service.AppleTokenVerifier.AppleClaims(
-            "apple-repeat-sub-001", "applerepeat@privaterelay.appleid.com", "Apple Repeat");
+            "apple-repeat-sub-001", "applerepeat@privaterelay.appleid.com", "Apple Repeat", true);
         org.mockito.Mockito.when(appleTokenVerifier.verify("fake-apple-first")).thenReturn(firstClaims);
 
         mockMvc.perform(post("/auth/oauth/apple/callback")
@@ -264,7 +315,7 @@ class AuthControllerIntegrationTest {
 
         // Repeat login — email and name are null (Apple behaviour after first login)
         var repeatClaims = new com.f1predict.auth.service.AppleTokenVerifier.AppleClaims(
-            "apple-repeat-sub-001", null, null);
+            "apple-repeat-sub-001", null, null, true);
         org.mockito.Mockito.when(appleTokenVerifier.verify("fake-apple-repeat")).thenReturn(repeatClaims);
 
         mockMvc.perform(post("/auth/oauth/apple/callback")

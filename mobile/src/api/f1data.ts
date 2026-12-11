@@ -24,8 +24,8 @@ export async function getDrivers(): Promise<Driver[]> {
   return data
 }
 
-export async function getRaceResults(raceId: string): Promise<RaceResult[]> {
-  const { data } = await apiClient.get<RaceResult[]>(`/f1/races/${raceId}/results`)
+export async function getRaceResults(raceId: string, sessionType: 'RACE' | 'SPRINT' = 'RACE'): Promise<RaceResult[]> {
+  const { data } = await apiClient.get<RaceResult[]>(`/f1/races/${raceId}/results`, { params: { sessionType } })
   return data
 }
 
@@ -59,4 +59,15 @@ export async function getLiveRaceState(): Promise<LiveRaceState> {
   } catch {
     return { scCount: 0, vscCount: 0, fastestLapDriverCode: null, fastestLapDuration: null, dnfDriverCodes: [] }
   }
+}
+
+export interface DriverStandings {
+  season: number
+  drivers: Array<{ position: number; driverCode: string; points: number; wins: number }>
+}
+
+/** Drivers' order from stored results: this year, or last year before the first result. */
+export async function getDriverStandings(): Promise<DriverStandings> {
+  const { data } = await apiClient.get<DriverStandings>('/f1/standings/drivers')
+  return data
 }

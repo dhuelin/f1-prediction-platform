@@ -31,6 +31,13 @@ public class PredictionExceptionHandler {
     @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
     public void handleInvalidArgument() {}
 
+    /** The message names the bet that failed, so the client can show it next to that bet. */
+    @ExceptionHandler(com.f1predict.prediction.service.InvalidBetException.class)
+    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+    public java.util.Map<String, String> handleInvalidBet(com.f1predict.prediction.service.InvalidBetException e) {
+        return java.util.Map.of("message", e.getMessage());
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public void handleConstraintViolation() {}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Link, useNavigate } from 'react-router-dom'
 import { inviteUrl, shareInvite } from '@/lib/invite'
-import { Button } from '@/components/ui/Button'
+import { Button, LinkButton } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
@@ -68,7 +68,7 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
         <div className="flex items-center gap-2 flex-wrap">
           <Link
             to={`/leagues/${league.id}`}
-            className="font-semibold text-text-primary hover:text-f1-red transition-colors truncate"
+            className="font-semibold text-text-primary hover:text-brand transition-colors truncate"
           >
             {league.name}
           </Link>
@@ -82,7 +82,7 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
 
       <div className="flex items-center gap-3 ml-4 flex-shrink-0">
         {isMyLeague && balance !== null && (
-          <span className="text-sm font-semibold text-f1-red">{balance} pts</span>
+          <span className="text-sm font-semibold text-brand">{balance} pts</span>
         )}
         {!isMyLeague && onJoin && (
           <Button
@@ -95,9 +95,7 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
           </Button>
         )}
         {isMyLeague && (
-          <Link to={`/leagues/${league.id}`}>
-            <Button variant="ghost" size="sm">View</Button>
-          </Link>
+          <LinkButton to={`/leagues/${league.id}`} variant="ghost" size="sm">View</LinkButton>
         )}
       </div>
     </div>
@@ -302,7 +300,7 @@ export function LeaguesPage() {
       </div>
 
       {actionError && (
-        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger">
           {actionError}
         </div>
       )}
@@ -388,7 +386,7 @@ export function LeaguesPage() {
       >
         <div className="space-y-4">
           {joinError && (
-            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400" role="alert">
+            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-danger" role="alert">
               {joinError}
             </div>
           )}
@@ -419,7 +417,7 @@ export function LeaguesPage() {
       >
         <div className="space-y-4" ref={wizardRef}>
           {createError && (
-            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-700 dark:text-red-400" role="alert">
+            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-danger" role="alert">
               {createError}
             </div>
           )}

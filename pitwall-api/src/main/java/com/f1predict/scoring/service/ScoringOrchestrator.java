@@ -125,12 +125,17 @@ public class ScoringOrchestrator {
         if (members.isEmpty()) return;
 
         ScoringConfigData config = leagueLookup.getConfig(leagueId, raceNumber);
+        if (sessionType == SessionCompleteEvent.SessionType.SPRINT && !config.sprintScoringEnabled()) {
+            log.info("League {} doesn't score sprints; skipping {} SPRINT", leagueId, raceId);
+            return;
+        }
 
         List<RaceScore> scores = new ArrayList<>();
         for (PredictionData prediction : predictions) {
-            boolean isMember = members.stream()
-                .anyMatch(m -> m.userId().equals(prediction.userId()));
-            if (!isMember) continue;
+            LeagueMemberData member = members.stream()
+                .filter(m -> m.userId().equals(prediction.userId()))
+                .findFirst().orElse(null);
+            if (member == null) continue;
 
             RaceScore score = raceScoreRepository
                 .findByUserIdAndLeagueIdAndRaceIdAndSessionType(
@@ -150,6 +155,7 @@ public class ScoringOrchestrator {
                 // (e.g. after un-cancelling) never counts points from races since.
                 score.setStakeBudget(
                     raceScoreRepository.sumPointsByUserIdAndLeagueId(prediction.userId(), leagueId)
+                        + member.catchUpPoints()
                         - score.getTotalPoints());
             }
             if (cancelled) {
@@ -185,6 +191,12 @@ public class ScoringOrchestrator {
 
             scores.add(score);
         }
+
+        // An account deleted or a member removed while this ran must not get its
+        // scores written back after its own clean-up (#204): check membership again.
+        Set<UUID> stillMembers = new java.util.HashSet<>();
+        leagueLookup.getMembers(leagueId).forEach(m -> stillMembers.add(m.userId()));
+        scores.removeIf(s -> !stillMembers.contains(s.getUserId()));
 
         raceScoreRepository.saveAll(scores);
         standingsService.recalculate(leagueId, raceId, sessionType);

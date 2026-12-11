@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Button } from '@/components/ui/Button'
+import { Button, LinkButton } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
@@ -17,13 +17,13 @@ function Shell({ subtitle, children }: { subtitle: string; children: React.React
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            Pitwall <span className="text-f1-red">Guru</span>
+            Pitwall <span className="text-brand">Guru</span>
           </h1>
           <p className="mt-2 text-text-secondary">{subtitle}</p>
         </div>
         <Card>{children}</Card>
         <p className="mt-4 text-center text-sm text-text-secondary">
-          <Link to="/login" className="text-f1-red hover:underline">Back to sign in</Link>
+          <Link to="/login" className="text-brand underline underline-offset-2">Back to sign in</Link>
         </p>
         <Disclaimer className="mt-6 text-center" />
       </div>
@@ -37,8 +37,8 @@ function Banner({ kind, children }: { kind: 'error' | 'success'; children: React
       role={kind === 'error' ? 'alert' : 'status'}
       className={
         kind === 'error'
-          ? 'mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400'
-          : 'mb-4 rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-400'
+          ? 'mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger'
+          : 'mb-4 rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-success'
       }
     >
       {children}
@@ -159,7 +159,7 @@ export function ResetPasswordPage() {
     return (
       <Shell subtitle="Choose a new password">
         <Banner kind="error">This reset link is incomplete. Open the link from the email again, or ask for a new one.</Banner>
-        <Link to="/forgot-password"><Button variant="secondary" className="w-full">Ask for a new link</Button></Link>
+        <LinkButton to="/forgot-password" variant="secondary" className="w-full">Ask for a new link</LinkButton>
       </Shell>
     )
   }
@@ -169,7 +169,7 @@ export function ResetPasswordPage() {
       {done ? (
         <>
           <Banner kind="success">Your password has been changed. You can sign in with it now.</Banner>
-          <Link to="/login"><Button variant="primary" className="w-full">Sign in</Button></Link>
+          <LinkButton to="/login" variant="primary" className="w-full">Sign in</LinkButton>
         </>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>

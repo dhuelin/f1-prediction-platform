@@ -5,6 +5,7 @@ import com.f1predict.f1data.dto.jolpica.JolpicaRaceDto;
 import com.f1predict.f1data.dto.jolpica.JolpicaResponseDto;
 import com.f1predict.f1data.dto.jolpica.JolpicaResultDto;
 import com.f1predict.f1data.dto.jolpica.JolpicaResultResponseDto;
+import com.f1predict.f1data.dto.jolpica.JolpicaStandingsDto;
 import com.f1predict.f1data.model.Session;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -81,5 +82,39 @@ public class JolpicaClient implements F1Feed {
             default -> race.qualifyingResults();
         };
         return results != null ? results : Collections.emptyList();
+    }
+
+    /**
+     * Both official championship tables. Empty when the season has no standings
+     * yet or the two tables are from different rounds (published one after the other).
+     */
+    @Override
+    public java.util.Optional<Standings> fetchStandings(int season) {
+        JolpicaStandingsDto.StandingsList d = standings(season, "driverstandings");
+        JolpicaStandingsDto.StandingsList c = standings(season, "constructorstandings");
+        if (d == null || c == null || d.drivers() == null || c.constructors() == null
+                || d.round() == null || !d.round().equals(c.round())) {
+            return java.util.Optional.empty();
+        }
+        List<DriverTeam> drivers = d.drivers().stream()
+            .filter(r -> r.driver() != null && r.driver().code() != null)
+            .map(r -> new DriverTeam(r.driver().code(),
+                r.constructors() == null || r.constructors().isEmpty() ? null
+                    : r.constructors().get(r.constructors().size() - 1).name()))
+            .toList();
+        List<String> constructors = c.constructors().stream()
+            .filter(r -> r.constructor() != null && r.constructor().name() != null)
+            .map(r -> r.constructor().name())
+            .toList();
+        return java.util.Optional.of(new Standings(Integer.parseInt(d.round()), drivers, constructors));
+    }
+
+    private JolpicaStandingsDto.StandingsList standings(int season, String table) {
+        JolpicaStandingsDto response = restClient.get()
+            .uri("/ergast/f1/{season}/{table}.json?limit=100", season, table)
+            .retrieve()
+            .onStatus(HttpStatusCode::isError, (req, resp) -> { throw new F1ApiException("F1 API error: " + resp.getStatusCode(), null); })
+            .body(JolpicaStandingsDto.class);
+        return response == null ? null : response.list();
     }
 }

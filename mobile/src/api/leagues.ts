@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { CreateLeagueRequest, League, LeagueMember, LeagueScoringConfig, Standing } from './types'
+import type { CreateLeagueRequest, League, LeagueMember, LeagueScoringConfig, Standing, UpdateScoringConfigRequest, LeaguePicks, SessionType } from './types'
 
 export async function getMyLeagues(): Promise<League[]> {
   const { data } = await apiClient.get<League[]>('/leagues/mine')
@@ -56,4 +56,31 @@ export async function leaveLeague(leagueId: string): Promise<void> {
 
 export async function removeMember(leagueId: string, userId: string): Promise<void> {
   await apiClient.delete(`/leagues/${leagueId}/members/${userId}`)
+}
+
+/**
+ * Change a league's scoring rules (admin only). They apply from race round
+ * `nextRace` on, so races already run keep the rules they were scored with.
+ * A second change before the same race replaces the first.
+ */
+export async function updateConfig(
+  leagueId: string,
+  nextRace: number,
+  payload: UpdateScoringConfigRequest,
+): Promise<LeagueScoringConfig> {
+  const { data } = await apiClient.put<LeagueScoringConfig>(
+    `/leagues/${leagueId}/config`,
+    payload,
+    { params: { nextRace } },
+  )
+  return data
+}
+
+/**
+ * Members' picks for a race session once it has locked (#215). Before the lock
+ * the API answers 403 with code NOT_LOCKED.
+ */
+export async function getLeaguePicks(leagueId: string, raceId: string, session: SessionType = 'RACE'): Promise<LeaguePicks> {
+  const { data } = await apiClient.get<LeaguePicks>(`/leagues/${leagueId}/races/${raceId}/picks`, { params: { session } })
+  return data
 }

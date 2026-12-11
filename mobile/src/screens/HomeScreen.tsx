@@ -1,39 +1,61 @@
 import React, { useCallback, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { CountdownCircleTimer } from 'react-native-countdown-circle-timer'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, Card, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
-import { getNextRace } from '@/api/f1data'
-import { getMyLeagues, getStandings } from '@/api/leagues'
+import { getCurrentSeasonCalendar, getNextRace } from '@/api/f1data'
+import { getMembers, getMyLeagues, getStandings } from '@/api/leagues'
+import { rankSummary } from '@/lib/standing'
+import { useNavigation } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { colors, spacing, typography } from '@/theme/tokens'
 import { useFocusEffect } from '@react-navigation/native'
 import { maybeAskForRating } from '@/review/ratingPrompt'
+import SeasonPicksCard from '@/components/SeasonPicksCard'
 import type { Race, League } from '@/api/types'
+
+type Nav = NativeStackNavigationProp<HomeStackParamList, 'Home'>
 
 export default function HomeScreen() {
   const { colors: c } = useTheme()
   const { user } = useAuthStore()
+  const navigation = useNavigation<Nav>()
   const [nextRace, setNextRace] = useState<Race | null>(null)
+  /** The race running now, if any (#181). /f1/races/next skips started races. */
+  const [liveRace, setLiveRace] = useState<Race | null>(null)
   const [leagueSnapshots, setLeagueSnapshots] = useState<
-    Array<{ league: League; myRank: number | null; totalPoints: number }>
+    Array<{ league: League; summary: string | null; totalPoints: number }>
   >([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
 
   const load = async () => {
     try {
-      const [race, leagues] = await Promise.all([getNextRace(), getMyLeagues().catch(() => [])])
+      const [race, leagues, calendar] = await Promise.all([
+        getNextRace(),
+        getMyLeagues().catch(() => []),
+        getCurrentSeasonCalendar().catch(() => null),
+      ])
       setNextRace(race)
+      setLiveRace(calendar?.races.find((r) => r.status === 'live') ?? null)
       const snapshots = await Promise.all(
         leagues.slice(0, 3).map(async (league: League) => {
           try {
-            const s = await getStandings(league.id)
+            const [s, members] = await Promise.all([
+              getStandings(league.id),
+              getMembers(league.id).catch(() => []),
+            ])
             const me = s.find((st) => st.userId === user?.id)
-            return { league, myRank: me?.rank ?? null, totalPoints: me?.totalPoints ?? 0 }
+            const names = new Map(members.map((m) => [m.userId, m.username]))
+            const summary = user
+              ? rankSummary(s, user.id, members.length || league.memberCount, (id) => names.get(id))
+              : null
+            return { league, summary, totalPoints: me?.totalPoints ?? 0 }
           } catch {
-            return { league, myRank: null, totalPoints: 0 }
+            return { league, summary: null, totalPoints: 0 }
           }
         })
       )
@@ -73,6 +95,22 @@ export default function HomeScreen() {
           Hey, {user?.username ?? 'Racer'}!
         </Text>
       </View>
+
+      {liveRace && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${liveRace.name} is live. Follow your picks.`}
+          onPress={() => navigation.navigate('LiveRace', { raceId: liveRace.id, raceNumber: liveRace.round })}
+        >
+          <Card style={{ ...styles.raceCard, borderColor: colors.primary, borderWidth: 1 }}>
+            <Text style={[styles.cardLabel, { color: colors.primary }]}>● LIVE NOW</Text>
+            <Text style={[styles.raceName, { color: c.textPrimary }]}>{liveRace.name}</Text>
+            <Text style={[styles.raceDetail, { color: c.textSecondary, marginBottom: 0 }]}>
+              The race is live. Follow your picks →
+            </Text>
+          </Card>
+        </Pressable>
+      )}
 
       {nextRace && (
         <Card style={styles.raceCard}>
@@ -146,30 +184,25 @@ export default function HomeScreen() {
         </Card>
       )}
 
+      <SeasonPicksCard />
+
       {leagueSnapshots.length > 0 && (
         <View style={{ marginTop: spacing.md }}>
           <Text style={[styles.cardLabel, { color: c.textMuted, marginBottom: spacing.sm }]}>MY LEAGUES</Text>
-          {leagueSnapshots.map(({ league, myRank, totalPoints }) => (
+          {leagueSnapshots.map(({ league, summary, totalPoints }) => (
             <Card key={league.id} style={{ marginBottom: spacing.sm }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View>
-                  <Text style={{ fontSize: typography.sizes.base, fontWeight: '700', color: c.textPrimary }}>
+                <View style={{ flex: 1, marginRight: spacing.sm }}>
+                  <Text style={{ fontSize: typography.sizes.base, fontWeight: '700', color: c.textPrimary }} numberOfLines={1}>
                     {league.name}
                   </Text>
-                  <Text style={{ fontSize: typography.sizes.sm, color: c.textMuted }}>
-                    {league.memberCount} members
+                  <Text style={{ fontSize: typography.sizes.sm, color: c.textMuted }} numberOfLines={2}>
+                    {summary ?? `${league.memberCount} members`}
                   </Text>
                 </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={{ fontSize: typography.sizes.xl, fontWeight: '800', color: colors.primary }}>
-                    {totalPoints} pts
-                  </Text>
-                  {myRank != null && (
-                    <Text style={{ fontSize: typography.sizes.sm, color: c.textMuted }}>
-                      Rank #{myRank}
-                    </Text>
-                  )}
-                </View>
+                <Text style={{ fontSize: typography.sizes.xl, fontWeight: '800', color: colors.primary }}>
+                  {totalPoints} pts
+                </Text>
               </View>
             </Card>
           ))}

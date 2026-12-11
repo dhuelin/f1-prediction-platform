@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { BonusBet, Prediction, SessionType, SubmitBetRequest } from './types'
+import type { BonusBet, Prediction, SeasonPicks, SessionType, SubmitBetRequest } from './types'
 
 export async function getPrediction(raceId: string, sessionType: SessionType = 'RACE'): Promise<Prediction | null> {
   try {
@@ -33,5 +33,26 @@ export async function getBets(raceId: string, sessionType: SessionType = 'RACE')
   const { data } = await apiClient.get<BonusBet[]>(`/predictions/${raceId}/bets`, {
     params: { sessionType },
   })
+  return data
+}
+
+/**
+ * Replaces all of the user's bets for this race in one request: either every
+ * bet is saved or none is. An invalid bet returns 422 with a message that
+ * starts with the bet's name.
+ */
+export async function replaceBets(raceId: string, bets: SubmitBetRequest[], sessionType: SessionType = 'RACE'): Promise<BonusBet[]> {
+  const { data } = await apiClient.put<BonusBet[]>(`/predictions/${raceId}/bets`, { bets }, { params: { sessionType } })
+  return data
+}
+
+/** Season picks for the season they are about now (#216). */
+export async function getCurrentSeasonPicks(): Promise<SeasonPicks> {
+  const { data } = await apiClient.get<SeasonPicks>('/predictions/season/current')
+  return data
+}
+
+export async function saveSeasonPicks(season: number, drivers: string[], constructors: string[]): Promise<SeasonPicks> {
+  const { data } = await apiClient.put<SeasonPicks>(`/predictions/season/${season}`, { drivers, constructors })
   return data
 }

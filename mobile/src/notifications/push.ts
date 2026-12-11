@@ -90,14 +90,15 @@ export async function registerForPushNotifications(): Promise<void> {
  * Stop pushes to this device for the signed-in user. Call before the auth
  * tokens are cleared, so the request is still authenticated.
  */
-export async function unregisterPushNotifications(): Promise<void> {
+export async function unregisterPushNotifications(signal?: AbortSignal): Promise<void> {
   tokenSubscription?.remove()
   tokenSubscription = null
   try {
     const { status } = await Notifications.getPermissionsAsync()
     if (status !== 'granted') return
     const token = await Notifications.getDevicePushTokenAsync()
-    await apiClient.delete(`/notifications/devices/${encodeURIComponent(String(token.data))}`)
+    if (signal?.aborted) return
+    await apiClient.delete(`/notifications/devices/${encodeURIComponent(String(token.data))}`, { signal })
   } catch (e) {
     console.warn('Failed to unregister push token:', e)
   }

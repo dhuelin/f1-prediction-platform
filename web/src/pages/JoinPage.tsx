@@ -96,7 +96,7 @@ export function JoinPage() {
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            Pitwall <span className="text-f1-red">Guru</span>
+            Pitwall <span className="text-brand">Guru</span>
           </h1>
           <p className="mt-2 text-text-secondary">You’re invited to a prediction league</p>
         </div>
@@ -124,7 +124,7 @@ export function JoinPage() {
                 your friends.
               </p>
               {joinError && (
-                <p className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-700 dark:text-red-400" role="alert">
+                <p className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-danger" role="alert">
                   {joinError}
                 </p>
               )}
@@ -139,7 +139,7 @@ export function JoinPage() {
                   </Button>
                   <p className="text-center text-sm text-text-secondary">
                     Already have an account?{' '}
-                    <Link to="/login" state={authState} className="text-f1-red hover:underline">
+                    <Link to="/login" state={authState} className="text-brand underline underline-offset-2">
                       Sign in
                     </Link>
                   </p>

@@ -24,6 +24,23 @@ class ProximityScoreEngineTest {
         return List.of(codes).stream().map(DriverResult::new).toList();
     }
 
+    /**
+     * The worked example in the apps' "How points work" sheet (#217;
+     * web/src/lib/scoring.ts and mobile/src/lib/scoring.ts, EXAMPLE_PICKS and
+     * EXAMPLE_RESULT). With the default rules the sheet shows 7 + 7 + 10 + 2 + 0 = 26.
+     */
+    @Test
+    void howPointsWorkExample() {
+        List<String> picks = List.of("VER", "NOR", "HAM", "LEC", "ALO");
+        List<DriverResult> result = results("NOR", "VER", "HAM", "PIA", "RUS", "LEC");   // ALO did not finish
+        assertThat(engine.scoreTopN(picks, result, DEFAULT_CONFIG)).isEqualTo(26);
+        // Row by row, as the sheet lists them.
+        assertThat(engine.scoreTopN(List.of("VER"), result, DEFAULT_CONFIG)).isEqualTo(7);
+        assertThat(engine.scoreTopN(List.of("X", "NOR"), result, DEFAULT_CONFIG)).isEqualTo(7);
+        assertThat(engine.scoreTopN(List.of("X", "X", "HAM"), result, DEFAULT_CONFIG)).isEqualTo(10);
+        assertThat(engine.scoreTopN(List.of("X", "X", "X", "LEC"), result, DEFAULT_CONFIG)).isEqualTo(2);
+    }
+
     @Test
     void exactMatch_awardsExactPoints() {
         // Predict VER 1st, VER actually 1st → 10 pts

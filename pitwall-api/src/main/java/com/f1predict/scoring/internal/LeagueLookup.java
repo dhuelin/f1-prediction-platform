@@ -47,6 +47,19 @@ public class LeagueLookup {
         return userIds.isEmpty() ? java.util.Set.of() : leagues.getLeagueIdsOfUsers(userIds);
     }
 
+    /** Catch-up points the user was granted on joining this league; 0 if not a member. */
+    public int catchUpPoints(UUID leagueId, UUID userId) {
+        return getMembers(leagueId).stream()
+            .filter(m -> m.userId().equals(userId))
+            .mapToInt(LeagueMemberData::catchUpPoints)
+            .findFirst().orElse(0);
+    }
+
+    /** Public league, or the user is a member. */
+    public boolean canView(UUID leagueId, UUID userId) {
+        return leagues.canView(leagueId, userId);
+    }
+
     public ScoringConfigData getConfig(UUID leagueId, int raceNumber) {
         return leagues.getEffectiveConfig(leagueId, raceNumber)
             .map(this::toScoringConfig)
@@ -72,7 +85,9 @@ public class LeagueLookup {
                 activeBets.path("scDeployed").asBoolean(true),
                 activeBets.path("scCount").asBoolean(true),
                 c.sprintScoringEnabled(),
-                c.maxStakePerBet()
+                c.maxStakePerBet(),
+                c.seasonPicksEnabled(),
+                c.seasonPickPoints()
             );
         } catch (Exception e) {
             log.warn("Failed to parse scoring config for league — using defaults", e);

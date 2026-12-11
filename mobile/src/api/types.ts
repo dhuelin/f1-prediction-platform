@@ -169,6 +169,8 @@ export interface LeagueMember {
 /** GET|PUT /leagues/{id}/config */
 export interface LeagueScoringConfig {
   id: string
+  /** Season of the round this version starts at (#298). */
+  effectiveFromSeason: number
   effectiveFromRace: number
   predictionDepth: number
   exactPositionPoints: number

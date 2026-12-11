@@ -15,6 +15,10 @@ public class ScoringConfig {
     @Column(nullable = false)
     private UUID leagueId;
 
+    /** Season of the round this version starts at (#298). */
+    @Column(nullable = false)
+    private int effectiveFromSeason = java.time.Year.now().getValue();
+
     @Column(nullable = false)
     private int effectiveFromRace = 1;
 
@@ -55,6 +59,9 @@ public class ScoringConfig {
 
     public int getEffectiveFromRace() { return effectiveFromRace; }
     public void setEffectiveFromRace(int effectiveFromRace) { this.effectiveFromRace = effectiveFromRace; }
+
+    public int getEffectiveFromSeason() { return effectiveFromSeason; }
+    public void setEffectiveFromSeason(int effectiveFromSeason) { this.effectiveFromSeason = effectiveFromSeason; }
 
     public int getPredictionDepth() { return predictionDepth; }
     public void setPredictionDepth(int predictionDepth) { this.predictionDepth = predictionDepth; }

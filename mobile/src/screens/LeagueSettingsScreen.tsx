@@ -6,7 +6,7 @@ import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, Card, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { getConfig, updateConfig } from '@/api/leagues'
-import { getCurrentSeasonCalendar } from '@/api/f1data'
+import { getCurrentSeasonCalendar, getSeasonCalendar } from '@/api/f1data'
 import { spacing, typography } from '@/theme/tokens'
 import type { LeagueScoringConfig } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
@@ -86,9 +86,13 @@ export default function LeagueSettingsScreen() {
       // Rules change from the first race whose predictions haven't locked (the
       // sprint locks first on a sprint weekend), so a weekend already predicted
       // keeps its rules. The server enforces the same.
+      // Between seasons that is next season's round 1, once its calendar is out (#298).
       const now = Date.now()
-      const races = [...cal.races].sort((a, b) => a.round - b.round)
-      const upcoming = races.find(r => new Date(r.sprintLockDateTime ?? r.qualifyingDateTime).getTime() > now)
+      const firstOpen = (races: typeof cal.races) => [...races]
+        .sort((a, b) => a.round - b.round)
+        .find(r => new Date(r.sprintLockDateTime ?? r.qualifyingDateTime).getTime() > now)
+      let upcoming = firstOpen(cal.races)
+      if (!upcoming) upcoming = firstOpen((await getSeasonCalendar(cal.season + 1)).races)
       setNextRace(upcoming ? { round: upcoming.round, name: upcoming.name } : null)
     } catch {
       setLoadError('Couldn’t load the scoring rules. Check your connection and try again.')

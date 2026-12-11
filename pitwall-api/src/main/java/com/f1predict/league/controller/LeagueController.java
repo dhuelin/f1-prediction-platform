@@ -1,6 +1,7 @@
 package com.f1predict.league.controller;
 
 import com.f1predict.f1data.service.OpenRounds;
+import java.time.Year;
 import com.f1predict.league.dto.*;
 import com.f1predict.league.service.LeagueService;
 import jakarta.validation.Valid;
@@ -94,7 +95,10 @@ public class LeagueController {
                 || (open.state() == OpenRounds.State.OPEN && nextRace < open.round())) {
             throw new IllegalArgumentException("Rule changes start at the next race that hasn't locked");
         }
-        return leagueService.updateConfig(leagueId, userId, request, nextRace);
+        // The round is in the open round's season, which between seasons is
+        // next season (#298). No calendar loaded: this year.
+        int season = open.state() == OpenRounds.State.OPEN ? open.season() : Year.now().getValue();
+        return leagueService.updateConfig(leagueId, userId, request, season, nextRace);
     }
 
     // #163 — List league members with usernames

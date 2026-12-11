@@ -27,7 +27,8 @@ public interface LeagueDirectory {
      * earliest config when a change is scheduled but not yet effective, and is
      * empty only when the league has no config rows at all.
      */
-    Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int raceNumber);
+    /** The league's rules for a season's round (#298). */
+    Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int season, int raceNumber);
 
     /** Every league that at least one of these users is a member of. */
     Set<UUID> getLeagueIdsOfUsers(Collection<UUID> userIds);

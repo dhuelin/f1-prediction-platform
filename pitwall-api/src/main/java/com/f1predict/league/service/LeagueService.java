@@ -236,13 +236,14 @@ public class LeagueService implements LeagueDirectory {
         leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
         ScoringConfig config = configRepository
-            .findTopByLeagueIdOrderByEffectiveFromRaceDesc(leagueId)
+            .findTopByLeagueIdOrderByEffectiveFromSeasonDescEffectiveFromRaceDesc(leagueId)
             .orElseThrow(() -> new NoSuchElementException("No scoring config found"));
         return toConfigResponse(config);
     }
 
     @Transactional
-    public ScoringConfigResponse updateConfig(UUID leagueId, UUID adminUserId, UpdateScoringConfigRequest req, int nextRaceNumber) {
+    public ScoringConfigResponse updateConfig(UUID leagueId, UUID adminUserId, UpdateScoringConfigRequest req,
+                                              int season, int nextRaceNumber) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
         if (!league.getAdminUserId().equals(adminUserId)) {
@@ -254,15 +255,16 @@ public class LeagueService implements LeagueDirectory {
         }
         // Copy current config as baseline
         ScoringConfig current = configRepository
-            .findTopByLeagueIdOrderByEffectiveFromRaceDesc(leagueId)
+            .findTopByLeagueIdOrderByEffectiveFromSeasonDescEffectiveFromRaceDesc(leagueId)
             .orElse(new ScoringConfig());
 
         // A second edit before the same race replaces the first: one version per
-        // (league, race), which the table's unique key requires anyway.
+        // (league, season, race), which the table's unique key requires anyway.
         ScoringConfig config = configRepository
-            .findByLeagueIdAndEffectiveFromRace(leagueId, nextRaceNumber)
+            .findByLeagueIdAndEffectiveFromSeasonAndEffectiveFromRace(leagueId, season, nextRaceNumber)
             .orElseGet(ScoringConfig::new);
         config.setLeagueId(leagueId);
+        config.setEffectiveFromSeason(season);
         config.setEffectiveFromRace(nextRaceNumber);
 
         config.setPredictionDepth(req.predictionDepth() != null ? req.predictionDepth() : current.getPredictionDepth());
@@ -356,6 +358,7 @@ public class LeagueService implements LeagueDirectory {
     private ScoringConfigResponse toConfigResponse(ScoringConfig c) {
         return new ScoringConfigResponse(
             c.getId(),
+            c.getEffectiveFromSeason(),
             c.getEffectiveFromRace(),
             c.getPredictionDepth(),
             c.getExactPositionPoints(),
@@ -471,10 +474,9 @@ public class LeagueService implements LeagueDirectory {
     }
 
     @Override
-    public Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int raceNumber) {
-        return configRepository
-            .findTopByLeagueIdAndEffectiveFromRaceLessThanEqualOrderByEffectiveFromRaceDesc(leagueId, raceNumber)
-            .or(() -> configRepository.findTopByLeagueIdOrderByEffectiveFromRaceAsc(leagueId))
+    public Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int season, int raceNumber) {
+        return configRepository.findInForceAt(leagueId, season, raceNumber).stream().findFirst()
+            .or(() -> configRepository.findTopByLeagueIdOrderByEffectiveFromSeasonAscEffectiveFromRaceAsc(leagueId))
             .map(c -> new LeagueScoringConfig(
                 c.getPredictionDepth(),
                 c.getExactPositionPoints(),

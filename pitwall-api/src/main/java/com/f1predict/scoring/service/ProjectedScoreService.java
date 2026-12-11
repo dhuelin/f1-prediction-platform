@@ -77,7 +77,7 @@ public class ProjectedScoreService {
             return List.of();
         }
 
-        ScoringConfigData config = leagueLookup.getConfig(leagueId, raceNumber);
+        ScoringConfigData config = leagueLookup.getConfigForRace(leagueId, raceId, raceNumber);
 
         Map<UUID, String> usernames = auth
                 .getUsers(members.stream().map(LeagueMemberData::userId).toList())

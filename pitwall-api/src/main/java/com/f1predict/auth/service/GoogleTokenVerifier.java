@@ -29,6 +29,10 @@ public class GoogleTokenVerifier {
      */
     public GoogleTokenVerifier(@Value("${oauth2.google.client-id}") String clientIds) throws Exception {
         this.clientIds = parseClientIds(clientIds);
+        if (this.clientIds.isEmpty()) {
+            org.slf4j.LoggerFactory.getLogger(GoogleTokenVerifier.class)
+                .warn("GOOGLE_CLIENT_ID is not set: every Google sign-in will be rejected");
+        }
         JWKSource<SecurityContext> jwkSource = new RemoteJWKSet<>(
             new URL("https://www.googleapis.com/oauth2/v3/certs"));
         var keySelector = new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, jwkSource);
@@ -42,7 +46,8 @@ public class GoogleTokenVerifier {
         return new GoogleClaims(
             claims.getSubject(),
             (String) claims.getClaim("email"),
-            (String) claims.getClaim("name")
+            (String) claims.getClaim("name"),
+            isTrue(claims.getClaim("email_verified"))
         );
     }
 
@@ -57,13 +62,18 @@ public class GoogleTokenVerifier {
     /** Audience must be one of our client IDs, and the issuer must be Google. */
     static void checkClaims(JWTClaimsSet claims, Set<String> clientIds) {
         List<String> audience = claims.getAudience();
-        if (audience == null || audience.stream().noneMatch(clientIds::contains)) {
+        if (audience == null || audience.stream().noneMatch(a -> a != null && clientIds.contains(a))) {
             throw new IllegalArgumentException("Token audience mismatch");
         }
-        if (!ISSUERS.contains(claims.getIssuer())) {
+        if (claims.getIssuer() == null || !ISSUERS.contains(claims.getIssuer())) {
             throw new IllegalArgumentException("Token issuer mismatch");
         }
     }
 
-    public record GoogleClaims(String subject, String email, String name) {}
+    /** Providers send email_verified as a boolean or as the string "true". */
+    static boolean isTrue(Object claim) {
+        return Boolean.TRUE.equals(claim) || "true".equalsIgnoreCase(String.valueOf(claim));
+    }
+
+    public record GoogleClaims(String subject, String email, String name, boolean emailVerified) {}
 }

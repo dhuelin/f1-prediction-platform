@@ -11,6 +11,7 @@ import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.publisher.F1EventPublisher;
 import com.f1predict.f1data.repository.RaceRepository;
 import com.f1predict.f1data.repository.RaceResultRepository;
+import com.f1predict.f1data.repository.SessionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -42,12 +43,14 @@ public class ResultAmendmentService {
     private final Clock clock;
     private final RaceRepository raceRepository;
     private final RaceResultRepository raceResultRepository;
+    private final SessionRepository sessionRepository;
     private final F1EventPublisher eventPublisher;
     private final TransactionTemplate tx;
 
     public ResultAmendmentService(F1Feed feed,
                                   RaceRepository raceRepository,
                                   RaceResultRepository raceResultRepository,
+                                  SessionRepository sessionRepository,
                                   F1EventPublisher eventPublisher,
                                   Clock clock,
                                   PlatformTransactionManager transactionManager) {
@@ -55,6 +58,7 @@ public class ResultAmendmentService {
         this.clock = clock;
         this.raceRepository = raceRepository;
         this.raceResultRepository = raceResultRepository;
+        this.sessionRepository = sessionRepository;
         this.eventPublisher = eventPublisher;
         this.tx = new TransactionTemplate(transactionManager);
     }
@@ -122,8 +126,10 @@ public class ResultAmendmentService {
                 RaceResultFinalEvent.DriverStatus.valueOf(row.getStatus().name())));
         }
         log.info("Results of {} {} amended ({}); re-scoring", race.getId(), type, reason);
-        // Jolpica has no safety-car count; ingestion sends 0 too, so bets score the same way.
+        // The safety-car count stored at ingestion (#250), so a re-score keeps those bets as they were.
+        int safetyCars = sessionRepository.findByRaceIdAndSessionType(race.getId(), type).stream()
+            .findFirst().map(Session::safetyCarsOrUnknown).orElse(RaceResultFinalEvent.SAFETY_CARS_UNKNOWN);
         return new ResultAmendedEvent(race.getId(), SessionCompleteEvent.SessionType.valueOf(type.name()),
-            classification, reason, fastestLapDriver, 0);
+            classification, reason, fastestLapDriver, safetyCars);
     }
 }

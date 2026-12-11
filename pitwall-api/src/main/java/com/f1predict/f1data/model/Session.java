@@ -37,6 +37,22 @@ public class Session {
     @Enumerated(EnumType.STRING)
     private Ruling ruling = Ruling.NORMAL;
 
+    /** Safety cars deployed in a race or sprint, from OpenF1; null = not known (#250). */
+    private Integer safetyCars;
+
+    public Integer getSafetyCars() {
+        return safetyCars;
+    }
+
+    public void setSafetyCars(Integer safetyCars) {
+        this.safetyCars = safetyCars;
+    }
+
+    /** For events: the stored count, or RaceResultFinalEvent.SAFETY_CARS_UNKNOWN. */
+    public int safetyCarsOrUnknown() {
+        return safetyCars != null ? safetyCars : com.f1predict.common.events.RaceResultFinalEvent.SAFETY_CARS_UNKNOWN;
+    }
+
     public enum SessionType { QUALIFYING, RACE, SPRINT, SPRINT_SHOOTOUT }
 
     public enum Ruling { NORMAL, HALF_POINTS, CANCELLED }

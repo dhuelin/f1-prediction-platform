@@ -152,7 +152,7 @@ jobs:
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} "REQUIRED_IDS='${REQUIRED_IDS}' bash -s" <<'SH'
             set -euo pipefail
             cd /opt/f1predict
-            current=$(grep -m1 '^GOOGLE_CLIENT_ID=' .env | cut -d= -f2- | tr -d '"' || true)
+            current=$(grep -m1 '^GOOGLE_CLIENT_ID=' .env | cut -d= -f2- | tr -d "\"' \r" || true)
             ids=$(echo "${current},${REQUIRED_IDS// /,}" | tr ',' '\n' | sed '/^$/d' | awk '!seen[$0]++' | paste -sd, -)
             if [ "$ids" = "$current" ]; then
               echo "  GOOGLE_CLIENT_ID: already complete"
@@ -236,7 +236,7 @@ jobs:
               DUPES=$(docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc "
                 SELECT string_agg(ids, '"'"'; '"'"') FROM (
                   SELECT string_agg(id::text, '"'"','"'"') AS ids FROM users
-                  GROUP BY lower(trim(email)) HAVING count(*) > 1) d" | tr -d "\r")
+                  GROUP BY lower(trim(email)) HAVING count(*) > 1) d" | tr -d "\r" || true)
               if [ -n "$DUPES" ]; then
                 echo "::warning::Accounts sharing an email (ignoring case), user ids: $DUPES. Merge them by hand."
               else

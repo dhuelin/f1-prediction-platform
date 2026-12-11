@@ -18,33 +18,6 @@
   --radius-xl: 1rem;
   --radius-2xl: 1.5rem;
   --radius-full: 9999px;
-
-  --color-bg: rgb(var(--c-bg));
-  --color-surface: rgb(var(--c-surface));
-  --color-surface-raised: rgb(var(--c-surface-raised));
-  --color-surface-3: rgb(var(--c-surface-3));
-  --color-border: rgb(var(--c-border));
-  --color-border-strong: rgb(var(--c-border-strong));
-  --color-text-primary: rgb(var(--c-text-primary));
-  --color-text-secondary: rgb(var(--c-text-secondary));
-  --color-text-muted: rgb(var(--c-text-muted));
-  --color-brand-fill: rgb(var(--c-brand-fill));
-  --color-brand-fill-hover: rgb(var(--c-brand-fill-hover));
-  --color-brand-fill-pressed: rgb(var(--c-brand-fill-pressed));
-  --color-brand-text: rgb(var(--c-brand-text));
-  --color-brand-tint: rgb(var(--c-brand-tint));
-  --color-success: rgb(var(--c-success));
-  --color-success-tint: rgb(var(--c-success-tint));
-  --color-warning: rgb(var(--c-warning));
-  --color-warning-tint: rgb(var(--c-warning-tint));
-  --color-info: rgb(var(--c-info));
-  --color-info-tint: rgb(var(--c-info-tint));
-  --color-danger: rgb(var(--c-danger));
-  --color-purple: rgb(var(--c-purple));
-  --color-gold: rgb(var(--c-gold));
-  --color-silver: rgb(var(--c-silver));
-  --color-bronze: rgb(var(--c-bronze));
-  --color-card-border: rgb(var(--c-card-border));
 }
 
 /* ============================================================
@@ -92,7 +65,7 @@
   --c-surface-raised: 247 248 250; /* #F7F8FA */
   --c-surface-3: 236 238 241; /* #ECEEF1 */
   --c-border: 225 228 232; /* #E1E4E8 */
-  --c-border-strong: 138 146 157; /* #8A929D */
+  --c-border-strong: 124 133 144; /* #7C8590: 3.2:1 on surface-raised */
   --c-text-primary: 13 15 17; /* #0D0F11 */
   --c-text-secondary: 74 82 92; /* #4A525C */
   --c-text-muted: 98 107 119; /* #626B77 */
@@ -146,4 +119,37 @@
   --c-bronze: 224 145 90; /* #E0915A */
   --c-card-border: 21 24 28; /* #15181C */
   color: rgb(var(--c-text-primary));
+}
+
+/* Plain-CSS aliases, declared on every theme scope so they follow it. */
+:root,
+.dark,
+.light,
+.ink {
+  --color-bg: rgb(var(--c-bg));
+  --color-surface: rgb(var(--c-surface));
+  --color-surface-raised: rgb(var(--c-surface-raised));
+  --color-surface-3: rgb(var(--c-surface-3));
+  --color-border: rgb(var(--c-border));
+  --color-border-strong: rgb(var(--c-border-strong));
+  --color-text-primary: rgb(var(--c-text-primary));
+  --color-text-secondary: rgb(var(--c-text-secondary));
+  --color-text-muted: rgb(var(--c-text-muted));
+  --color-brand-fill: rgb(var(--c-brand-fill));
+  --color-brand-fill-hover: rgb(var(--c-brand-fill-hover));
+  --color-brand-fill-pressed: rgb(var(--c-brand-fill-pressed));
+  --color-brand-text: rgb(var(--c-brand-text));
+  --color-brand-tint: rgb(var(--c-brand-tint));
+  --color-success: rgb(var(--c-success));
+  --color-success-tint: rgb(var(--c-success-tint));
+  --color-warning: rgb(var(--c-warning));
+  --color-warning-tint: rgb(var(--c-warning-tint));
+  --color-info: rgb(var(--c-info));
+  --color-info-tint: rgb(var(--c-info-tint));
+  --color-danger: rgb(var(--c-danger));
+  --color-purple: rgb(var(--c-purple));
+  --color-gold: rgb(var(--c-gold));
+  --color-silver: rgb(var(--c-silver));
+  --color-bronze: rgb(var(--c-bronze));
+  --color-card-border: rgb(var(--c-card-border));
 }

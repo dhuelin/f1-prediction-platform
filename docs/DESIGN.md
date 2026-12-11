@@ -68,11 +68,11 @@ the same values. On the web they are RGB channels, so opacity modifiers work
 | `surface` | #15181C | #FFFFFF | Cards, bars |
 | `surface-raised` | #1D2126 | #F7F8FA | Rows on cards, inputs, hover |
 | `surface-3` | #262B32 | #ECEEF1 | Pressed, chips, secondary buttons |
-| `border` / `border-strong` | #2A2F36 / #6B7480 | #E1E4E8 / #8A929D | Hairlines / inputs and outline buttons |
+| `border` / `border-strong` | #2A2F36 / #6B7480 | #E1E4E8 / #7C8590 | Hairlines / inputs and outline buttons |
 | `text-primary` / `-secondary` / `-muted` | #F4F5F7 / #AEB5BF / #8C95A1 | #0D0F11 / #4A525C / #626B77 | Text |
 | `brand-fill` | #E8002D | #E8002D | Primary button, Live, the "you" edge |
 | `text-brand`, `brand-tint` | #FF5C72, #2A1218 | #C00024, #FDECEF | Red as text, tinted rows |
-| `success`, `warning`, `info`, `danger` (+ `-tint`) | #3DDC84, #FFB224, #6BB1FF, #FF6B6B | #137A3F, #8F5200, #1B5FD1, #B91C1C | Status text on a tint |
+| `success`, `warning`, `info` (+ `-tint`), `danger` | #3DDC84, #FFB224, #6BB1FF, #FF6B6B | #137A3F, #8F5200, #1B5FD1, #B91C1C | Status text on a tint |
 | `purple` | #B99AFF | #6B3FD4 | Fastest lap only |
 | `gold` / `silver` / `bronze` | #F5C542 / #C9D0D9 / #E0915A | #7A5A00 / #5B6470 / #9A4E1C | Ranks 1 to 3 |
 
@@ -80,8 +80,8 @@ the same values. On the web they are RGB channels, so opacity modifiers work
   Tailwind shades, for text and for new tints.
 - **Red is rationed**: one `brand-fill` button per screen (the main action)
   plus the Live badge. Points are neutral numerals; gains are `success`.
-  Destructive buttons are outlines (`danger`); only the confirmation dialog
-  stresses them.
+  Destructive buttons are outlines (`danger`); only the confirming button in a
+  confirmation dialog is filled (`danger-solid`).
 - Elevation is by surface level. Cards have no shadow, and a border only in
   light mode; shadows (`shadow-overlay`) are for menus, sheets, toasts and
   sticky bars.
@@ -96,8 +96,8 @@ the same values. On the web they are RGB channels, so opacity modifiers work
   labels. Web: `font-display`. Mobile: `typography.display`, `displayBold`,
   `displayItalic`.
 - **Text: Inter** on the web (400/500/600); the system font on mobile.
-- Numbers use tabular figures. Minimum text size 13 px (12 for section labels).
-- Radius: 8 chips and inputs, 12 buttons and rows, 16 cards, 24 hero.
+- Numbers use tabular figures. Minimum text size 13 px (12 for section labels and badges, 11 for tab labels).
+- Radius: 8 chips, 12 buttons, inputs and rows, 16 cards, 24 hero.
 - Icons: one outline set (Lucide paths, 24 px grid, 1.75 px stroke). No emoji,
   no text glyphs as icons.
 

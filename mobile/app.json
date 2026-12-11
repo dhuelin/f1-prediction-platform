@@ -44,8 +44,7 @@
           "ios": { "deploymentTarget": "16.4" }
         }
       ],
-      ["./plugins/withPodsDeploymentTarget", { "target": "16.4" }],
-      "expo-font"
+      ["./plugins/withPodsDeploymentTarget", { "target": "16.4" }]
     ],
     "extra": {
       "eas": { "projectId": "YOUR_EAS_PROJECT_ID" }

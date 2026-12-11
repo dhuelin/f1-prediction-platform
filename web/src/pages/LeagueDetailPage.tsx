@@ -627,7 +627,7 @@ export function LeagueDetailPage() {
               <Button variant="secondary" size="sm" onClick={() => setConfirmLeaveOpen(false)}>
                 Cancel
               </Button>
-              <Button variant="danger" size="sm" loading={leaving} onClick={() => void handleLeave()}>
+              <Button variant="danger-solid" size="sm" loading={leaving} onClick={() => void handleLeave()}>
                 {isAdmin ? 'Delete league' : 'Leave'}
               </Button>
             </div>
@@ -684,7 +684,7 @@ export function LeagueDetailPage() {
               Cancel
             </Button>
             <Button
-              variant="danger"
+              variant="danger-solid"
               size="sm"
               loading={removingId === confirmRemoveUserId}
               onClick={() => {

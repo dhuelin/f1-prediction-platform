@@ -479,7 +479,7 @@ export function ProfilePage() {
               Cancel
             </Button>
             <Button
-              variant="danger"
+              variant="danger-solid"
               size="sm"
               loading={deleting}
               disabled={deleteConfirm !== 'DELETE'}

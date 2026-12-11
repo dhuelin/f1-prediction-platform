@@ -12,7 +12,7 @@ export const colors = {
   borderStrong: '#6B7480',    // input and outlined-button borders (3.8:1 on surface)
   primary: '#E8002D',         // brand red: one primary action per screen, and Live
   primaryHover: '#C40026',
-  accent: '#E8002D',          // Live is the brand red everywhere (was orange)
+  accent: '#FFB224',          // close calls and "locks soon" (same as warning); Live is `primary`
   brandText: '#FF5C72',       // red as text: 6.0:1 on surface
   brandTint: '#2A1218',
   textPrimary: '#F4F5F7',
@@ -35,7 +35,7 @@ export const colors = {
   surfaceElevatedLight: '#F7F8FA',
   surface3Light: '#ECEEF1',
   borderLight: '#E1E4E8',
-  borderStrongLight: '#8A929D',
+  borderStrongLight: '#7C8590',
   brandTextLight: '#C00024',
   brandTintLight: '#FDECEF',
   textPrimaryLight: '#0D0F11',

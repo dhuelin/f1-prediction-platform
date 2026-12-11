@@ -2,7 +2,7 @@ import React from 'react'
 import { Link, type LinkProps } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger'
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'danger-solid'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -16,8 +16,8 @@ const disabledClasses = 'disabled:opacity-40 disabled:cursor-not-allowed'
 
 /**
  * One red fill per screen: `primary` is the screen's main action. `danger` is
- * an outline, so a destructive action never looks like the main one; the
- * confirmation dialog is where it gets its emphasis.
+ * an outline, so a destructive action never looks like the main one;
+ * `danger-solid` is for the confirming button inside a confirmation dialog.
  */
 const variantClasses: Record<ButtonVariant, string> = {
   primary: [
@@ -43,6 +43,11 @@ const variantClasses: Record<ButtonVariant, string> = {
   danger: [
     'bg-transparent text-brand border border-brand',
     'hover:bg-brand-tint active:bg-brand-tint',
+    disabledClasses,
+  ].join(' '),
+  'danger-solid': [
+    'bg-brand-fill text-white border border-transparent',
+    'hover:bg-brand-fill-hover active:bg-brand-fill-pressed',
     disabledClasses,
   ].join(' '),
 }

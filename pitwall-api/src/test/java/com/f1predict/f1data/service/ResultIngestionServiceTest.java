@@ -25,6 +25,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,10 +46,12 @@ class ResultIngestionServiceTest {
     ResultIngestionService service;
     Race race;
     List<RaceResult> stored = new ArrayList<>();
+    /** What OpenF1 says about safety cars. */
+    OptionalInt safetyCars = OptionalInt.of(2);
 
     @BeforeEach
     void setUp() {
-        service = new ResultIngestionService(feed, sessionRepository, raceResultRepository,
+        service = new ResultIngestionService(feed, (season, type, at) -> safetyCars, sessionRepository, raceResultRepository,
             eventPublisher, transactionManager, Clock.fixed(NOW, ZoneOffset.UTC));
         race = new Race();
         race.setId("2026-01");
@@ -111,6 +114,35 @@ class ResultIngestionServiceTest {
         assertThat(fin.getValue().results()).extracting(RaceResultFinalEvent.DriverResult::driverCode)
             .containsExactly("RUS", "ANT", "LEC");
         assertThat(fin.getValue().fastestLapDriver()).isEqualTo("ANT");
+        assertThat(fin.getValue().safetyCarsDeployed()).isEqualTo(2);
+        assertThat(session.getSafetyCars()).isEqualTo(2);
+    }
+
+    @Test
+    void race_withoutASafetyCarCountYet_waits() {
+        safetyCars = OptionalInt.empty();
+        Session session = due(Session.SessionType.RACE, Duration.ofHours(3));
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE)).thenReturn(List.of(
+            result("1", "RUS", "Finished", false)));
+
+        assertThat(service.closeFinishedSessions()).isZero();
+        assertThat(session.isCompleted()).isFalse();
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void race_stillWithoutASafetyCarCount_closesWithItUnknown() {
+        safetyCars = OptionalInt.empty();
+        Session session = due(Session.SessionType.RACE, Duration.ofHours(5));
+        storeSaved();
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE)).thenReturn(List.of(
+            result("1", "RUS", "Finished", false)));
+
+        assertThat(service.closeFinishedSessions()).isEqualTo(1);
+        assertThat(session.getSafetyCars()).isNull();
+        ArgumentCaptor<RaceResultFinalEvent> fin = ArgumentCaptor.forClass(RaceResultFinalEvent.class);
+        verify(eventPublisher).publishRaceResultFinal(fin.capture());
+        assertThat(fin.getValue().safetyCarsDeployed()).isEqualTo(RaceResultFinalEvent.SAFETY_CARS_UNKNOWN);
     }
 
     @Test

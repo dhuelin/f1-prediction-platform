@@ -1,5 +1,6 @@
 package com.f1predict.f1data.controller;
 
+import com.f1predict.f1data.client.SafetyCars;
 import com.f1predict.f1data.client.OpenF1Client;
 import com.f1predict.f1data.dto.openf1.OpenF1LapDto;
 import com.f1predict.f1data.dto.openf1.OpenF1RaceControlDto;
@@ -75,14 +76,8 @@ public class LiveController {
         } catch (Exception e) {
             rcMessages = List.of();
         }
-        int scCount = (int) rcMessages.stream()
-                .filter(m -> m.flag() != null && m.flag().equalsIgnoreCase("SAFETY_CAR"))
-                .filter(m -> m.message() != null && m.message().toUpperCase().contains("DEPLOYED"))
-                .count();
-        int vscCount = (int) rcMessages.stream()
-                .filter(m -> m.flag() != null && m.flag().equalsIgnoreCase("VIRTUAL_SAFETY_CAR"))
-                .filter(m -> m.message() != null && m.message().toUpperCase().contains("DEPLOYED"))
-                .count();
+        int scCount = SafetyCars.count(rcMessages);
+        int vscCount = SafetyCars.virtualCount(rcMessages);
 
         // Fastest lap holder from laps data
         String fastestLapCode = null;

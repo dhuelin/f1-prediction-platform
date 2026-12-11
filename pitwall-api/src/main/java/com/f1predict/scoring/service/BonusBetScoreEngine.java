@@ -41,6 +41,8 @@ public class BonusBetScoreEngine {
         int remaining = Math.max(0, availablePoints);
         for (BetData bet : bets) {
             if (!isBetTypeEnabled(bet.betType(), config)) continue;
+            // Unknown safety-car count: the bet is void, its stake neither won nor lost (#250).
+            if (bet.betType().startsWith("SC_") && result.safetyCarsDeployed() < 0) continue;
             int stake = Math.max(0, bet.stake());
             if (config.maxStakePerBet() != null) stake = Math.min(stake, config.maxStakePerBet());
             stake = Math.min(stake, remaining);

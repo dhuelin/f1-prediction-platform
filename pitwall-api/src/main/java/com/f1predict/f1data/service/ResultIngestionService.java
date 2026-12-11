@@ -3,6 +3,7 @@ package com.f1predict.f1data.service;
 import com.f1predict.common.events.RaceResultFinalEvent;
 import com.f1predict.common.events.SessionCompleteEvent;
 import com.f1predict.f1data.client.F1Feed;
+import com.f1predict.f1data.client.SafetyCarSource;
 import com.f1predict.f1data.dto.jolpica.JolpicaResultDto;
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.RaceResult;
@@ -22,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /**
@@ -45,8 +47,14 @@ public class ResultIngestionService {
     public static final Duration SHOOTOUT_CLOSE_AFTER = Duration.ofMinutes(90);
     /** Stop polling a session that never got results (cancelled, or a feed gap) after this long. */
     static final Duration GIVE_UP_AFTER = Duration.ofDays(4);
+    /**
+     * Wait this long after a race or sprint starts for its safety-car count
+     * before closing it without one (safety-car bets are then void, #250).
+     */
+    static final Duration WAIT_FOR_SAFETY_CARS = Duration.ofHours(4);
 
     private final F1Feed feed;
+    private final SafetyCarSource safetyCars;
     private final SessionRepository sessionRepository;
     private final RaceResultRepository raceResultRepository;
     private final F1EventPublisher eventPublisher;
@@ -54,12 +62,14 @@ public class ResultIngestionService {
     private final Clock clock;
 
     public ResultIngestionService(F1Feed feed,
+                                  SafetyCarSource safetyCars,
                                   SessionRepository sessionRepository,
                                   RaceResultRepository raceResultRepository,
                                   F1EventPublisher eventPublisher,
                                   PlatformTransactionManager transactionManager,
                                   Clock clock) {
         this.feed = feed;
+        this.safetyCars = safetyCars;
         this.sessionRepository = sessionRepository;
         this.raceResultRepository = raceResultRepository;
         this.eventPublisher = eventPublisher;
@@ -123,12 +133,25 @@ public class ResultIngestionService {
                 .stream().filter(r -> r.driver() != null && r.driver().code() != null).toList();
             if (results.isEmpty()) return List.of();
         }
+        Integer scCount = null;
+        if (session.type() == Session.SessionType.RACE || session.type() == Session.SessionType.SPRINT) {
+            OptionalInt sc = safetyCars.count(session.season(), session.type(), session.scheduledAt());
+            if (sc.isPresent()) {
+                scCount = sc.getAsInt();
+            } else if (now.isBefore(session.scheduledAt().plus(WAIT_FOR_SAFETY_CARS))) {
+                return List.of();   // try again on the next poll
+            } else {
+                log.warn("Closing {} {} without a safety-car count; safety-car bets are void",
+                    session.raceId(), session.type());
+            }
+        }
         List<JolpicaResultDto> fetched = results;
-        List<Object> events = tx.execute(status -> store(session.id(), fetched, now));
+        Integer safetyCarCount = scCount;
+        List<Object> events = tx.execute(status -> store(session.id(), fetched, safetyCarCount, now));
         return events != null ? events : List.of();
     }
 
-    private List<Object> store(UUID sessionId, List<JolpicaResultDto> results, Instant now) {
+    private List<Object> store(UUID sessionId, List<JolpicaResultDto> results, Integer safetyCarCount, Instant now) {
         Session session = sessionRepository.findById(sessionId).orElse(null);
         if (session == null || session.isCompleted()) return List.of();
         Race race = session.getRace();
@@ -164,6 +187,7 @@ public class ResultIngestionService {
 
         session.setCompleted(true);
         session.setCompletedAt(now);
+        session.setSafetyCars(safetyCarCount);
         sessionRepository.save(session);
 
         SessionCompleteEvent.SessionType eventType = SessionCompleteEvent.SessionType.valueOf(type.name());
@@ -171,9 +195,9 @@ public class ResultIngestionService {
         events.add(new SessionCompleteEvent(race.getId(), eventType,
             String.valueOf(race.getSeason()), race.getRound()));
         if (type == Session.SessionType.RACE || type == Session.SessionType.SPRINT) {
-            // Jolpica has neither safety-car counts nor a partial-distance flag; see #192.
+            // Jolpica has no partial-distance flag (#192); safety cars come from OpenF1 (#250).
             events.add(new RaceResultFinalEvent(race.getId(), eventType, driverResults,
-                false, fastestLapDriver, 0));
+                false, fastestLapDriver, session.safetyCarsOrUnknown()));
         }
         log.info("Closed {} {} with {} results", race.getId(), type, driverResults.size());
         return events;

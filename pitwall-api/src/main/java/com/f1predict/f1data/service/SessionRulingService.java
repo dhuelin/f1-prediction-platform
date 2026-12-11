@@ -87,7 +87,7 @@ public class SessionRulingService {
                     RaceResultFinalEvent.DriverStatus.valueOf(row.getStatus().name())));
             }
             return new ResultAmendedEvent(raceId, SessionCompleteEvent.SessionType.valueOf(type.name()),
-                classification, "RULING_" + ruling.name(), fastestLap, 0);
+                classification, "RULING_" + ruling.name(), fastestLap, session.safetyCarsOrUnknown());
         });
         if (event != null) eventPublisher.publishResultAmended(event);   // after commit
         return new Outcome(raceId, type, ruling, event != null);

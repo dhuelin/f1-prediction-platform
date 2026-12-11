@@ -225,6 +225,7 @@ export default function PredictScreen() {
       setSavedCodes(null)
       setSavedBets([])
       setShowSummary(false)
+      setStep('top')
       const st: SessionType = r?.sprintWeekend ? sessionRef.current : 'RACE'
       setSession(st)
       if (r) {
@@ -417,7 +418,7 @@ export default function PredictScreen() {
     <View style={styles.header}>
       <View style={{ flex: 1 }}>
         {eyebrow && <Text maxFontSizeMultiplier={1.3} style={[styles.eyebrow, { color: c.textMuted }]}>{eyebrow}</Text>}
-        <Text style={[styles.headerTitle, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} numberOfLines={1} accessibilityRole="header">{title}</Text>
+        <Text style={[styles.headerTitle, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6} accessibilityRole="header">{title}</Text>
       </View>
       {isLocked && <Badge label={t('predict.locked')} variant="warning" />}
       {savedCodes && savedCodes.length > 0 && (
@@ -476,7 +477,7 @@ export default function PredictScreen() {
   const eyebrow = isSprint ? t('predict.roundSprint', { round: race.round }) : t('predict.round', { round: race.round })
 
   // Selected is neutral (a stronger border and fill): red is for the primary action and Live.
-  const chip = (label: string, on: boolean, onPress: () => void, opts: { disabled?: boolean; a11y?: string; code?: boolean } = {}) => (
+  const chip = (label: string, on: boolean, onPress: () => void, opts: { disabled?: boolean; a11y?: string; code?: boolean; check?: boolean } = {}) => (
     <Pressable
       key={label}
       onPress={onPress}
@@ -486,6 +487,7 @@ export default function PredictScreen() {
       accessibilityLabel={opts.a11y ?? label}
       style={[styles.chip, { borderColor: on ? c.textPrimary : c.border, backgroundColor: on ? c.surface3 : c.surface, opacity: opts.disabled ? 0.4 : 1 }]}
     >
+      {on && opts.check && <Icon name="check" color={c.textPrimary} size={14} />}
       <Text maxFontSizeMultiplier={1.3} style={[opts.code ? styles.chipCode : styles.chipText, { color: on ? c.textPrimary : c.textSecondary }]}>{label}</Text>
     </Pressable>
   )
@@ -497,7 +499,7 @@ export default function PredictScreen() {
       disabled={disabled}
       accessibilityRole="tab"
       accessibilityState={{ selected: on, disabled }}
-      style={[styles.segment, on && { backgroundColor: c.surface3 }]}
+      style={[styles.segment, on && { backgroundColor: c.surface3 }, disabled && { opacity: 0.4 }]}
     >
       <Text maxFontSizeMultiplier={1.3} style={[styles.segmentText, { color: on ? c.textPrimary : c.textSecondary }]}>{label}</Text>
     </Pressable>
@@ -512,6 +514,7 @@ export default function PredictScreen() {
       <TextInput
         style={[styles.stepInput, { borderColor: c.borderStrong, color: c.textPrimary, backgroundColor: c.surfaceElevated }]}
         keyboardType="number-pad"
+        selectTextOnFocus
         value={String(value)}
         accessibilityLabel={label}
         onChangeText={text => {
@@ -595,7 +598,7 @@ export default function PredictScreen() {
                   {savedBets.map(b => (
                     <View key={b.id} style={styles.betLine}>
                       <Text style={[styles.body, { color: c.textSecondary }]}>{t(BET_LABELS[b.betType])}</Text>
-                      <Text style={[styles.body, { color: c.textPrimary, fontWeight: '600' }]}>{t('predict.betValueStake', { value: betValueText(b), points: b.stake })}</Text>
+                      <Text style={[styles.body, { color: c.textPrimary, fontWeight: '600', flexShrink: 1, textAlign: 'right' }]}>{t('predict.betValueStake', { value: betValueText(b), points: b.stake })}</Text>
                     </View>
                   ))}
                 </Card>
@@ -615,18 +618,21 @@ export default function PredictScreen() {
 
   const hasBets = enabledBets.size > 0
   const onBets = hasBets && step === 'bets'
+  const hasBetError = Object.values(betErrors).some(Boolean)
+  // A first prediction walks through both steps; later edits can save from either.
+  const nextStep = hasBets && !onBets && full && !hasPrediction && !closed
 
   return (
     <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
       {header(title, eyebrow)}
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         {intro}
 
         {hasBets && (
           <View style={styles.section}>
             <View style={[styles.segments, { backgroundColor: c.surface }]} accessibilityRole="tablist" accessibilityLabel={t('predict.steps')}>
               {segment(t('predict.stepTopProgress', { depth, picked: picks.length }), !onBets, () => setStep('top'))}
-              {segment(t('predict.bonusBets'), onBets, () => setStep('bets'))}
+              {segment(hasBetError && !onBets ? t('predict.bonusBetsFix') : t('predict.bonusBets'), onBets, () => setStep('bets'))}
             </View>
           </View>
         )}
@@ -711,8 +717,8 @@ export default function PredictScreen() {
                   <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{t(BET_HINTS[type])}</Text>
                   {type === 'FASTEST_LAP' && (
                     <View style={styles.wrap}>
-                      {chip(t('predict.noBet'), bets.fastestLap === null, () => updateBets(type, { fastestLap: null }))}
-                      {drivers.map(d => chip(d.code, bets.fastestLap === d.code, () => updateBets(type, { fastestLap: d.code }), { code: true, a11y: t('predict.fastestLapLabel', { name: d.name }) }))}
+                      {chip(t('predict.noBet'), bets.fastestLap === null, () => updateBets(type, { fastestLap: null }), { check: true })}
+                      {drivers.map(d => chip(d.code, bets.fastestLap === d.code, () => updateBets(type, { fastestLap: d.code }), { code: true, check: true, a11y: t('predict.fastestLapLabel', { name: d.name }) }))}
                     </View>
                   )}
                   {type === 'DNF_DSQ_DNS' && (
@@ -720,15 +726,15 @@ export default function PredictScreen() {
                       {drivers.map(d => {
                         const on = bets.dnf.includes(d.code)
                         return chip(d.code, on, () => updateBets(type, { dnf: on ? bets.dnf.filter(x => x !== d.code) : [...bets.dnf, d.code] }),
-                          { code: true, disabled: !on && bets.dnf.length >= MAX_DNF_PICKS, a11y: t('predict.dnfLabel', { name: d.name }) })
+                          { code: true, check: true, disabled: !on && bets.dnf.length >= MAX_DNF_PICKS, a11y: t('predict.dnfLabel', { name: d.name }) })
                       })}
                     </View>
                   )}
                   {type === 'SC_DEPLOYED' && (
                     <View style={styles.wrap}>
-                      {chip(t('predict.noBet'), bets.scDeployed === null, () => updateBets(type, { scDeployed: null }))}
-                      {chip(t('predict.yes'), bets.scDeployed === true, () => updateBets(type, { scDeployed: true }))}
-                      {chip(t('predict.no'), bets.scDeployed === false, () => updateBets(type, { scDeployed: false }))}
+                      {chip(t('predict.noBet'), bets.scDeployed === null, () => updateBets(type, { scDeployed: null }), { check: true })}
+                      {chip(t('predict.yes'), bets.scDeployed === true, () => updateBets(type, { scDeployed: true }), { check: true })}
+                      {chip(t('predict.no'), bets.scDeployed === false, () => updateBets(type, { scDeployed: false }), { check: true })}
                     </View>
                   )}
                   {type === 'SC_COUNT' && (bets.scCount === null
@@ -760,8 +766,10 @@ export default function PredictScreen() {
         <Button
           label={closed
             ? t('predict.lockedButton')
-            : full ? t(hasPrediction ? 'predict.saveChanges' : 'predict.save') : t('predict.saveProgress', { picked: picks.length, depth })}
-          onPress={() => void handleSave()}
+            : nextStep
+              ? t('predict.nextBets')
+              : full ? t(hasPrediction ? 'predict.saveChanges' : 'predict.save') : t('predict.saveProgress', { picked: picks.length, depth })}
+          onPress={() => (nextStep ? setStep('bets') : void handleSave())}
           loading={saving}
           disabled={closed}
           fullWidth
@@ -793,18 +801,18 @@ const styles = StyleSheet.create({
   notice: { borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   segments: { flexDirection: 'row', borderRadius: radius.md, padding: 4, gap: 4 },
-  segment: { flex: 1, minHeight: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
+  segment: { flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
   segmentText: { fontSize: 14, fontWeight: '600' },
   dashed: { borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.md, textAlign: 'center' },
   row: {
     flexDirection: 'row', alignItems: 'center', borderRadius: radius.md,
-    paddingLeft: 12, marginBottom: 6, minHeight: 48, gap: 10,
+    paddingLeft: 12, paddingRight: 4, marginBottom: 6, minHeight: 48, gap: 10,
   },
   pos: { width: 26, fontFamily: typography.displayBold, fontSize: 22, textAlign: 'center', fontVariant: ['tabular-nums'] },
   code: { width: 40, fontFamily: typography.display, fontSize: 15, letterSpacing: 0.8 },
   name: { flex: 1, fontSize: 15, fontWeight: '500' },
   iconBtn: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
-  chip: { minHeight: 44, minWidth: 56, paddingHorizontal: 12, borderWidth: 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', gap: 4, minHeight: 44, minWidth: 56, paddingHorizontal: 12, borderWidth: 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: 14, fontWeight: '600' },
   chipCode: { fontFamily: typography.display, fontSize: 16, letterSpacing: 0.8 },
   betTitle: { fontSize: 16, fontWeight: '600' },

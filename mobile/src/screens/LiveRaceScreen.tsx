@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { useLiveRacePolling } from '@/hooks/useLiveRacePolling'
@@ -116,7 +116,14 @@ function LiveLeaderboard({ entries, currentUserId }: { entries: ProjectedStandin
               <Text numberOfLines={1} style={[styles.name, { color: c.textPrimary }]}>
                 {e.username}{me && <Text style={[styles.you, { color: c.textMuted }]}>{`  ${t('league.you')}`}</Text>}
               </Text>
-              <Badge label={t('home.gain', { points: e.projectedRacePoints })} variant={e.projectedRacePoints > 0 ? 'success' : 'default'} />
+              {e.projectedRacePoints !== 0 && (
+                <View style={{ alignSelf: 'center' }}>
+                  <Badge
+                    label={e.projectedRacePoints > 0 ? t('home.gain', { points: e.projectedRacePoints }) : t('live.loss', { points: -e.projectedRacePoints })}
+                    variant={e.projectedRacePoints > 0 ? 'success' : 'default'}
+                  />
+                </View>
+              )}
               <Text maxFontSizeMultiplier={1.3} style={[styles.points, { color: c.textPrimary }]}>{total}</Text>
             </View>
           )
@@ -225,7 +232,7 @@ export default function LiveRaceScreen({ route }: Props) {
               <Text maxFontSizeMultiplier={1.2} style={styles.heroValue}>{myProjected.projectedRacePoints}</Text>
             </View>
             <View style={{ flex: 1 }} accessible accessibilityLabel={`${league ? t('live.leagueTotal', { league: league.name }) : t('live.leagueTotalPlain')}: ${myProjected.currentLeaguePoints + myProjected.projectedRacePoints}`}>
-              <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.heroLabel}>
+              <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={styles.heroLabel}>
                 {league ? t('live.leagueTotal', { league: league.name }) : t('live.leagueTotalPlain')}
               </Text>
               <Text maxFontSizeMultiplier={1.2} style={[styles.heroValue, { color: colors.textSecondary }]}>
@@ -251,7 +258,7 @@ export default function LiveRaceScreen({ route }: Props) {
         </View>
         <Card style={styles.listCard}>
           {predictionLoading ? (
-            <View style={{ paddingVertical: spacing.lg }}><Loader size="small" /></View>
+            <ActivityIndicator color={c.textSecondary} style={{ paddingVertical: spacing.lg }} />
           ) : rankedDriverCodes.length === 0 ? (
             <Text style={[styles.empty, { color: c.textSecondary }]}>{t('live.noPrediction')}</Text>
           ) : (

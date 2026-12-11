@@ -249,14 +249,21 @@ public class LeagueService implements LeagueDirectory {
             throw new SecurityException("Only the league admin can update scoring config");
         }
 
-        ScoringConfig config = new ScoringConfig();
-        config.setLeagueId(leagueId);
-        config.setEffectiveFromRace(nextRaceNumber);
-
+        if (nextRaceNumber < 1) {
+            throw new IllegalArgumentException("nextRace must be 1 or more");
+        }
         // Copy current config as baseline
         ScoringConfig current = configRepository
             .findTopByLeagueIdOrderByEffectiveFromRaceDesc(leagueId)
             .orElse(new ScoringConfig());
+
+        // A second edit before the same race replaces the first: one version per
+        // (league, race), which the table's unique key requires anyway.
+        ScoringConfig config = configRepository
+            .findByLeagueIdAndEffectiveFromRace(leagueId, nextRaceNumber)
+            .orElseGet(ScoringConfig::new);
+        config.setLeagueId(leagueId);
+        config.setEffectiveFromRace(nextRaceNumber);
 
         config.setPredictionDepth(req.predictionDepth() != null ? req.predictionDepth() : current.getPredictionDepth());
         config.setExactPositionPoints(req.exactPositionPoints() != null ? req.exactPositionPoints() : current.getExactPositionPoints());

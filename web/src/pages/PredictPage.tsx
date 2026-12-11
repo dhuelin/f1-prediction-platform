@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import {
   DragDropContext,
   Droppable,
@@ -18,7 +18,7 @@ import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
-import type { BetType, BonusBet, Driver, Prediction, Race, SubmitBetRequest } from '@/api/types'
+import type { BetType, BonusBet, Driver, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { prepareShareFile, raceLabel, shareFile, shareFileName } from '@/lib/shareImage'
 
@@ -254,11 +254,14 @@ type StartFrom = 'lastResult' | 'championship' | 'lastPrediction'
 export function PredictPage() {
   const { raceId } = useParams<{ raceId: string }>()
   const { user } = useAuthStore()
+  // ?session=sprint picks the sprint on a sprint weekend; anything else is the Grand Prix.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedSession: SessionType = searchParams.get('session') === 'sprint' ? 'SPRINT' : 'RACE'
 
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [race, setRace] = useState<Race | null>(null)
   const [previousRace, setPreviousRace] = useState<Race | null>(null)
-  usePageTitle(race ? `Predict ${race.name}` : 'Predict')
+  usePageTitle(race ? `Predict ${race.name}${race.sprintWeekend && requestedSession === 'SPRINT' ? ' Sprint' : ''}` : 'Predict')
   const [existingPrediction, setExistingPrediction] = useState<Prediction | null>(null)
   const [isUpdateMode, setIsUpdateMode] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
@@ -332,6 +335,7 @@ export function PredictPage() {
         }
         setRace(r)
         setDrivers(driverList)
+        const st: SessionType = r.sprintWeekend ? requestedSession : 'RACE'
         const earlier = calendar.races
           .filter((x) => x.round < r.round && x.status === 'finished')
           .sort((a, b) => b.round - a.round)
@@ -359,7 +363,11 @@ export function PredictPage() {
             if (nums.length === leagueList.length) lowest = Math.min(...nums)
           }
           if (cancelled) return
-          setLeagueCount(leagueList.length)
+          // A sprint counts only in leagues that score sprints.
+          // A sprint counts only in leagues that score sprints; unknown if a config failed.
+          setLeagueCount(st === 'SPRINT'
+            ? (ok.length === leagueList.length ? ok.filter((c) => c.sprintScoringEnabled).length : null)
+            : leagueList.length)
           setMaxStake(caps.length > 0 ? Math.min(...caps) : null)
           setEnabledBets(types)
           setBalance(lowest)
@@ -373,13 +381,13 @@ export function PredictPage() {
         // Try to load the existing prediction. Bonus bets are a separate resource:
         // GET /predictions/{raceId} returns the ranking only.
         try {
-          const p = await predictionsApi.getPrediction(raceId)
+          const p = await predictionsApi.getPrediction(raceId, st)
           if (cancelled) return
           setExistingPrediction(p)
           setSavedCodes(p ? p.rankedDriverCodes : null)
           if (p && p.locked) {
             setIsLocked(true)
-            const lockedBets = await predictionsApi.getBets(raceId)
+            const lockedBets = await predictionsApi.getBets(raceId, st)
             if (!cancelled) setSavedBets(lockedBets)
           } else if (p) {
             setIsUpdateMode(true)
@@ -387,7 +395,7 @@ export function PredictPage() {
             // endpoints expect, so these need no translation.
             setPicks(p.rankedDriverCodes.slice(0, d))
             // A failed bets load must not look like "no bets" (the user might re-place them).
-            const existingBets = await predictionsApi.getBets(raceId)
+            const existingBets = await predictionsApi.getBets(raceId, st)
             if (cancelled) return
             setBets(betsFromServer(existingBets))
             setSavedBets(existingBets)
@@ -409,7 +417,26 @@ export function PredictPage() {
 
     void load()
     return () => { cancelled = true }
-  }, [raceId, reload, user])
+  }, [raceId, reload, user, requestedSession])
+
+  // The form as loaded or last saved, to tell whether a session switch loses edits.
+  const cleanForm = React.useRef('')
+  useEffect(() => {
+    if (!loading) cleanForm.current = JSON.stringify({ picks, bets })
+    // Only when a load finishes (and after a save, below); edits in between are what we compare.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading])
+
+  /** The session this page predicts: the sprint only on a sprint weekend. */
+  const sessionType: SessionType = race?.sprintWeekend ? requestedSession : 'RACE'
+  const isSprint = sessionType === 'SPRINT'
+
+  function switchSession(next: SessionType) {
+    if (next === sessionType || submitting) return
+    const unsaved = !isLocked && !showSummary && JSON.stringify({ picks, bets }) !== cleanForm.current
+    if (unsaved && !window.confirm('Switch without saving? Your changes to this prediction will be lost.')) return
+    setSearchParams(next === 'SPRINT' ? { session: 'sprint' } : {}, { replace: true })
+  }
 
   function showToast(message: string, type: 'success' | 'error') {
     setToast({ message, type })
@@ -549,9 +576,9 @@ export function PredictPage() {
     try {
       // The prediction body is the ranking alone; the league is not part of it.
       if (isUpdateMode && existingPrediction) {
-        await predictionsApi.updatePrediction(raceId, { rankedDriverCodes: picks })
+        await predictionsApi.updatePrediction(raceId, { rankedDriverCodes: picks, sessionType })
       } else {
-        const p = await predictionsApi.submitPrediction(raceId, { rankedDriverCodes: picks })
+        const p = await predictionsApi.submitPrediction(raceId, { rankedDriverCodes: picks, sessionType })
         setExistingPrediction(p)
       }
       rankingSaved = true
@@ -566,9 +593,10 @@ export function PredictPage() {
         const kept = savedBets
           .filter((b) => !enabledBets.has(b.betType))
           .map((b) => ({ betType: b.betType, betValue: b.betValue, stake: b.stake }))
-        const saved = await predictionsApi.replaceBets(raceId, [...betsToRequest(clampStakes(bets), enabledBets), ...kept])
+        const saved = await predictionsApi.replaceBets(raceId, [...betsToRequest(clampStakes(bets), enabledBets), ...kept], sessionType)
         setSavedBets(saved)
       }
+      cleanForm.current = JSON.stringify({ picks, bets })
       setShowSummary(true)
       showToast('Prediction saved.', 'success')
     } catch (err: unknown) {
@@ -590,7 +618,7 @@ export function PredictPage() {
     }
   }
 
-  const raceTitle = race ? raceLabel(race.name) : 'This race'
+  const raceTitle = race ? `${raceLabel(race.name)}${isSprint ? ' Sprint' : ''}` : 'This race'
 
   // Draw the image ahead of the click, so the share sheet still counts as the user's action.
   useEffect(() => {
@@ -629,7 +657,8 @@ export function PredictPage() {
   }
 
   // Deadline
-  const lockIso = race?.qualifyingDateTime ?? null
+  const lockIso = (isSprint ? race?.sprintLockDateTime : null) ?? race?.qualifyingDateTime ?? null
+  const lockSession = isSprint ? 'sprint qualifying' : 'qualifying'
   const secsLeft = useSecondsLeft(lockIso)
   const deadlineExpired = secsLeft === 0
   const deadlineUrgent = secsLeft !== null && secsLeft > 0 && secsLeft < 3600
@@ -689,20 +718,36 @@ export function PredictPage() {
             className={cn('mt-1 text-sm', deadlineUrgent ? 'text-red-400 font-medium' : 'text-text-secondary')}
           >
             {deadlineExpired
-              ? `Locked at qualifying: ${lockText}`
-              : <>Locks at qualifying: {lockText} <span className="tabular-nums">({formatRelative(secsLeft)})</span></>}
+              ? `Locked at ${lockSession}: ${lockText}`
+              : <>Locks at {lockSession}: {lockText} <span className="tabular-nums">({formatRelative(secsLeft)})</span></>}
           </p>
           {race?.sprintWeekend && (
-            <p className="mt-0.5 text-xs text-text-muted">
-              Sprint weekend: this prediction is for the Grand Prix on Sunday.
-            </p>
+            <div role="group" aria-label="Session" className="mt-2 inline-flex rounded-md border border-border p-0.5">
+              {(['RACE', 'SPRINT'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  aria-pressed={sessionType === st}
+                  disabled={submitting}
+                  onClick={() => switchSession(st)}
+                  className={cn(
+                    'min-h-11 rounded px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
+                    sessionType === st ? 'bg-f1-red text-white' : 'text-text-secondary hover:text-text-primary',
+                  )}
+                >
+                  {st === 'RACE' ? 'Grand Prix' : 'Sprint'}
+                </button>
+              ))}
+            </div>
           )}
           <p className="text-sm text-text-secondary mt-1">
             {leagueCount === null
               ? 'Couldn’t load your leagues. Your prediction still counts in each of them.'
               : leagueCount === 0
-                ? 'Join a league to have this prediction scored.'
-                : `Counts in ${leagueCount === 1 ? 'your league' : `all ${leagueCount} of your leagues`}. Each league scores its own top N.`}
+                ? (isSprint ? 'None of your leagues scores sprints, so this prediction won’t earn points.' : 'Join a league to have this prediction scored.')
+                : isSprint
+                  ? `Counts in ${leagueCount === 1 ? '1 league' : `${leagueCount} leagues`} that score sprints. Each league scores its own top N.`
+                  : `Counts in ${leagueCount === 1 ? 'your league' : `all ${leagueCount} of your leagues`}. Each league scores its own top N.`}
           </p>
         </div>
         {savedCodes && savedCodes.length > 0 && (

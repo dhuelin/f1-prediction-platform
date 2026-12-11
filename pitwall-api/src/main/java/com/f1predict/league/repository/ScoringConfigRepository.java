@@ -9,6 +9,7 @@ import java.util.UUID;
 public interface ScoringConfigRepository extends JpaRepository<ScoringConfig, UUID> {
     List<ScoringConfig> findByLeagueIdOrderByEffectiveFromRaceDesc(UUID leagueId);
     Optional<ScoringConfig> findTopByLeagueIdOrderByEffectiveFromRaceDesc(UUID leagueId);
+    Optional<ScoringConfig> findByLeagueIdAndEffectiveFromRace(UUID leagueId, int effectiveFromRace);
 
     /** Newest config in force at or before a given race number. */
     Optional<ScoringConfig> findTopByLeagueIdAndEffectiveFromRaceLessThanEqualOrderByEffectiveFromRaceDesc(

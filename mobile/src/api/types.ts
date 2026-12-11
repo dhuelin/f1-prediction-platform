@@ -67,6 +67,8 @@ export interface Race {
   status: RaceStatus
   /** Weekend with a sprint race (its own prediction, locking earlier). */
   sprintWeekend?: boolean
+  /** When sprint predictions lock (sprint qualifying); only on sprint weekends. */
+  sprintLockDateTime?: string | null
 }
 
 export interface RaceResult {
@@ -177,6 +179,19 @@ export interface LeagueScoringConfig {
   /** JSON string, e.g. '{"fastestLap":true,...}' */
   activeBets: string
   sprintScoringEnabled: boolean
+  maxStakePerBet: number | null
+}
+
+/** PUT /leagues/{id}/config?nextRace=N. Omitted JSON fields keep their current value. */
+export interface UpdateScoringConfigRequest {
+  predictionDepth: number
+  exactPositionPoints: number
+  inRangePoints: number
+  offsetTiers?: string
+  betMultiplier?: number
+  activeBets?: string
+  sprintScoringEnabled?: boolean
+  /** null = no limit. */
   maxStakePerBet: number | null
 }
 

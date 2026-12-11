@@ -224,6 +224,33 @@ class LeagueControllerIntegrationTest {
     }
 
     @Test
+    void updateConfig_twiceBeforeTheSameRace_keepsTheLatest() throws Exception {
+        String response = mockMvc.perform(post("/leagues")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", adminId)
+                .content("""
+                    {"name":"Config Twice League"}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String leagueId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        for (int depth : new int[] {5, 7}) {
+            mockMvc.perform(put("/leagues/" + leagueId + "/config?nextRace=3")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-User-Id", adminId)
+                    .content("{\"predictionDepth\":" + depth + ",\"exactPositionPoints\":8,\"inRangePoints\":1,\"sprintScoringEnabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.predictionDepth").value(depth))
+                .andExpect(jsonPath("$.effectiveFromRace").value(3));
+        }
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", adminId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.predictionDepth").value(7))
+            .andExpect(jsonPath("$.sprintScoringEnabled").value(false));
+    }
+
+    @Test
     void removeMember_nonAdmin_returns403() throws Exception {
         String response = mockMvc.perform(post("/leagues")
                 .contentType(MediaType.APPLICATION_JSON)

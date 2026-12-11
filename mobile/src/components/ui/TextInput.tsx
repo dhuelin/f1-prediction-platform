@@ -18,6 +18,8 @@ const TextInput = forwardRef<RNTextInput, Props>(({ label, error, style, ...rest
       {label && <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>}
       <RNTextInput
         ref={ref}
+        // The visible label is a separate Text; screen readers need it on the field.
+        accessibilityLabel={label}
         placeholderTextColor={colors.textMuted}
         style={[
           styles.input,

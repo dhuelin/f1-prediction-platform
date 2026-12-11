@@ -4,6 +4,7 @@ import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.RaceResult;
 import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.repository.RaceRepository;
+import com.f1predict.f1data.service.SprintLocks;
 import com.f1predict.f1data.repository.RaceResultRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,8 +26,11 @@ public class RaceController {
     private final RaceRepository raceRepository;
     private final RaceResultRepository raceResultRepository;
     private final Clock clock;
+    private final SprintLocks sprintLocks;
 
-    public RaceController(RaceRepository raceRepository, RaceResultRepository raceResultRepository, Clock clock) {
+    public RaceController(RaceRepository raceRepository, RaceResultRepository raceResultRepository, Clock clock,
+                          SprintLocks sprintLocks) {
+        this.sprintLocks = sprintLocks;
         this.raceRepository = raceRepository;
         this.raceResultRepository = raceResultRepository;
         this.clock = clock;
@@ -47,7 +51,9 @@ public class RaceController {
         int round,
         int season,
         String status,
-        boolean sprintWeekend
+        boolean sprintWeekend,
+        /** When sprint predictions lock; null unless sprintWeekend. */
+        String sprintLockDateTime
     ) {}
 
     record RaceResultResponse(
@@ -80,7 +86,8 @@ public class RaceController {
         return "live";
     }
 
-    private static RaceResponse toResponse(Race race, Instant now) {
+    private RaceResponse toResponse(Race race, Instant now) {
+        Instant sprintLock = sprintLocks.lockOf(race);
         return new RaceResponse(
             race.getId(),
             race.getRaceName(),
@@ -92,7 +99,8 @@ public class RaceController {
             race.getRound(),
             race.getSeason(),
             computeStatus(race, now),
-            race.isSprintWeekend()
+            race.isSprintWeekend(),
+            sprintLock != null ? sprintLock.toString() : null
         );
     }
 

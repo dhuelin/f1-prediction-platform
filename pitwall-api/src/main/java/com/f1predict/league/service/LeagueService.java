@@ -200,8 +200,7 @@ public class LeagueService implements LeagueDirectory {
     public LeagueResponse getLeague(UUID leagueId, UUID requesterId) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
-        if (!"PUBLIC".equals(league.getVisibility())
-                && !memberRepository.existsByLeagueIdAndUserId(leagueId, requesterId)) {
+        if (!visibleTo(league, requesterId)) {
             throw new SecurityException("Only members can view a private league");
         }
         long count = memberRepository.countByLeagueId(leagueId);
@@ -212,8 +211,7 @@ public class LeagueService implements LeagueDirectory {
     public ScoringConfigResponse getConfig(UUID leagueId, UUID requesterId) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
-        if (!"PUBLIC".equals(league.getVisibility())
-                && !memberRepository.existsByLeagueIdAndUserId(leagueId, requesterId)) {
+        if (!visibleTo(league, requesterId)) {
             throw new SecurityException("Only members can view a private league's settings");
         }
         return getConfig(leagueId);
@@ -222,10 +220,14 @@ public class LeagueService implements LeagueDirectory {
     @Override
     @Transactional(readOnly = true)
     public boolean canView(UUID leagueId, UUID userId) {
-        return leagueRepository.findById(leagueId)
-            .map(l -> "PUBLIC".equals(l.getVisibility())
-                || memberRepository.existsByLeagueIdAndUserId(leagueId, userId))
-            .orElse(false);
+        return leagueRepository.findById(leagueId).map(l -> visibleTo(l, userId)).orElse(false);
+    }
+
+    /** Public league, or the user is its admin or a member. */
+    private boolean visibleTo(League league, UUID userId) {
+        return "PUBLIC".equals(league.getVisibility())
+            || league.getAdminUserId().equals(userId)
+            || memberRepository.findByLeagueIdAndUserId(league.getId(), userId).isPresent();
     }
 
     public ScoringConfigResponse getConfig(UUID leagueId) {

@@ -107,6 +107,27 @@ class ScoringIntegrationTest {
             .andExpect(content().string("80"));
     }
 
+    @Test
+    void myRaceScores_onlyMine_perRace() throws Exception {
+        UUID league2 = UUID.randomUUID();
+        raceScoreRepository.saveAll(List.of(
+            score(userId1, leagueId, "2026-01", "RACE", 25, 10),
+            score(userId1, league2, "2026-01", "RACE", 20, 0),
+            score(userId1, leagueId, "2026-02", "RACE", 15, 5),
+            score(userId2, leagueId, "2026-01", "RACE", 99, 0)));
+
+        mockMvc.perform(get("/scores/me/races").header("X-User-Id", userId1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3))
+            .andExpect(jsonPath("$[?(@.totalPoints == 99)]").isEmpty());
+
+        mockMvc.perform(get("/scores/races/2026-01/me").header("X-User-Id", userId1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[?(@.leagueId == '" + leagueId + "')].totalPoints").value(35))
+            .andExpect(jsonPath("$[?(@.leagueId == '" + league2 + "')].topNPoints").value(20));
+    }
+
     // --- helpers ---
 
     private RaceScore score(UUID userId, UUID leagueId, String raceId, String session, int topN, int bonus) {

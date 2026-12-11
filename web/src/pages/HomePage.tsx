@@ -10,7 +10,7 @@ import { errorMessage } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
-import * as scoringApi from '@/api/scoring'
+import { rankSummary } from '@/lib/standing'
 import type { Race, Prediction, League } from '@/api/types'
 
 const COUNTRY_FLAGS: Record<string, string> = {
@@ -95,26 +95,58 @@ function CountdownBlock({ label, value }: { label: string; value: number }) {
   )
 }
 
-interface LeagueRowProps {
-  league: League
-  /** Points total in this league — the API returns a bare number. */
-  balance: number | null
+/** The user's place in one league; null fields while loading or on failure. */
+interface LeagueSnapshot {
+  points: number
+  /** "2nd of 6 · 14 pts behind Sophie"; null before the first scored race. */
+  summary: string | null
 }
 
-function LeagueRow({ league, balance }: LeagueRowProps) {
+interface LeagueRowProps {
+  league: League
+  snapshot: LeagueSnapshot | null
+}
+
+function LeagueRow({ league, snapshot }: LeagueRowProps) {
   return (
     <Link
       to={`/leagues/${league.id}`}
-      className="flex items-center justify-between rounded-md px-3 py-2 hover:bg-surface-raised transition-colors"
+      className="flex items-center justify-between gap-3 rounded-md px-3 py-2 hover:bg-surface-raised transition-colors"
     >
-      <span className="text-sm font-medium text-text-primary">{league.name}</span>
-      <span className="text-sm text-text-secondary">
-        {balance !== null ? (
-          <span className="font-semibold text-f1-red">{balance} pts</span>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium text-text-primary">{league.name}</span>
+        {snapshot?.summary && (
+          <span className="block truncate text-xs text-text-muted">{snapshot.summary}</span>
+        )}
+      </span>
+      <span className="shrink-0 text-sm text-text-secondary">
+        {snapshot !== null ? (
+          <span className="font-semibold text-f1-red tabular-nums">{snapshot.points} pts</span>
         ) : (
           <span className="text-text-muted">—</span>
         )}
       </span>
+    </Link>
+  )
+}
+
+/** Shown on Home while a race is running (#181). */
+function LiveRaceBanner({ race }: { race: Race }) {
+  return (
+    <Link
+      to={`/races/${race.id}/live`}
+      className="flex items-center justify-between gap-4 rounded-lg border border-f1-red/40 bg-f1-red/10 px-5 py-4 transition-colors hover:bg-f1-red/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red"
+    >
+      <span className="min-w-0">
+        <span className="flex items-center gap-2">
+          <Badge variant="live" dot>Live</Badge>
+          <span className="truncate font-semibold text-text-primary">{race.name}</span>
+        </span>
+        <span className="mt-1 block text-sm text-text-secondary">
+          The race is live. Follow your picks and the projected leaderboard.
+        </span>
+      </span>
+      <span className="shrink-0 text-sm font-semibold text-f1-red" aria-hidden="true">Follow →</span>
     </Link>
   )
 }
@@ -162,7 +194,7 @@ export function HomePage() {
   const [predictionReload, setPredictionReload] = useState(0)
   const [leagues, setLeagues] = useState<Loadable<League[]>>({ state: 'loading' })
   const [leaguesReload, setLeaguesReload] = useState(0)
-  const [balances, setBalances] = useState<Map<string, number>>(new Map())
+  const [snapshots, setSnapshots] = useState<Map<string, LeagueSnapshot>>(new Map())
 
   const nextRace = race.state === 'ready' ? race.data : null
   // Flipped by the countdown at lock time so the CTA disappears without a reload.
@@ -226,17 +258,31 @@ export function HomePage() {
         setLeagues({ state: 'ready', data: leagueList })
 
         if (user) {
-          const balanceEntries = await Promise.allSettled(
-            leagueList.map((l) => scoringApi.getBalance(user.id, l.id)),
+          // Standings give points and rank; the roster gives the rival's name.
+          const shown = leagueList.slice(0, 5)
+          const results = await Promise.allSettled(
+            shown.map((l) =>
+              Promise.all([leaguesApi.getStandings(l.id), leaguesApi.getMembers(l.id).catch(() => [])]),
+            ),
           )
           if (cancelled) return
-          const map = new Map<string, number>()
-          balanceEntries.forEach((result, i) => {
-            if (result.status === 'fulfilled') {
-              map.set(leagueList[i].id, result.value)
-            }
+          const map = new Map<string, LeagueSnapshot>()
+          results.forEach((result, i) => {
+            if (result.status !== 'fulfilled') return
+            const [standings, members] = result.value
+            const names = new Map(members.map((m) => [m.userId, m.username]))
+            const me = standings.find((st) => st.userId === user.id)
+            map.set(shown[i].id, {
+              points: me?.totalPoints ?? 0,
+              summary: rankSummary(
+                standings,
+                user.id,
+                members.length || shown[i].memberCount,
+                (id) => names.get(id),
+              ),
+            })
           })
-          setBalances(map)
+          setSnapshots(map)
         }
       } catch (err: unknown) {
         if (!cancelled) setLeagues({ state: 'error', message: errorMessage(err) })
@@ -260,6 +306,12 @@ export function HomePage() {
           <p className="mt-1 text-text-secondary">{nextRace.season} season</p>
         )}
       </header>
+
+      {nextRace?.status === 'live' && (
+        <div className="mb-6">
+          <LiveRaceBanner race={nextRace} />
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-4">
@@ -415,7 +467,7 @@ export function HomePage() {
                   <LeagueRow
                     key={league.id}
                     league={league}
-                    balance={balances.get(league.id) ?? null}
+                    snapshot={snapshots.get(league.id) ?? null}
                   />
                 ))}
               </div>

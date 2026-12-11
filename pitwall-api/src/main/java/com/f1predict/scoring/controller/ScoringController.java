@@ -1,7 +1,9 @@
 package com.f1predict.scoring.controller;
 
+import com.f1predict.scoring.dto.MyRaceScore;
 import com.f1predict.scoring.dto.ProjectedStandingEntry;
 import com.f1predict.scoring.dto.StandingEntry;
+import com.f1predict.scoring.model.RaceScore;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
 import com.f1predict.scoring.service.ProjectedScoreService;
@@ -48,6 +50,27 @@ public class ScoringController {
     }
 
     /**
+     * The signed-in user's points per race, league and session, newest first:
+     * the History screen shows each race's own points rather than the season total (#181).
+     */
+    @GetMapping("/me/races")
+    public List<MyRaceScore> getMyRaceScores(@RequestHeader("X-User-Id") UUID userId) {
+        return raceScoreRepository.findByUserId(userId).stream()
+            .sorted(java.util.Comparator.comparing(RaceScore::getScoredAt).reversed())
+            .map(MyRaceScore::of)
+            .toList();
+    }
+
+    /** The signed-in user's points for one race, one entry per league and session (#181). */
+    @GetMapping("/races/{raceId}/me")
+    public List<MyRaceScore> getMyScoresForRace(@PathVariable String raceId,
+                                                @RequestHeader("X-User-Id") UUID userId) {
+        return raceScoreRepository.findByUserIdAndRaceId(userId, raceId).stream()
+            .map(MyRaceScore::of)
+            .toList();
+    }
+
+    /**
      * Returns projected race scores based on current live positions.
      * Not persisted — call repeatedly during a live race for real-time updates.
      */
@@ -55,7 +78,8 @@ public class ScoringController {
     public List<ProjectedStandingEntry> getProjectedStandings(
             @PathVariable String raceId,
             @RequestParam UUID leagueId,
-            @RequestParam int raceNumber) {
-        return projectedScoreService.computeProjected(raceId, leagueId, raceNumber);
+            @RequestParam int raceNumber,
+            @RequestHeader("X-User-Id") UUID userId) {
+        return projectedScoreService.computeProjected(raceId, leagueId, raceNumber, userId);
     }
 }

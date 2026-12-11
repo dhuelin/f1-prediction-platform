@@ -195,6 +195,8 @@ export interface Standing {
 /** GET /scores/races/{raceId}/projected */
 export interface ProjectedStanding {
   userId: string
+  /** Username, for the live leaderboard. */
+  username: string
   projectedRacePoints: number
   currentLeaguePoints: number
 }
@@ -204,6 +206,21 @@ export interface AveragePoints {
   leagueId: string
   averagePoints: number
   raceCount: number
+}
+
+/**
+ * GET /scores/me/races and /scores/races/{raceId}/me: the signed-in user's
+ * points for one session of one race in one league.
+ */
+export interface MyRaceScore {
+  raceId: string
+  leagueId: string
+  sessionType: 'RACE' | 'SPRINT'
+  topNPoints: number
+  bonusPoints: number
+  totalPoints: number
+  partialDistance: boolean
+  cancelled: boolean
 }
 
 // --- Generic API wrappers ---

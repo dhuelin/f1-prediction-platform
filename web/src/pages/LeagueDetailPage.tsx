@@ -11,7 +11,7 @@ import { Avatar } from '@/components/ui/Avatar'
 import { Modal } from '@/components/ui/Modal'
 import { Loader } from '@/components/ui/Loader'
 import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
-import { errorMessage } from '@/lib/errors'
+import { errorMessage, httpStatus } from '@/lib/errors'
 import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
@@ -24,11 +24,11 @@ import { useT, useTRich, type MessageId } from '@/i18n'
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
-type Tab = 'standings' | 'picks' | 'settings' | 'members'
+type Tab = 'standings' | 'picks' | 'rules' | 'members'
 const TAB_LABEL: Record<Tab, MessageId> = {
   standings: 'league.tabStandings',
   picks: 'league.tabPicks',
-  settings: 'league.tabRules',
+  rules: 'league.tabRules',
   members: 'league.tabMembers',
 }
 const tabId = (tab: Tab) => `league-tab-${tab}`
@@ -178,6 +178,7 @@ export function LeagueDetailPage() {
   // The tab lives in the URL (?tab=members), so it survives a reload and can be linked.
   const [searchParams, setSearchParams] = useSearchParams()
   const [rulesOpen, setRulesOpen] = useState(false)
+  const [rulesSavedNote, setRulesSavedNote] = useState<string | null>(null)
 
   // Standings carry user ids only; names come from the members endpoint.
   const usernameById = new Map((members ?? []).map((m) => [m.userId, m.username]))
@@ -189,8 +190,10 @@ export function LeagueDetailPage() {
 
   // Picks are for members only; a public league's page is open to anyone.
   const isMember = !!user && (members ?? []).some((m) => m.userId === user.id)
-  const availableTabs: Tab[] = ['standings', ...(isMember ? ['picks' as const] : []), ...(isAdmin ? ['settings' as const, 'members' as const] : [])]
-  const activeTab = availableTabs.find((x) => x === searchParams.get('tab')?.toLowerCase()) ?? 'standings'
+  const availableTabs: Tab[] = ['standings', ...(isMember ? ['picks' as const] : []), ...(isAdmin ? ['rules' as const, 'members' as const] : [])]
+  // ?tab=settings is the old name of the rules tab.
+  const tabParam = searchParams.get('tab')?.toLowerCase().replace(/^settings$/, 'rules')
+  const activeTab = availableTabs.find((x) => x === tabParam) ?? 'standings'
   const tabIs = (name: Tab) => activeTab === name
   const setActiveTab = (name: Tab) =>
     setSearchParams(name === 'standings' ? {} : { tab: name }, { replace: true })
@@ -242,11 +245,9 @@ export function LeagueDetailPage() {
       navigate('/leagues', { replace: true })
       return
     } catch (err: unknown) {
-      setActionError(
-        t('league.leaveError', {
-          reason: errorMessage(err, { 409: t('league.leaveAdminFirst') }),
-        }),
-      )
+      setActionError(httpStatus(err) === 409
+        ? t('league.leaveAdminFirst')
+        : t('league.leaveError', { reason: errorMessage(err) }))
       // A 409 means the roster changed since the page loaded.
       setReload((n) => n + 1)
     }
@@ -386,6 +387,7 @@ export function LeagueDetailPage() {
             </div>
             <p className="text-sm text-text-muted">
               {t('leagues.members', { count: league.memberCount })}
+              {config && t('common.separator')}
               {config && t('league.topN', { depth: config.predictionDepth })}
               {config && (
                 <>
@@ -503,12 +505,22 @@ export function LeagueDetailPage() {
       )}
 
       {/* Tab: Rules (admin only, #292) */}
-      {tabIs('settings') && isAdmin && leagueId && (
+      {tabIs('rules') && isAdmin && leagueId && (
         <Card header={<span className="font-semibold text-text-primary">{t('league.rulesTitle')}</span>}>
           {!config ? (
             <ErrorState message={t('league.rulesError')} onRetry={() => setReload((n) => n + 1)} />
           ) : (
-            <LeagueRulesEditor leagueId={leagueId} config={config} onSaved={setConfig} />
+            <LeagueRulesEditor
+              key={`${config.id}-${config.effectiveFromRace}`}
+              leagueId={leagueId}
+              config={config}
+              savedNote={rulesSavedNote}
+              onEdit={() => setRulesSavedNote(null)}
+              onSaved={(saved, note) => {
+                setConfig(saved)
+                setRulesSavedNote(note)
+              }}
+            />
           )}
         </Card>
       )}

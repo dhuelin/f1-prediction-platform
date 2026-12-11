@@ -8,6 +8,7 @@ import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
 import { errorMessage, httpStatus } from '@/lib/errors'
 import { isAxiosError } from 'axios'
 import { cn } from '@/lib/utils'
+import { now as clockNow } from '@/lib/clock'
 
 const BET_LABELS: Record<BetType, string> = {
   FASTEST_LAP: 'Fastest lap',
@@ -29,7 +30,7 @@ function lockOf(race: Race, session: SessionType): number {
 
 /** The session to show first: the Grand Prix once it has locked, else the sprint. */
 function defaultSession(race: Race): SessionType {
-  return race.sprintWeekend && lockOf(race, 'RACE') > Date.now() ? 'SPRINT' : 'RACE'
+  return race.sprintWeekend && lockOf(race, 'RACE') > clockNow() ? 'SPRINT' : 'RACE'
 }
 
 /** What a refused picks request means for the user. */
@@ -65,7 +66,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
     f1Api.getCalendar()
       .then((cal) => {
         if (cancelled) return
-        const now = Date.now()
+        const now = clockNow()
         const locked = cal.races
           .filter((r) => Math.min(lockOf(r, 'RACE'), r.sprintWeekend ? lockOf(r, 'SPRINT') : Infinity) <= now)
           .sort((a, b) => b.round - a.round)

@@ -21,6 +21,7 @@ import {
   type RaceState,
 } from '@/api/f1data'
 import type { Prediction } from '@/api/types'
+import { now as clockNow } from '@/lib/clock'
 
 /** Without a WebSocket message for this long, fall back to polling. */
 const SOCKET_GRACE_MS = 10_000
@@ -219,7 +220,7 @@ export function LiveRaceDashboardPage() {
   const [predictionFailed, setPredictionFailed] = useState(false)
   const [reload, setReload] = useState(0)
   // Ticks while waiting, so a socket that goes quiet is noticed.
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => clockNow())
 
   // The league in the URL, else the user's first league. Old links still carry
   // ?leagueId=&raceNumber=; the round now comes from the calendar.
@@ -269,7 +270,7 @@ export function LiveRaceDashboardPage() {
   }, [topic, liveEvent])
 
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 5_000)
+    const id = setInterval(() => setNow(clockNow()), 5_000)
     return () => clearInterval(id)
   }, [])
 
@@ -289,7 +290,7 @@ export function LiveRaceDashboardPage() {
       getLivePositions()
         .then((positions) => {
           if (cancelled) return
-          setPolled({ positions, at: new Date() })
+          setPolled({ positions, at: new Date(clockNow()) })
           setPollFailed(false)
         })
         .catch(() => {

@@ -8,6 +8,9 @@ import { cn } from '@/lib/utils'
 import { Emblem, Wordmark } from '@/components/brand/Brand'
 import { Disclaimer } from '@/components/layout/Disclaimer'
 import { useT, type MessageId } from '@/i18n'
+import { SIM_ENABLED } from '@/api/sim'
+import { SimBar } from '@/components/sim/SimBar'
+import { useSimStore } from '@/store/simStore'
 
 interface NavItem {
   label: MessageId
@@ -38,6 +41,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const simVersion = useSimStore((s) => s.version)
 
   async function handleLogout() {
     await logout()
@@ -135,9 +139,11 @@ export function AppLayout({ children }: AppLayoutProps) {
             </div>
           </div>
         </div>
+        {SIM_ENABLED && <SimBar />}
       </header>
 
-      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
+      {/* On the test site a clock jump remounts the page, so it loads the new state. */}
+      <main key={simVersion} id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
 
       {/* pb leaves room for the phone tab bar. */}
       <footer className="border-t border-border px-4 pb-24 pt-4 text-center md:pb-4">

@@ -81,6 +81,8 @@ and alerts on Telegram.
 | 2026-12-10 | App Store Connect | App "Pitwall Guru", Apple ID 6845694287, SKU `pitwall-guru-ios`, en-US. 1.0 listing texts, support and marketing URLs, subtitle and categories (Sports, Games → Sports) saved from `mobile/store/listing.json`. Age rating, App Privacy, content rights and privacy URL still empty. |
 | 2026-12-10 | Play Console (developer account Huelin.dev) | App "Pitwall Guru", package `dev.huelin.pitwallguru`, game, free. Default listing texts saved as draft, category Games → Sports, contact `support@pitwall.guru`, website `https://pitwall.guru`. Graphics, App content forms and privacy URL still to do. |
 | 2026-12-11 | App Store Connect → TestFlight | First prototype 1.0.0 (build 1) uploaded for internal testing, built by hand on the owner's Mac: `npx expo prebuild --platform ios`, then `xcodebuild archive` with the Apple Development certificate and export (app-store-connect, upload) with App Store Connect API key `Z6S2F7C8XG` (issuer `3b81fbed-8509-406b-9fb2-fc1eb37cfbb3`), as app-ci's `ios-testflight.yml` does. There is no Expo account, so `mobile-release.yml` (EAS) cannot run yet. The next upload needs build number 2 or higher. |
+| 2026-12-11 | App Store Connect → TestFlight | 1.1.0 (build 2) uploaded from the owner's Mac the same way. |
+| 2026-12-11 | GitHub → Secrets → Actions | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `IOS_DEV_CERT_P12` (Apple Development cert + key, `Certificates.p12` on the owner's Mac), `IOS_DEV_CERT_PASSWORD` set by the owner. From now on TestFlight builds run in `release-ios.yml` (build number = run number + 100); no Mac needed (#268). |
 
 ### Still to do before the first store build
 

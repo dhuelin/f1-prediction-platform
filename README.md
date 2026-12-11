@@ -15,7 +15,7 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 | Live data | OpenF1 API (live positions, race control, laps) |
 | Notifications | APNs (Pushy) + FCM (Firebase Admin SDK) |
 | CI/CD | GitHub Actions — build, test, Docker image push, SSH deploy |
-| Mobile release | EAS Build + EAS Submit (App Store + Google Play) |
+| Mobile release | iOS: GitHub Actions → TestFlight (`release-ios.yml`, app-ci); Android: EAS (needs an Expo account) |
 
 > Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies. Never use F1, Formula 1, Formula One or Grand Prix in the app name, logo, store keywords or domain.
 
@@ -218,7 +218,9 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 |----------|---------|------|
 | `ci.yml` | PRs; pushes to `dev` and `main` | Gradle tests, Docker smoke test, web and mobile TypeScript checks, mobile version = `VERSION` |
 | `deploy.yml` | Push to `main` | Build + push the `pitwall-api` image to `ghcr.io`, SSH deploy, smoke tests (test stack started, tested, stopped) |
-| `mobile-release.yml` | Push tag `v*.*.*` | EAS Build + EAS Submit for iOS and Android |
+| `release-ios.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Xcode archive, upload to TestFlight (app-ci) |
+| `ios-nightly.yml` | Nightly | Runs `release-ios.yml` on `dev` if `mobile/` changed |
+| `mobile-release.yml` | Push tag `v*.*.*` | EAS Build + Submit for Android; skips without `EXPO_TOKEN` |
 
 ### Required GitHub Secrets
 

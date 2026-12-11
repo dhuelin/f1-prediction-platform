@@ -3,7 +3,7 @@
   "login.subtitle": "Sign in to your account",
   "login.accountDeleted": "Your account and its data have been deleted.",
   "login.emailLabel": "Email",
-  "login.emailPlaceholder": "verstappen@redbull.com",
+  "login.emailPlaceholder": "you@example.com",
   "login.passwordLabel": "Password",
   "login.forgotPassword": "Forgot password?",
   "login.submit": "Sign in",

@@ -73,7 +73,7 @@ function PositionRow({
     <div className={`flex items-center gap-3 px-3 py-2 rounded-r-lg transition-colors ${highlight}`}>
       <span className="w-6 text-right tabular-nums text-sm text-text-secondary">{predictedPos}</span>
       <span className="flex-1 min-w-0 truncate text-sm">
-        <span className="font-mono font-semibold tracking-widest">{driverCode}</span>
+        <span className="font-display font-semibold tracking-widest">{driverCode}</span>
         {driverName && <span className="ml-2 text-text-secondary">{driverName}</span>}
       </span>
       <span className="w-8 text-right tabular-nums text-sm font-medium">
@@ -115,7 +115,7 @@ function LiveLeaderboardWidget({
               return (
                 <div
                   key={entry.userId}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${isMe ? 'bg-f1-red/10 font-semibold' : ''}`}
+                  className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${isMe ? 'bg-brand-fill/10 font-semibold' : ''}`}
                 >
                   <span className="w-5 text-right text-text-secondary tabular-nums">{idx + 1}</span>
                   <span className="flex-1 truncate">
@@ -159,7 +159,7 @@ function BonusBetTrackersWidget({ state }: { state: RaceState | null }) {
           </div>
           <div className="col-span-2 bg-surface/50 rounded-lg p-3">
             <p className="text-xs text-text-secondary mb-1">Fastest Lap</p>
-            <p className="text-lg font-bold font-mono tracking-widest">
+            <p className="text-lg font-bold font-display tracking-widest">
               {state.fastestLapDriverCode ?? '—'}
               {state.fastestLapDuration !== null && (
                 <span className="text-sm text-text-secondary ml-2 font-normal">
@@ -171,7 +171,7 @@ function BonusBetTrackersWidget({ state }: { state: RaceState | null }) {
           {state.dnfDriverCodes.length > 0 && (
             <div className="col-span-2 bg-surface/50 rounded-lg p-3">
               <p className="text-xs text-text-secondary mb-1">DNF / DSQ / DNS</p>
-              <p className="text-sm font-mono tracking-wider">
+              <p className="text-sm font-display font-semibold tracking-wider">
                 {state.dnfDriverCodes.join(' · ')}
               </p>
             </div>

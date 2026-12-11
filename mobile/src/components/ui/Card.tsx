@@ -9,12 +9,13 @@ interface Props {
   elevated?: boolean
 }
 
+// Elevation is by surface level: no shadow, and a visible border only in light mode.
 export default function Card({ children, style, elevated = false }: Props) {
-  const { colors } = useTheme()
+  const { colors, isDark } = useTheme()
   return (
     <View style={[
       styles.card,
-      { backgroundColor: elevated ? colors.surfaceElevated : colors.surface, borderColor: colors.border },
+      { backgroundColor: elevated ? colors.surfaceElevated : colors.surface, borderColor: isDark ? 'transparent' : colors.border },
       style,
     ]}>
       {children}

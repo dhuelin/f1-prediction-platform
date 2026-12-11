@@ -22,33 +22,34 @@ export interface BadgeProps {
   dot?: boolean
 }
 
+/** Tint fill with coloured text. `live` is the one solid red badge. */
 const variantClasses: Record<BadgeVariant, string> = {
-  default: 'bg-surface-raised text-text-secondary border-border',
-  upcoming: 'bg-blue-500/10 text-info border-blue-500/20',
-  live: 'bg-green-500/10 text-success border-green-500/20',
-  finished: 'bg-gray-500/10 text-text-secondary border-gray-500/20',
-  locked: 'bg-amber-500/10 text-warning border-amber-500/20',
-  primary: 'bg-f1-red/10 text-brand border-f1-red/20',
-  success: 'bg-green-500/10 text-success border-green-500/20',
-  warning: 'bg-amber-500/10 text-warning border-amber-500/20',
-  danger: 'bg-red-500/10 text-danger border-red-500/20',
+  default: 'bg-surface-3 text-text-secondary',
+  upcoming: 'bg-info-tint text-info',
+  live: 'bg-brand-fill text-white',
+  finished: 'bg-surface-3 text-text-secondary',
+  locked: 'bg-warning-tint text-warning',
+  primary: 'bg-brand-tint text-brand',
+  success: 'bg-success-tint text-success',
+  warning: 'bg-warning-tint text-warning',
+  danger: 'bg-brand-tint text-danger',
 }
 
 const dotColours: Record<BadgeVariant, string> = {
   default: 'bg-text-muted',
-  upcoming: 'bg-blue-400',
-  live: 'bg-green-400 animate-pulse',
-  finished: 'bg-gray-400',
-  locked: 'bg-amber-400',
-  primary: 'bg-f1-red',
-  success: 'bg-green-400',
-  warning: 'bg-amber-400',
-  danger: 'bg-red-400',
+  upcoming: 'bg-info',
+  live: 'bg-white motion-safe:animate-pulse',
+  finished: 'bg-text-muted',
+  locked: 'bg-warning',
+  primary: 'bg-brand-fill',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-danger',
 }
 
 const sizeClasses: Record<BadgeSize, string> = {
-  sm: 'px-1.5 py-0.5 text-xs gap-1',
-  md: 'px-2.5 py-1 text-sm gap-1.5',
+  sm: 'px-2 py-0.5 text-xs gap-1',
+  md: 'px-2.5 py-0.5 text-xs gap-1.5',
 }
 
 export function Badge({
@@ -61,7 +62,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border font-medium',
+        'inline-flex items-center whitespace-nowrap rounded-full font-semibold',
         variantClasses[variant],
         sizeClasses[size],
         className,

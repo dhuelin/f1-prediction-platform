@@ -64,7 +64,7 @@ function Tabs({
           className={cn(
             'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
             active === tab
-              ? 'bg-f1-red text-white'
+              ? 'bg-brand-fill text-white'
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
           )}
         >
@@ -101,7 +101,7 @@ function StandingRow({
     <div
       className={cn(
         'flex items-center gap-3 rounded-md px-3 py-2.5 transition-colors',
-        isCurrentUser ? 'bg-f1-red/10 border border-f1-red/20' : 'hover:bg-surface-raised',
+        isCurrentUser ? 'bg-brand-fill/10 border border-brand-fill/20' : 'hover:bg-surface-raised',
       )}
     >
       <span className={cn('w-6 text-right text-sm font-bold', rankBadge)}>
@@ -377,7 +377,7 @@ export function LeagueDetailPage() {
                 <>
                   {' · '}
                   <button type="button" onClick={() => setRulesOpen(true)}
-                    className="text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
+                    className="text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill rounded">
                     How points work
                   </button>
                 </>

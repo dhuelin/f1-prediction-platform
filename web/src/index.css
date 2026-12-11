@@ -27,7 +27,8 @@
     background-color: var(--color-bg);
     color: var(--color-text-primary);
     font-family: var(--font-sans);
-    font-size: var(--text-base);
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
     line-height: 1.5;
     transition: background-color 0.2s ease, color 0.2s ease;
   }
@@ -36,6 +37,13 @@
     min-height: 100vh;
     display: flex;
     flex-direction: column;
+  }
+
+  /* Page titles are display type; card titles stay Inter. */
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: 0.005em;
   }
 
   a {
@@ -56,7 +64,7 @@
 
   /* Focus ring */
   :focus-visible {
-    outline: 2px solid var(--color-f1-red);
+    outline: 2px solid var(--color-brand-fill);
     outline-offset: 2px;
   }
 

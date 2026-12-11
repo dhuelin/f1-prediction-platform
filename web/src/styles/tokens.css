@@ -1,110 +1,149 @@
 /* ============================================================
-   Pitwall Guru — Design Tokens
+   Pitwall Guru design tokens ("night race pit wall", #282)
+   Colours are RGB channels (--c-*) so Tailwind opacity modifiers work
+   (bg-brand-fill/10). --color-* are the same colours for plain CSS.
    ============================================================ */
 
 :root {
-  /* --- Brand colours --- */
-  --color-f1-red: #E8002D;
-  --color-f1-orange: #FF8000;
-  --color-f1-white: #FFFFFF;
-  --color-f1-black: #0A0A0A;
-
-  /* --- Status colours --- */
-  --color-status-upcoming: #3B82F6;   /* blue-500  */
-  --color-status-live: #22C55E;       /* green-500 */
-  --color-status-finished: #6B7280;   /* gray-500  */
-  --color-status-locked: #F59E0B;     /* amber-500 */
-
   /* --- Typography --- */
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco,
-    Consolas, 'Liberation Mono', 'Courier New', monospace;
+  /* Titles, positions, points, countdown, driver codes. */
+  --font-display: 'Barlow Condensed', 'Arial Narrow', ui-sans-serif, system-ui, sans-serif;
 
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.25rem;
-  --text-2xl: 1.5rem;
-  --text-3xl: 1.875rem;
-  --text-4xl: 2.25rem;
-
-  /* --- Spacing scale --- */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
-  --space-10: 2.5rem;
-  --space-12: 3rem;
-  --space-16: 4rem;
-
-  /* --- Border radius --- */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
+  /* --- Border radius: 8 chips and inputs, 12 buttons and rows, 16 cards, 24 hero --- */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
   --radius-full: 9999px;
+
+  --color-bg: rgb(var(--c-bg));
+  --color-surface: rgb(var(--c-surface));
+  --color-surface-raised: rgb(var(--c-surface-raised));
+  --color-surface-3: rgb(var(--c-surface-3));
+  --color-border: rgb(var(--c-border));
+  --color-border-strong: rgb(var(--c-border-strong));
+  --color-text-primary: rgb(var(--c-text-primary));
+  --color-text-secondary: rgb(var(--c-text-secondary));
+  --color-text-muted: rgb(var(--c-text-muted));
+  --color-brand-fill: rgb(var(--c-brand-fill));
+  --color-brand-fill-hover: rgb(var(--c-brand-fill-hover));
+  --color-brand-fill-pressed: rgb(var(--c-brand-fill-pressed));
+  --color-brand-text: rgb(var(--c-brand-text));
+  --color-brand-tint: rgb(var(--c-brand-tint));
+  --color-success: rgb(var(--c-success));
+  --color-success-tint: rgb(var(--c-success-tint));
+  --color-warning: rgb(var(--c-warning));
+  --color-warning-tint: rgb(var(--c-warning-tint));
+  --color-info: rgb(var(--c-info));
+  --color-info-tint: rgb(var(--c-info-tint));
+  --color-danger: rgb(var(--c-danger));
+  --color-purple: rgb(var(--c-purple));
+  --color-gold: rgb(var(--c-gold));
+  --color-silver: rgb(var(--c-silver));
+  --color-bronze: rgb(var(--c-bronze));
+  --color-card-border: rgb(var(--c-card-border));
 }
 
 /* ============================================================
-   Dark mode (default)
+   Dark mode (default). Elevation is by surface level, not shadow.
    ============================================================ */
 :root,
 .dark {
-  --color-bg: #0A0A0A;
-  --color-surface: #1A1A1A;
-  --color-surface-raised: #252525;
-  --color-border: #2E2E2E;
-  --color-border-subtle: #242424;
-  --color-text-primary: #FFFFFF;
-  --color-text-secondary: #A3A3A3;
-  /* #8A8A8A: 5.1:1 on surface #1A1A1A (WCAG AA, #182) */
-  --color-text-muted: #8A8A8A;
-  --color-success: #4ADE80;
-  --color-danger: #F87171;
-  --color-warning: #FBBF24;
-  --color-info: #60A5FA;
-  --color-bronze: #D97706;
-  /* Brand red as text: #E8002D is 4.2:1 on the dark background. */
-  --color-brand-text: #FF4A63;
+  --c-bg: 13 15 17; /* #0D0F11 */
+  --c-surface: 21 24 28; /* #15181C */
+  --c-surface-raised: 29 33 38; /* #1D2126 */
+  --c-surface-3: 38 43 50; /* #262B32 */
+  --c-border: 42 47 54; /* #2A2F36 */
+  --c-border-strong: 107 116 128; /* #6B7480 */
+  --c-text-primary: 244 245 247; /* #F4F5F7 */
+  --c-text-secondary: 174 181 191; /* #AEB5BF */
+  --c-text-muted: 140 149 161; /* #8C95A1 */
+  --c-brand-fill: 232 0 45; /* #E8002D */
+  --c-brand-fill-hover: 196 0 38; /* #C40026 */
+  --c-brand-fill-pressed: 179 0 31; /* #B3001F */
+  --c-brand-text: 255 92 114; /* #FF5C72 */
+  --c-brand-tint: 42 18 24; /* #2A1218 */
+  --c-success: 61 220 132; /* #3DDC84 */
+  --c-success-tint: 18 38 28; /* #12261C */
+  --c-warning: 255 178 36; /* #FFB224 */
+  --c-warning-tint: 42 33 16; /* #2A2110 */
+  --c-info: 107 177 255; /* #6BB1FF */
+  --c-info-tint: 19 32 47; /* #13202F */
+  --c-danger: 255 107 107; /* #FF6B6B */
+  --c-purple: 185 154 255; /* #B99AFF */
+  --c-gold: 245 197 66; /* #F5C542 */
+  --c-silver: 201 208 217; /* #C9D0D9 */
+  --c-bronze: 224 145 90; /* #E0915A */
+  --c-card-border: 21 24 28; /* #15181C */
 
-  /* Shadows */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.6);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.7), 0 2px 4px -2px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.8), 0 4px 6px -4px rgba(0, 0, 0, 0.6);
-  --shadow-f1-glow: 0 0 20px rgba(232, 0, 45, 0.35);
+  /* Overlays only: menu, sheet, toast, sticky save bar. */
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 /* ============================================================
-   Light mode
+   Light mode. Text colours are at least 4.5:1 on bg and surfaces.
    ============================================================ */
 .light {
-  --color-bg: #F5F5F5;
-  --color-surface: #FFFFFF;
-  --color-surface-raised: #FAFAFA;
-  --color-border: #E5E5E5;
-  --color-border-subtle: #F0F0F0;
-  --color-text-primary: #0A0A0A;
-  --color-text-secondary: #525252;
-  /* #6B6B6B: 5.3:1 on white and 4.9:1 on bg #F5F5F5 (WCAG AA, #182) */
-  --color-text-muted: #6B6B6B;
-  /* The 700 shades: at least 4.5:1 on white, where the 400s were 1.7-2.8:1. */
-  --color-success: #15803D;
-  --color-danger: #B91C1C;
-  --color-warning: #B45309;
-  --color-info: #1D4ED8;
-  --color-bronze: #92400E;
-  /* Brand red as text: #E8002D is 4.3:1 on #F5F5F5. */
-  --color-brand-text: #C40026;
+  --c-bg: 242 243 245; /* #F2F3F5 */
+  --c-surface: 255 255 255; /* #FFFFFF */
+  --c-surface-raised: 247 248 250; /* #F7F8FA */
+  --c-surface-3: 236 238 241; /* #ECEEF1 */
+  --c-border: 225 228 232; /* #E1E4E8 */
+  --c-border-strong: 138 146 157; /* #8A929D */
+  --c-text-primary: 13 15 17; /* #0D0F11 */
+  --c-text-secondary: 74 82 92; /* #4A525C */
+  --c-text-muted: 98 107 119; /* #626B77 */
+  --c-brand-fill: 232 0 45; /* #E8002D */
+  --c-brand-fill-hover: 196 0 38; /* #C40026 */
+  --c-brand-fill-pressed: 179 0 31; /* #B3001F */
+  --c-brand-text: 192 0 36; /* #C00024 */
+  --c-brand-tint: 253 236 239; /* #FDECEF */
+  --c-success: 19 122 63; /* #137A3F */
+  --c-success-tint: 230 246 236; /* #E6F6EC */
+  --c-warning: 143 82 0; /* #8F5200 */
+  --c-warning-tint: 255 243 220; /* #FFF3DC */
+  --c-info: 27 95 209; /* #1B5FD1 */
+  --c-info-tint: 232 240 254; /* #E8F0FE */
+  --c-danger: 185 28 28; /* #B91C1C */
+  --c-purple: 107 63 212; /* #6B3FD4 */
+  --c-gold: 122 90 0; /* #7A5A00 */
+  --c-silver: 91 100 112; /* #5B6470 */
+  --c-bronze: 154 78 28; /* #9A4E1C */
+  --c-card-border: 225 228 232; /* #E1E4E8 */
 
-  /* Shadows */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
-  --shadow-f1-glow: 0 0 20px rgba(232, 0, 45, 0.20);
+  --shadow-overlay: 0 8px 24px rgba(13, 15, 17, 0.12);
+}
+
+/* Hero surfaces (Home hero, Live scoreboard, Sign in) stay dark in light mode. */
+.ink {
+  --c-bg: 13 15 17; /* #0D0F11 */
+  --c-surface: 21 24 28; /* #15181C */
+  --c-surface-raised: 29 33 38; /* #1D2126 */
+  --c-surface-3: 38 43 50; /* #262B32 */
+  --c-border: 42 47 54; /* #2A2F36 */
+  --c-border-strong: 107 116 128; /* #6B7480 */
+  --c-text-primary: 244 245 247; /* #F4F5F7 */
+  --c-text-secondary: 174 181 191; /* #AEB5BF */
+  --c-text-muted: 140 149 161; /* #8C95A1 */
+  --c-brand-fill: 232 0 45; /* #E8002D */
+  --c-brand-fill-hover: 196 0 38; /* #C40026 */
+  --c-brand-fill-pressed: 179 0 31; /* #B3001F */
+  --c-brand-text: 255 92 114; /* #FF5C72 */
+  --c-brand-tint: 42 18 24; /* #2A1218 */
+  --c-success: 61 220 132; /* #3DDC84 */
+  --c-success-tint: 18 38 28; /* #12261C */
+  --c-warning: 255 178 36; /* #FFB224 */
+  --c-warning-tint: 42 33 16; /* #2A2110 */
+  --c-info: 107 177 255; /* #6BB1FF */
+  --c-info-tint: 19 32 47; /* #13202F */
+  --c-danger: 255 107 107; /* #FF6B6B */
+  --c-purple: 185 154 255; /* #B99AFF */
+  --c-gold: 245 197 66; /* #F5C542 */
+  --c-silver: 201 208 217; /* #C9D0D9 */
+  --c-bronze: 224 145 90; /* #E0915A */
+  --c-card-border: 21 24 28; /* #15181C */
+  color: rgb(var(--c-text-primary));
 }

@@ -2,7 +2,7 @@ import React from 'react'
 import { Link, type LinkProps } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -12,37 +12,45 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   children: React.ReactNode
 }
 
+const disabledClasses = 'disabled:opacity-40 disabled:cursor-not-allowed'
+
+/**
+ * One red fill per screen: `primary` is the screen's main action. `danger` is
+ * an outline, so a destructive action never looks like the main one; the
+ * confirmation dialog is where it gets its emphasis.
+ */
 const variantClasses: Record<ButtonVariant, string> = {
   primary: [
-    'bg-f1-red text-white border border-f1-red',
-    'hover:bg-[#c40026] hover:border-[#c40026]',
-    'active:bg-[#a8001f]',
-    'disabled:opacity-50 disabled:cursor-not-allowed',
+    'bg-brand-fill text-white border border-transparent',
+    'hover:bg-brand-fill-hover active:bg-brand-fill-pressed active:scale-[0.98]',
+    disabledClasses,
   ].join(' '),
   secondary: [
-    'bg-surface text-text-primary border border-border',
-    'hover:bg-surface-raised hover:border-border',
-    'active:bg-surface',
-    'disabled:opacity-50 disabled:cursor-not-allowed',
+    'bg-surface-3 text-text-primary border border-transparent',
+    'hover:bg-border active:bg-surface-raised',
+    disabledClasses,
+  ].join(' '),
+  outline: [
+    'bg-transparent text-text-primary border border-border-strong',
+    'hover:bg-surface-raised active:bg-surface-3',
+    disabledClasses,
   ].join(' '),
   ghost: [
-    'bg-transparent text-text-primary border border-transparent',
-    'hover:bg-surface-raised',
-    'active:bg-surface',
-    'disabled:opacity-50 disabled:cursor-not-allowed',
+    'bg-transparent text-text-secondary border border-transparent',
+    'hover:bg-surface-raised hover:text-text-primary active:bg-surface-3',
+    disabledClasses,
   ].join(' '),
   danger: [
-    'bg-red-600 text-white border border-red-600',
-    'hover:bg-red-700 hover:border-red-700',
-    'active:bg-red-800',
-    'disabled:opacity-50 disabled:cursor-not-allowed',
+    'bg-transparent text-brand border border-brand',
+    'hover:bg-brand-tint active:bg-brand-tint',
+    disabledClasses,
   ].join(' '),
 }
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 text-sm rounded-md gap-1.5',
-  md: 'px-4 py-2 text-base rounded-md gap-2',
-  lg: 'px-6 py-3 text-lg rounded-lg gap-2.5',
+  sm: 'min-h-8 px-3 text-sm rounded-md gap-1.5',
+  md: 'min-h-10 px-4 text-[15px] rounded-lg gap-2',
+  lg: 'min-h-12 px-5 text-[15px] rounded-lg gap-2',
 }
 
 function Spinner({ className }: { className?: string }) {
@@ -72,8 +80,8 @@ function Spinner({ className }: { className?: string }) {
 }
 
 const baseClasses = [
-  'inline-flex items-center justify-center font-medium transition-colors duration-150',
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
+  'inline-flex items-center justify-center font-semibold transition duration-150',
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
 ].join(' ')
 
 /**

@@ -108,7 +108,7 @@ export function Modal({
         ref={panelRef}
         tabIndex={-1}
         className={cn(
-          'relative z-10 w-full rounded-xl border border-border bg-surface shadow-lg',
+          'relative z-10 w-full rounded-xl border border-border bg-surface shadow-overlay',
           'outline-none',
           'animate-in fade-in-0 zoom-in-95 duration-200',
           sizeClasses[size],
@@ -136,7 +136,7 @@ export function Modal({
             'absolute right-4 top-4 rounded-md p-1 text-text-muted',
             'hover:text-text-primary hover:bg-surface-raised',
             'transition-colors duration-150',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
           )}
           aria-label="Close modal"
         >

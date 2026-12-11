@@ -23,21 +23,24 @@ export default function Button({
 }: Props) {
   const { colors: c } = useTheme()
 
+  // One red fill per screen: `primary` is the screen's main action. `danger`
+  // is an outline, so a destructive action never looks like the main one.
   const bg: Record<Variant, string> = {
-    primary:   colors.primary,   // theme-invariant
-    secondary: c.surface,        // theme-aware
+    primary:   colors.primary,
+    secondary: c.surface3,
     outline:   'transparent',
     ghost:     'transparent',
-    danger:    colors.error,     // theme-invariant
+    danger:    'transparent',
   }
   const fg: Record<Variant, string> = {
     primary:   '#fff',
-    secondary: c.textPrimary,    // theme-aware
-    outline:   colors.primary,
-    ghost:     c.textSecondary,  // theme-aware
-    danger:    '#fff',
+    secondary: c.textPrimary,
+    outline:   c.textPrimary,
+    ghost:     c.textSecondary,
+    danger:    c.brandText,
   }
-  const borderColor = variant === 'outline' ? colors.primary : 'transparent'
+  const borderColor =
+    variant === 'outline' ? c.borderStrong : variant === 'danger' ? c.brandText : 'transparent'
   const isDisabled = disabled || loading
 
   return (
@@ -46,7 +49,7 @@ export default function Button({
       disabled={isDisabled}
       style={[
         styles.base,
-        { backgroundColor: bg[variant], borderColor, opacity: isDisabled ? 0.5 : 1 },
+        { backgroundColor: bg[variant], borderColor, opacity: isDisabled ? 0.4 : 1 },
         fullWidth && { alignSelf: 'stretch' },
         style,
       ]}
@@ -61,7 +64,7 @@ export default function Button({
 const styles = StyleSheet.create({
   base: {
     paddingHorizontal: 20,
-    paddingVertical: 13,
+    paddingVertical: 12,
     borderRadius: radius.md,
     borderWidth: 1,
     alignItems: 'center',
@@ -71,6 +74,5 @@ const styles = StyleSheet.create({
   label: {
     fontSize: typography.sizes.base,
     fontWeight: typography.weights.semibold,
-    letterSpacing: 0.3,
   },
 })

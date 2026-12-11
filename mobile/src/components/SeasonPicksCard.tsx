@@ -85,7 +85,7 @@ export default function SeasonPicksCard() {
         {label(`${title} · LOCKED`)}
         {data.drivers.length === 0 ? (
           <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm }}>
-            Season picks for {data.season} closed at the opener’s qualifying.
+            Season picks for {data.season} locked at the opener’s qualifying.
           </Text>
         ) : (
           <>

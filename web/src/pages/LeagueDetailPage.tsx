@@ -1,9 +1,9 @@
 import { inviteUrl, shareInvite } from '@/lib/invite'
 import { prepareShareFile, raceLabel, shareFile, shareFileName, standingsRows } from '@/lib/shareImage'
 import * as f1Api from '@/api/f1data'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -22,25 +22,48 @@ import { LeaguePicksPanel } from '@/components/LeaguePicksPanel'
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
+const tabId = (tab: string) => `league-tab-${tab.toLowerCase()}`
+
+/** WAI-ARIA tabs: arrow keys move between tabs, only the active one is in the tab order (#182). */
 function Tabs({
   tabs,
   active,
   onChange,
 }: {
   tabs: string[]
-  active: number
-  onChange: (i: number) => void
+  active: string
+  onChange: (tab: string) => void
 }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+  function onKeyDown(e: KeyboardEvent, i: number) {
+    const next =
+      e.key === 'ArrowRight' ? (i + 1) % tabs.length
+        : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length
+          : e.key === 'Home' ? 0
+            : e.key === 'End' ? tabs.length - 1
+              : null
+    if (next === null) return
+    e.preventDefault()
+    onChange(tabs[next])
+    refs.current[next]?.focus()
+  }
   return (
-    <div className="flex gap-1 rounded-lg border border-border bg-surface p-1 w-fit">
+    <div role="tablist" aria-label="League sections" className="flex gap-1 rounded-lg border border-border bg-surface p-1 w-fit">
       {tabs.map((tab, i) => (
         <button
           key={tab}
+          ref={(el) => { refs.current[i] = el }}
           type="button"
-          onClick={() => onChange(i)}
+          role="tab"
+          id={tabId(tab)}
+          aria-selected={active === tab}
+          aria-controls="league-tabpanel"
+          tabIndex={active === tab ? 0 : -1}
+          onClick={() => onChange(tab)}
+          onKeyDown={(e) => onKeyDown(e, i)}
           className={cn(
             'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
-            active === i
+            active === tab
               ? 'bg-f1-red text-white'
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
           )}
@@ -67,11 +90,11 @@ function StandingRow({
 }) {
   const rankBadge =
     standing.rank === 1
-      ? 'text-yellow-400'
+      ? 'text-warning'
       : standing.rank === 2
-      ? 'text-gray-300'
+      ? 'text-text-secondary'
       : standing.rank === 3
-      ? 'text-amber-600'
+      ? 'text-bronze'
       : 'text-text-muted'
 
   return (
@@ -85,7 +108,7 @@ function StandingRow({
         {standing.rank}
       </span>
       <Avatar name={username} size="sm" />
-      <span className={cn('flex-1 text-sm font-medium', isCurrentUser ? 'text-f1-red' : 'text-text-primary')}>
+      <span className={cn('flex-1 text-sm font-medium', isCurrentUser ? 'text-brand' : 'text-text-primary')}>
         {username}
         {isCurrentUser && (
           <span className="ml-1.5 text-xs text-text-muted">(you)</span>
@@ -138,7 +161,8 @@ export function LeagueDetailPage() {
   const standingsFile = useRef<Promise<File> | null>(null)
   const [standingsNote, setStandingsNote] = useState<string | null>(null)
 
-  const [activeTab, setActiveTab] = useState(0)
+  // The tab lives in the URL (?tab=members), so it survives a reload and can be linked.
+  const [searchParams, setSearchParams] = useSearchParams()
   const [rulesOpen, setRulesOpen] = useState(false)
 
   // Standings carry user ids only; names come from the members endpoint.
@@ -152,7 +176,10 @@ export function LeagueDetailPage() {
   // Picks are for members only; a public league's page is open to anyone.
   const isMember = !!user && (members ?? []).some((m) => m.userId === user.id)
   const availableTabs = ['Standings', ...(isMember ? ['Picks'] : []), ...(isAdmin ? ['Settings', 'Members'] : [])]
-  const tabIs = (name: string) => availableTabs[activeTab] === name
+  const activeTab = availableTabs.find((t) => t.toLowerCase() === searchParams.get('tab')) ?? 'Standings'
+  const tabIs = (name: string) => activeTab === name
+  const setActiveTab = (name: string) =>
+    setSearchParams(name === 'Standings' ? {} : { tab: name.toLowerCase() }, { replace: true })
 
   useEffect(() => {
     if (!leagueId) return
@@ -285,7 +312,7 @@ export function LeagueDetailPage() {
     setActionError(null)
     try {
       await leaguesApi.transferAdmin(leagueId, newAdminId)
-      setActiveTab(0)
+      setActiveTab('Standings')
       setReload((n) => n + 1)
     } catch (err: unknown) {
       setActionError(`Couldn’t make them admin: ${errorMessage(err)}`)
@@ -350,7 +377,7 @@ export function LeagueDetailPage() {
                 <>
                   {' · '}
                   <button type="button" onClick={() => setRulesOpen(true)}
-                    className="text-f1-red underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
+                    className="text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
                     How points work
                   </button>
                 </>
@@ -387,7 +414,7 @@ export function LeagueDetailPage() {
       </div>
 
       {actionError && (
-        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger">
           {actionError}
         </div>
       )}
@@ -397,12 +424,13 @@ export function LeagueDetailPage() {
         <Tabs tabs={availableTabs} active={activeTab} onChange={setActiveTab} />
       </div>
 
+      <div role="tabpanel" id="league-tabpanel" aria-labelledby={tabId(activeTab)}>
       {/* Tab: Standings */}
       {tabIs('Standings') && (
         <Card
           header={
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-text-primary">Leaderboard</span>
+              <span className="font-semibold text-text-primary">Standings</span>
               {standings && standings.length > 0 && (
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-text-muted">
@@ -431,11 +459,11 @@ export function LeagueDetailPage() {
               {standingsNote}
             </p>
             {standingsError ? (
-              <ErrorState message="Couldn’t load the leaderboard." onRetry={() => setReload((n) => n + 1)} />
+              <ErrorState message="Couldn’t load the standings." onRetry={() => setReload((n) => n + 1)} />
             ) : !standings || standings.length === 0 ? (
               <EmptyState
                 title="No standings yet"
-                description="The leaderboard fills in after the first race is scored."
+                description="The standings fill in after the first race is scored."
               />
             ) : (
               standings.map((standing) => (
@@ -544,6 +572,7 @@ export function LeagueDetailPage() {
           </div>
         </Card>
       )}
+      </div>
 
       {config && (
         <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" description={`Scoring in ${league.name}`} size="lg">
@@ -572,7 +601,7 @@ export function LeagueDetailPage() {
                 size="sm"
                 onClick={() => {
                   setConfirmLeaveOpen(false)
-                  setActiveTab(availableTabs.indexOf('Members'))
+                  setActiveTab('Members')
                 }}
               >
                 Go to Members

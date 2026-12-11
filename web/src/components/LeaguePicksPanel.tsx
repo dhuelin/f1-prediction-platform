@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { formatDateTime } from '@/lib/dates'
 import * as f1Api from '@/api/f1data'
 import * as leaguesApi from '@/api/leagues'
 import type { BetType, LeaguePicks, Race, SessionType } from '@/api/types'
@@ -37,7 +38,7 @@ function refusal(e: unknown): { message: string; retry: boolean } {
     const body = isAxiosError(e) ? (e.response?.data as { code?: string; locksAt?: string } | undefined) : undefined
     if (body?.code === 'NOT_LOCKED') {
       const when = body.locksAt
-        ? new Date(body.locksAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+        ? formatDateTime(body.locksAt)
         : null
       return { message: when ? `Picks are revealed when predictions lock (${when}).` : 'Picks are revealed when predictions lock.', retry: false }
     }
@@ -177,7 +178,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
                       return (
                         <li key={code}
                           className={cn('rounded border px-1.5 py-0.5 tabular-nums',
-                            exact ? 'border-green-500/60 font-semibold text-green-600 dark:text-green-400' : 'border-border text-text-secondary')}
+                            exact ? 'border-green-500/60 font-semibold text-success' : 'border-border text-text-secondary')}
                           title={actual ? `Finished P${actual}` : undefined}>
                           {exact && <span aria-hidden="true">✓ </span>}
                           {i + 1} {code}{actual && !exact ? <span className="text-text-muted"> → P{actual}</span> : null}

@@ -23,21 +23,26 @@ function Protected({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Signed-out pages have no app layout; this gives them their one main landmark (#182). */
+function Public({ children }: { children: React.ReactNode }) {
+  return <main>{children}</main>
+}
+
 export const router = createBrowserRouter([
   // --- Public routes ---
   {
     path: '/login',
-    element: <LoginPage />,
+    element: <Public><LoginPage /></Public>,
   },
   {
     path: '/register',
-    element: <RegisterPage />,
+    element: <Public><RegisterPage /></Public>,
   },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
-  { path: '/verify-email', element: <VerifyEmailPage /> },
+  { path: '/forgot-password', element: <Public><ForgotPasswordPage /></Public> },
+  { path: '/reset-password', element: <Public><ResetPasswordPage /></Public> },
+  { path: '/verify-email', element: <Public><VerifyEmailPage /></Public> },
   // Invite links work logged out (#179).
-  { path: '/join/:key', element: <JoinPage /> },
+  { path: '/join/:key', element: <Public><JoinPage /></Public> },
 
   // --- Protected routes (wrapped in AppLayout) ---
   {

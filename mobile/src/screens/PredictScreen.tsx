@@ -704,7 +704,7 @@ export default function PredictScreen() {
       <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + spacing.md }]}>
         {formError && <Text style={[styles.small, { color: rawColors.error, marginBottom: spacing.sm }]} accessibilityLiveRegion="assertive">{formError}</Text>}
         <Button
-          label={closed ? 'Predictions closed' : full ? (hasPrediction ? 'Save changes' : 'Save prediction') : `Save prediction (${picks.length}/${depth})`}
+          label={closed ? 'Predictions locked' : full ? (hasPrediction ? 'Save changes' : 'Save prediction') : `Save prediction (${picks.length}/${depth})`}
           onPress={() => void handleSave()}
           loading={saving}
           disabled={closed}

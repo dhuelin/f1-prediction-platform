@@ -24,6 +24,12 @@ export default {
         'status-live': 'var(--color-status-live)',
         'status-finished': 'var(--color-status-finished)',
         'status-locked': 'var(--color-status-locked)',
+        success: 'var(--color-success)',
+        danger: 'var(--color-danger)',
+        warning: 'var(--color-warning)',
+        info: 'var(--color-info)',
+        bronze: 'var(--color-bronze)',
+        brand: 'var(--color-brand-text)',
       },
       fontFamily: {
         sans: 'var(--font-sans)',

@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link, type LinkProps } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -70,6 +71,29 @@ function Spinner({ className }: { className?: string }) {
   )
 }
 
+const baseClasses = [
+  'inline-flex items-center justify-center font-medium transition-colors duration-150',
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
+].join(' ')
+
+/**
+ * A link that looks like a button: navigation stays a link for screen readers
+ * and keyboard users, instead of a button nested in a link (#182).
+ */
+export function LinkButton({
+  variant = 'primary',
+  size = 'md',
+  className,
+  children,
+  ...props
+}: LinkProps & { variant?: ButtonVariant; size?: ButtonSize }) {
+  return (
+    <Link className={cn(baseClasses, variantClasses[variant], sizeClasses[size], className)} {...props}>
+      {children}
+    </Link>
+  )
+}
+
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -84,8 +108,7 @@ export function Button({
   return (
     <button
       className={cn(
-        'inline-flex items-center justify-center font-medium transition-colors duration-150',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
+        baseClasses,
         variantClasses[variant],
         sizeClasses[size],
         loading && 'cursor-wait',

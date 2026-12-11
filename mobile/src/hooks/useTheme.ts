@@ -15,9 +15,10 @@ export function useTheme() {
     textMuted:       isDark ? colors.textMuted        : colors.textMutedLight,
     primary:         colors.primary,
     accent:          colors.accent,
-    success:         colors.success,
-    warning:         colors.warning,
-    error:           colors.error,
+    // Text-safe on both backgrounds (#182); `colors.*` stay for fills and borders.
+    success:         isDark ? colors.success          : colors.successLight,
+    warning:         isDark ? colors.warning          : colors.warningLight,
+    error:           isDark ? colors.error            : colors.errorLight,
   }
 
   return { isDark, colors: c, toggleScheme }

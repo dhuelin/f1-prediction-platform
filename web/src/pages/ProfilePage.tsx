@@ -17,6 +17,8 @@ import { Modal } from '@/components/ui/Modal'
 import { ErrorState } from '@/components/ui/StateMessage'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import { Toast } from '@/components/ui/Toast'
+import { useToast } from '@/hooks/useToast'
 
 // ---------------------------------------------------------------------------
 // Stats
@@ -63,40 +65,6 @@ async function fetchStats(userId: string): Promise<Stats> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Toast
-// ---------------------------------------------------------------------------
-interface ToastState {
-  message: string
-  variant: 'success' | 'error'
-}
-
-function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () => void }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={cn(
-        'fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-lg border px-4 py-3 shadow-lg text-sm font-medium transition-all',
-        toast.variant === 'success'
-          ? 'border-green-500/20 bg-green-500/10 text-green-400'
-          : 'border-red-500/20 bg-red-500/10 text-red-400',
-      )}
-    >
-      {toast.message}
-      <button
-        type="button"
-        onClick={onDismiss}
-        className="ml-2 opacity-60 hover:opacity-100"
-        aria-label="Dismiss"
-      >
-        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-        </svg>
-      </button>
-    </div>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Section header
@@ -132,7 +100,7 @@ function Toggle({ checked, onChange, label, description, disabled }: ToggleProps
       <button
         type="button"
         role="switch"
-        aria-checked={checked}
+        aria-checked={checked === true}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
@@ -173,7 +141,7 @@ function ThemeSelector() {
           className={cn(
             'rounded-md border px-4 py-2 text-sm font-medium transition-colors',
             theme === opt.value
-              ? 'border-f1-red bg-f1-red/10 text-f1-red'
+              ? 'border-f1-red bg-f1-red/10 text-brand'
               : 'border-border bg-surface text-text-secondary hover:text-text-primary hover:bg-surface-raised',
           )}
         >
@@ -216,15 +184,7 @@ export function ProfilePage() {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  // Toast
-  const [toast, setToast] = useState<ToastState | null>(null)
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  function showToast(message: string, variant: 'success' | 'error') {
-    setToast({ message, variant })
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = setTimeout(() => setToast(null), 4000)
-  }
+  const { toast, show: showToast, dismiss: dismissToast } = useToast()
 
   // Load stats
   useEffect(() => {
@@ -315,7 +275,7 @@ export function ProfilePage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8 space-y-6">
+    <div className="mx-auto max-w-2xl px-4 py-8 space-y-6">
       <h1 className="text-2xl font-bold text-text-primary">Profile &amp; Settings</h1>
 
       {/* ---------------------------------------------------------------- */}
@@ -513,7 +473,7 @@ export function ProfilePage() {
             className="w-full rounded-md border border-border bg-surface px-3 py-2 font-mono text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-f1-red"
           />
           </form>
-          {deleteError && <p role="alert" className="text-sm text-red-400">{deleteError}</p>}
+          {deleteError && <p role="alert" className="text-sm text-danger">{deleteError}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" disabled={deleting} onClick={() => setDeleteOpen(false)}>
               Cancel
@@ -533,9 +493,9 @@ export function ProfilePage() {
 
       {/* Toast */}
       {toast && (
-        <Toast toast={toast} onDismiss={() => setToast(null)} />
+        <Toast toast={toast} onDismiss={dismissToast} />
       )}
-    </main>
+    </div>
   )
 }
 

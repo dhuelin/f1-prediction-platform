@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { formatTime } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Card } from '@/components/ui/Card'
@@ -78,7 +79,7 @@ function PositionRow({
       <span className="w-8 text-right tabular-nums text-sm font-medium">
         {actualPos !== null ? `P${actualPos}` : '—'}
       </span>
-      <span className={`w-8 text-right tabular-nums text-xs ${delta === 0 ? 'text-green-400' : delta !== null && Math.abs(delta) <= 2 ? 'text-orange-400' : 'text-secondary'}`}>
+      <span className={`w-8 text-right tabular-nums text-xs ${delta === 0 ? 'text-success' : delta !== null && Math.abs(delta) <= 2 ? 'text-warning' : 'text-secondary'}`}>
         {delta === null ? '' : delta === 0 ? '✓' : delta > 0 ? `+${delta}` : delta}
       </span>
     </div>
@@ -103,7 +104,7 @@ function LiveLeaderboardWidget({
     <Card>
       <div className="p-4">
         <h2 className="text-sm font-semibold text-secondary uppercase tracking-wide mb-3">
-          Projected Leaderboard
+          Projected standings
         </h2>
         {sorted.length === 0 ? (
           <p className="text-sm text-secondary text-center py-3">No data yet</p>
@@ -338,11 +339,11 @@ export function LiveRaceDashboardPage() {
         <Card>
           <div className="p-4 text-sm text-text-secondary">
             {race.status === 'finished' ? (
-              <>This race has finished. See your points in <Link to="/history" className="text-f1-red hover:underline">History</Link>.</>
+              <>This race has finished. See your points in <Link to="/history" className="text-brand underline underline-offset-2">History</Link>.</>
             ) : race.status === 'cancelled' ? (
               <>This race was cancelled.</>
             ) : (
-              <>This race isn’t live yet. The live view opens when the race starts. <Link to="/" className="text-f1-red hover:underline">Back to Home</Link></>
+              <>This race isn’t live yet. The live view opens when the race starts. <Link to="/" className="text-brand underline underline-offset-2">Back to Home</Link></>
             )}
           </div>
         </Card>
@@ -432,8 +433,8 @@ export function LiveRaceDashboardPage() {
       {leagues.length === 0 ? (
         <Card>
           <p className="p-4 text-sm text-text-secondary">
-            Join a league to see a projected leaderboard with your friends.{' '}
-            <Link to="/leagues" className="text-f1-red hover:underline">Browse leagues</Link>
+            Join a league to see projected standings with your friends.{' '}
+            <Link to="/leagues" className="text-brand underline underline-offset-2">Browse leagues</Link>
           </p>
         </Card>
       ) : leagues.length > 1 ? (
@@ -480,7 +481,7 @@ export function LiveRaceDashboardPage() {
       {/* Last update timestamp */}
       {lastUpdate && (
         <p className="text-center text-xs text-secondary pt-1">
-          Last update: {lastUpdate.toLocaleTimeString()}
+          Last update: {formatTime(lastUpdate)}
         </p>
       )}
     </div>

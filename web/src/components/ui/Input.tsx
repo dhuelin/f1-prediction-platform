@@ -32,7 +32,7 @@ export function Input({
         >
           {label}
           {props.required && (
-            <span className="ml-1 text-f1-red" aria-hidden="true">*</span>
+            <span className="ml-1 text-brand" aria-hidden="true">*</span>
           )}
         </label>
       )}
@@ -74,7 +74,7 @@ export function Input({
       </div>
 
       {error && (
-        <p id={`${inputId}-error`} className="text-sm text-red-500" role="alert">
+        <p id={`${inputId}-error`} className="text-sm text-danger" role="alert">
           {error}
         </p>
       )}

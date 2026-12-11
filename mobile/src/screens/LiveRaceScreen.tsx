@@ -93,7 +93,7 @@ function LiveLeaderboard({
   )
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Projected Leaderboard</Text>
+      <Text style={styles.cardTitle}>Projected standings</Text>
       {sorted.map((e, i) => {
         const isMe = e.userId === currentUserId
         return (

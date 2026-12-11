@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { formatDate } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -15,11 +16,7 @@ import { cn } from '@/lib/utils'
 // Helpers
 // ---------------------------------------------------------------------------
 function formatRaceDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
+  return formatDate(iso)
 }
 
 // ---------------------------------------------------------------------------
@@ -128,9 +125,9 @@ function Comparison({
           const actualAtPos = byPosition.get(pos)
           const tone =
             diff === 0
-              ? 'text-green-400'
+              ? 'text-success'
               : diff !== null && Math.abs(diff) <= 2
-                ? 'text-orange-400'
+                ? 'text-warning'
                 : 'text-text-muted'
           return (
             <tr key={code} className="border-t border-border/60">
@@ -199,7 +196,7 @@ function PointsBreakdown({ scores, leagues }: { scores: MyRaceScore[]; leagues: 
             <span className="text-xs text-text-muted">
               {s.topNPoints} picks {s.bonusPoints < 0 ? '−' : '+'} {Math.abs(s.bonusPoints)} bets ={' '}
             </span>
-            <span className="font-semibold text-f1-red">{signed(s.totalPoints)} pts</span>
+            <span className="font-semibold text-brand">{signed(s.totalPoints)} pts</span>
           </span>
         </li>
       ))}
@@ -239,7 +236,7 @@ function RaceAccordion({ detail, scoresState, leagues, driverNames, open, onTogg
         aria-controls={bodyId}
       >
         <div className="flex items-center gap-4 min-w-0">
-          <span className="shrink-0 w-7 h-7 rounded-full bg-f1-red/10 text-f1-red text-xs font-bold flex items-center justify-center">
+          <span className="shrink-0 w-7 h-7 rounded-full bg-f1-red/10 text-brand text-xs font-bold flex items-center justify-center">
             {race.round}
           </span>
           <div className="min-w-0">
@@ -256,7 +253,7 @@ function RaceAccordion({ detail, scoresState, leagues, driverNames, open, onTogg
         </div>
         <div className="flex items-center gap-3 shrink-0 ml-4">
           {points ? (
-            <span className="text-sm font-bold text-f1-red tabular-nums">{points}</span>
+            <span className="text-sm font-bold text-brand tabular-nums">{points}</span>
           ) : (
             <Badge variant="finished" size="sm">
               {scoresState === 'failed' || detail.predictionFailed
@@ -430,7 +427,7 @@ export function HistoryPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8">
+    <div className="mx-auto max-w-5xl px-4 py-8">
       {/* Page header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-text-primary">Prediction History</h1>
@@ -441,7 +438,7 @@ export function HistoryPage() {
                 <span className="text-sm text-text-muted">
                   {leagueTotals.length === 1 ? 'Season total' : t.name}
                 </span>
-                <span className="ml-2 text-lg font-bold text-f1-red tabular-nums">
+                <span className="ml-2 text-lg font-bold text-brand tabular-nums">
                   {t.points === null ? '—' : `${t.points} pts`}
                 </span>
               </li>
@@ -488,7 +485,7 @@ export function HistoryPage() {
           ))}
         </div>
       )}
-    </main>
+    </div>
   )
 }
 

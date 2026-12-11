@@ -70,21 +70,21 @@ export function LoginPage() {
         {/* Logo */}
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            Pitwall <span className="text-f1-red">Guru</span>
+            Pitwall <span className="text-brand">Guru</span>
           </h1>
           <p className="mt-2 text-text-secondary">Sign in to your account</p>
         </div>
 
         <Card>
           {accountDeleted && (
-            <div className="mb-4 rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-400" role="status">
+            <div className="mb-4 rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-success" role="status">
               Your account and its data have been deleted.
             </div>
           )}
           {/* API error banner */}
           {error && (
             <div
-              className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400"
+              className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger"
               role="alert"
             >
               {error}
@@ -122,7 +122,7 @@ export function LoginPage() {
             <div className="flex justify-end">
               <Link
                 to="/forgot-password"
-                className="text-sm text-text-secondary hover:text-f1-red transition-colors"
+                className="text-sm text-text-secondary hover:text-brand transition-colors"
               >
                 Forgot password?
               </Link>
@@ -136,7 +136,7 @@ export function LoginPage() {
 
         <p className="mt-4 text-center text-sm text-text-secondary">
           Don&apos;t have an account?{' '}
-          <Link to="/register" state={location.state} className="text-f1-red hover:underline">
+          <Link to="/register" state={location.state} className="text-brand underline underline-offset-2">
             Create one
           </Link>
         </p>

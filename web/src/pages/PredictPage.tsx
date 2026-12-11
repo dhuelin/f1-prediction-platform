@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { Toast } from '@/components/ui/Toast'
 import { useToast } from '@/hooks/useToast'
 import { formatDateTime } from '@/lib/dates'
@@ -25,6 +25,7 @@ import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
 import type { BetType, BonusBet, Driver, LeagueScoringConfig, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
+import { ruleFacts } from '@/lib/scoring'
 import { cn } from '@/lib/utils'
 import { HowPointsWork } from '@/components/HowPointsWork'
 import { Modal } from '@/components/ui/Modal'
@@ -357,7 +358,8 @@ export function PredictPage() {
           for (const c of ok) {
             let active: Record<string, unknown> = {}
             try { active = JSON.parse(c.activeBets || '{}') as Record<string, unknown> } catch { /* treat as none */ }
-            for (const t of BET_TYPES) if (active[ACTIVE_BET_KEYS[t]] === true) types.add(t)
+            // A missing key counts as on, as on the server (LeagueLookup).
+            for (const t of BET_TYPES) if (active[ACTIVE_BET_KEYS[t]] !== false) types.add(t)
           }
           let lowest: number | null = null
           if (user && leagueList.length > 0) {
@@ -433,6 +435,16 @@ export function PredictPage() {
   /** The session this page predicts: the sprint only on a sprint weekend. */
   const sessionType: SessionType = race?.sprintWeekend ? requestedSession : 'RACE'
   const isSprint = sessionType === 'SPRINT'
+
+  // The same picks earn different points where the leagues' rules differ (#293).
+  // On a sprint, only leagues that score sprints count.
+  const leagueFacts = useMemo(
+    () => leagueRules
+      .filter((l) => !isSprint || l.config.sprintScoringEnabled)
+      .map((l) => ({ id: l.id, name: l.name, facts: ruleFacts(l.config) })),
+    [leagueRules, isSprint],
+  )
+  const rulesDiffer = new Set(leagueFacts.map((l) => JSON.stringify(l.facts))).size > 1
 
   function switchSession(next: SessionType) {
     if (next === sessionType || submitting) return
@@ -812,6 +824,18 @@ export function PredictPage() {
               <Icon name="share" size={16} />
               {t('predict.share')}
             </Button>
+          )}
+          {rulesDiffer && (
+            <details className="basis-full text-[13px] text-text-secondary">
+              <summary className="cursor-pointer rounded font-semibold text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
+                {t('predict.leaguesDiffer')}
+              </summary>
+              <ul role="list" className="mt-1 space-y-1">
+                {leagueFacts.map((l) => (
+                  <li key={l.id}>{t('predict.leagueRule', { name: l.name, ...l.facts })}</li>
+                ))}
+              </ul>
+            </details>
           )}
         </div>
       </header>

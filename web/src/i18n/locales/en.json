@@ -396,5 +396,7 @@
   "sim.what.closed": "closes",
   "sim.what.results": "results",
   "sim.what.amended": "results amended",
-  "sim.what.ruling": "ruling"
+  "sim.what.ruling": "ruling",
+  "predict.leaguesDiffer": "Your leagues score these picks differently",
+  "predict.leagueRule": "{name}: you rank the top {depth}. {bets, select, off {No bonus bets.} other {Won bonus bets pay {multiplier, number}× the stake.}} {sprints, select, off {Sprints don’t count.} other {Sprints count.}} The “How points work” example scores {example, plural, one {# pt} other {# pts}} here."
 }

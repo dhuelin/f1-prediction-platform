@@ -133,7 +133,7 @@ class ResultIngestionServiceTest {
     @Test
     void race_stillWithoutASafetyCarCount_closesWithItUnknown() {
         safetyCars = OptionalInt.empty();
-        Session session = due(Session.SessionType.RACE, Duration.ofHours(5));
+        Session session = due(Session.SessionType.RACE, Duration.ofHours(9));
         storeSaved();
         when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE)).thenReturn(List.of(
             result("1", "RUS", "Finished", false)));

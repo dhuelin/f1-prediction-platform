@@ -50,8 +50,10 @@ public class ResultIngestionService {
     /**
      * Wait this long after a race or sprint starts for its safety-car count
      * before closing it without one (safety-car bets are then void, #250).
+     * Long enough to outlast the next session of the weekend, during which
+     * OpenF1 may not serve unauthenticated requests.
      */
-    static final Duration WAIT_FOR_SAFETY_CARS = Duration.ofHours(4);
+    static final Duration WAIT_FOR_SAFETY_CARS = Duration.ofHours(8);
 
     private final F1Feed feed;
     private final SafetyCarSource safetyCars;

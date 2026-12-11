@@ -39,10 +39,12 @@ public class OpenF1SafetyCarSource implements SafetyCarSource {
         if (name == null || scheduledAt == null) return OptionalInt.empty();
         try {
             Integer key = openF1.fetchSessions(season).stream()
-                .filter(s -> name.equalsIgnoreCase(s.sessionName()) && s.sessionKey() != null && s.dateStart() != null)
-                .filter(s -> Duration.between(start(s), scheduledAt).abs().compareTo(MATCH_WINDOW) <= 0)
-                .min(Comparator.comparing(s -> Duration.between(start(s), scheduledAt).abs()))
-                .map(OpenF1SessionDto::sessionKey)
+                .filter(s -> name.equalsIgnoreCase(s.sessionName()) && s.sessionKey() != null)
+                .map(s -> new Candidate(s.sessionKey(), start(s)))
+                .filter(c -> c.start() != null)
+                .filter(c -> Duration.between(c.start(), scheduledAt).abs().compareTo(MATCH_WINDOW) <= 0)
+                .min(Comparator.comparing(c -> Duration.between(c.start(), scheduledAt).abs()))
+                .map(Candidate::key)
                 .orElse(null);
             if (key == null) {
                 log.warn("No OpenF1 {} session near {}; safety cars unknown", name, scheduledAt);
@@ -55,7 +57,15 @@ public class OpenF1SafetyCarSource implements SafetyCarSource {
         }
     }
 
+    private record Candidate(int key, Instant start) {}
+
+    /** Null when missing or unreadable, so one bad row doesn't hide the others. */
     private static Instant start(OpenF1SessionDto s) {
-        return OffsetDateTime.parse(s.dateStart()).toInstant();
+        if (s.dateStart() == null) return null;
+        try {
+            return OffsetDateTime.parse(s.dateStart()).toInstant();
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
     }
 }

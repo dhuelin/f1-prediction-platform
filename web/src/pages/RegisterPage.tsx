@@ -4,9 +4,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { Card } from '@/components/ui/Card'
-import { ThemeToggle } from '@/components/ui/ThemeToggle'
-import { Disclaimer } from '@/components/layout/Disclaimer'
+import { AuthShell } from '@/components/layout/AuthShell'
 import { useT, type MessageId } from '@/i18n'
 
 type FieldErrors = Partial<Record<'displayName' | 'email' | 'password' | 'confirmPassword', MessageId>>
@@ -65,28 +63,11 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-bg px-4 py-8">
-      {/* Theme toggle — top right */}
-      <div className="absolute right-4 top-4">
-        <ThemeToggle />
-      </div>
-
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="mb-8 text-center">
-          <img src="/logo-mark.png" alt="" width={72} height={72} className="mx-auto mb-4 rounded-2xl" />
-          <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- brand name */}
-            Pitwall <span className="text-brand">Guru</span>
-          </h1>
-          <p className="mt-2 text-text-secondary">{t('register.subtitle')}</p>
-        </div>
-
-        <Card>
+    <AuthShell title={t('register.pageTitle')} subtitle={t('register.subtitle')}>
           {/* API error banner */}
           {error && (
             <div
-              className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger"
+              className="mb-4 rounded-xl border border-danger/40 bg-brand-tint px-4 py-3 text-sm text-danger"
               role="alert"
             >
               {error}
@@ -147,22 +128,17 @@ export function RegisterPage() {
               required
             />
 
-            <Button type="submit" variant="primary" loading={isLoading} className="w-full mt-1">
+            <Button type="submit" variant="primary" size="lg" loading={isLoading} className="mt-1 w-full">
               {t('register.submit')}
             </Button>
           </form>
-        </Card>
-
-        <p className="mt-4 text-center text-sm text-text-secondary">
+        <p className="mt-5 text-center text-sm text-text-secondary">
           {t('register.haveAccount')}{' '}
-          <Link to="/login" state={location.state} className="text-brand underline underline-offset-2">
+          <Link to="/login" state={location.state} className="font-semibold text-brand underline underline-offset-2">
             {t('login.submit')}
           </Link>
         </p>
-
-        <Disclaimer className="mt-8 text-center" />
-      </div>
-    </div>
+    </AuthShell>
   )
 }
 

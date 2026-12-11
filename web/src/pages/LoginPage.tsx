@@ -4,9 +4,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { Card } from '@/components/ui/Card'
-import { ThemeToggle } from '@/components/ui/ThemeToggle'
-import { Disclaimer } from '@/components/layout/Disclaimer'
+import { AuthShell } from '@/components/layout/AuthShell'
 import { useT, type MessageId } from '@/i18n'
 
 interface FieldErrors {
@@ -62,35 +60,16 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-bg px-4 py-8">
-      {/* Theme toggle — top right */}
-      <div className="absolute right-4 top-4">
-        <ThemeToggle />
-      </div>
-
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="mb-8 text-center">
-          <img src="/logo-mark.png" alt="" width={72} height={72} className="mx-auto mb-4 rounded-2xl" />
-          {/* The brand is not copy (docs/LOCALISATION.md). */}
-          {/* eslint-disable formatjs/no-literal-string-in-jsx */}
-          <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            Pitwall <span className="text-brand">Guru</span>
-          </h1>
-          {/* eslint-enable formatjs/no-literal-string-in-jsx */}
-          <p className="mt-2 text-text-secondary">{t('login.subtitle')}</p>
-        </div>
-
-        <Card>
+    <AuthShell title={t('login.pageTitle')} subtitle={t('login.tagline')}>
           {accountDeleted && (
-            <div className="mb-4 rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-success" role="status">
+            <div className="mb-4 rounded-xl border border-success/30 bg-success-tint px-4 py-3 text-sm text-success" role="status">
               {t('login.accountDeleted')}
             </div>
           )}
           {/* API error banner */}
           {error && (
             <div
-              className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger"
+              className="mb-4 rounded-xl border border-danger/40 bg-brand-tint px-4 py-3 text-sm text-danger"
               role="alert"
             >
               {error}
@@ -128,28 +107,23 @@ export function LoginPage() {
             <div className="flex justify-end">
               <Link
                 to="/forgot-password"
-                className="text-sm text-text-secondary hover:text-brand transition-colors"
+                className="inline-flex min-h-11 items-center text-sm font-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
               >
                 {t('login.forgotPassword')}
               </Link>
             </div>
 
-            <Button type="submit" variant="primary" loading={isLoading} className="w-full mt-1">
+            <Button type="submit" variant="primary" size="lg" loading={isLoading} className="mt-1 w-full">
               {t('login.submit')}
             </Button>
           </form>
-        </Card>
-
-        <p className="mt-4 text-center text-sm text-text-secondary">
+        <p className="mt-5 text-center text-sm text-text-secondary">
           {t('login.noAccount')}
-          <Link to="/register" state={location.state} className="ml-1 text-brand underline underline-offset-2">
+          <Link to="/register" state={location.state} className="ml-1 font-semibold text-brand underline underline-offset-2">
             {t('login.createOne')}
           </Link>
         </p>
-
-        <Disclaimer className="mt-8 text-center" />
-      </div>
-    </div>
+    </AuthShell>
   )
 }
 

@@ -11,9 +11,11 @@ interface Props {
   scrollable?: boolean
   style?: ViewStyle
   padded?: boolean
+  /** Drawn behind the content from the very top of the screen (under the status bar); does not scroll. */
+  backdrop?: React.ReactNode
 }
 
-export default function ScreenWrapper({ children, scrollable = false, style, padded = true }: Props) {
+export default function ScreenWrapper({ children, scrollable = false, style, padded = true, backdrop }: Props) {
   const { colors } = useTheme()
   const inner = (
     <View style={[styles.inner, padded && styles.padded, style]}>
@@ -22,6 +24,7 @@ export default function ScreenWrapper({ children, scrollable = false, style, pad
   )
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+      {backdrop && <View pointerEvents="none" style={StyleSheet.absoluteFill}>{backdrop}</View>}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         {scrollable
           ? <ScrollView showsVerticalScrollIndicator={false}>{inner}</ScrollView>

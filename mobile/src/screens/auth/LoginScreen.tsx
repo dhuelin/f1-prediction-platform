@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AccessibilityInfo, Alert, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { AccessibilityInfo, Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Google from 'expo-auth-session/providers/google'
@@ -7,6 +7,7 @@ import { ResponseType } from 'expo-auth-session'
 import * as WebBrowser from 'expo-web-browser'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, TextInput } from '@/components/ui'
+import { Emblem, Stripes, Wordmark } from '@/components/brand/Brand'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { login, loginWithApple, loginWithGoogle } from '@/api/auth'
@@ -95,11 +96,11 @@ export default function LoginScreen({ navigation }: Props) {
   }
 
   return (
-    <ScreenWrapper scrollable padded>
+    <ScreenWrapper scrollable padded backdrop={<Stripes style={styles.stripes} />}>
       <View style={styles.header}>
-        <Image source={require('../../../assets/logo-mark.png')} style={styles.logo} accessibilityIgnoresInvertColors />
-        <Text style={[styles.title, { color: colors.primary }]}>PITWALL GURU</Text>
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('login.subtitle')}</Text>
+        <Emblem size={104} />
+        <View style={styles.wordmark}><Wordmark height={38} /></View>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('login.tagline')}</Text>
       </View>
 
       {accountDeleted && (
@@ -144,7 +145,7 @@ export default function LoginScreen({ navigation }: Props) {
         onPress={() => navigation.navigate('ForgotPassword')}
         style={{ alignSelf: 'flex-end', marginBottom: spacing.lg }}
       >
-        <Text style={{ color: colors.primary, fontSize: typography.sizes.sm }}>{t('login.forgotPassword')}</Text>
+        <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.sm, fontWeight: '500' }}>{t('login.forgotPassword')}</Text>
       </TouchableOpacity>
 
       <Button label={t('login.submit')} onPress={handleLogin} loading={loading} fullWidth />
@@ -173,7 +174,7 @@ export default function LoginScreen({ navigation }: Props) {
       >
         <Text style={{ color: colors.textSecondary, fontSize: typography.sizes.sm }}>
           {t('login.noAccount')}{' '}
-          <Text style={{ color: colors.primary, fontWeight: '600' }}>{t('login.register')}</Text>
+          <Text style={{ color: colors.brandText, fontWeight: '600' }}>{t('login.register')}</Text>
         </Text>
       </TouchableOpacity>
 
@@ -185,10 +186,11 @@ export default function LoginScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  header: { marginBottom: 32, marginTop: 24 },
-  logo: { width: 88, height: 88, borderRadius: 20, alignSelf: 'center', marginBottom: 16 },
-  title: { fontSize: 32, fontWeight: '800', letterSpacing: 2, textAlign: 'center' },
-  subtitle: { fontSize: 15, textAlign: 'center', marginTop: 8 },
+  // In the wrapper's backdrop: the screen's top right corner, under the status bar.
+  stripes: { position: 'absolute', right: 0, top: 0 },
+  header: { marginBottom: 28, marginTop: 56 },
+  wordmark: { marginTop: 16 },
+  subtitle: { fontSize: 17, marginTop: 12 },
   disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 32 },
   notice: {
     flexDirection: 'row',

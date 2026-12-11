@@ -5,6 +5,7 @@ import { Avatar } from '@/components/ui/Avatar'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { cn } from '@/lib/utils'
+import { Emblem, Wordmark } from '@/components/brand/Brand'
 import { Disclaimer } from '@/components/layout/Disclaimer'
 import { useT, type MessageId } from '@/i18n'
 
@@ -56,11 +57,10 @@ export function AppLayout({ children }: AppLayoutProps) {
         <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between gap-4 px-4 md:h-16">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 font-display text-2xl font-bold leading-none text-text-primary transition-opacity hover:opacity-80"
+            className="inline-flex items-center gap-2 transition-opacity hover:opacity-80"
           >
-            <img src="/logo-mark.png" alt="" width={32} height={32} className="rounded-lg" />
-            {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- brand name */}
-            <span>Pitwall <span className="text-brand">Guru</span></span>
+            <Emblem size={36} />
+            <Wordmark height={20} />
           </Link>
 
           <nav className="hidden items-stretch gap-8 self-stretch md:flex" aria-label={t('nav.main')}>

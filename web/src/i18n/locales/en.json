@@ -1,6 +1,6 @@
 {
   "login.pageTitle": "Sign in",
-  "login.subtitle": "Sign in to your account",
+  "login.tagline": "Predict every race. Beat your friends.",
   "login.accountDeleted": "Your account and its data have been deleted.",
   "login.emailLabel": "Email",
   "login.emailPlaceholder": "you@example.com",

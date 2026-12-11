@@ -6,7 +6,10 @@ import com.f1predict.scoring.dto.StandingEntry;
 import com.f1predict.scoring.model.RaceScore;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
+import com.f1predict.scoring.internal.LeagueLookup;
 import com.f1predict.scoring.service.ProjectedScoreService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,29 +23,47 @@ public class ScoringController {
     private final RaceScoreRepository raceScoreRepository;
     private final ProjectedScoreService projectedScoreService;
 
+    private final LeagueLookup leagueLookup;
+
     public ScoringController(LeagueStandingRepository standingRepository,
                               RaceScoreRepository raceScoreRepository,
-                              ProjectedScoreService projectedScoreService) {
+                              ProjectedScoreService projectedScoreService,
+                              LeagueLookup leagueLookup) {
         this.standingRepository = standingRepository;
         this.raceScoreRepository = raceScoreRepository;
         this.projectedScoreService = projectedScoreService;
+        this.leagueLookup = leagueLookup;
     }
 
-    /** Called by Prediction Service for stake validation */
+    private void requireView(UUID leagueId, UUID requesterId) {
+        if (!leagueLookup.canView(leagueId, requesterId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only members can view a private league");
+        }
+    }
+
+    /** The caller's own points in a league; another user's balance is private (#196, #242). */
     @GetMapping("/balance/{userId}/leagues/{leagueId}")
-    public int getBalance(@PathVariable UUID userId, @PathVariable UUID leagueId) {
+    public int getBalance(@PathVariable UUID userId, @PathVariable UUID leagueId,
+                          @RequestHeader("X-User-Id") UUID requesterId) {
+        if (!userId.equals(requesterId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only read your own balance");
+        }
         return raceScoreRepository.sumPointsByUserIdAndLeagueId(userId, leagueId);
     }
 
-    /** Called by League Service for mid-season catch-up */
+    /** Average points in a league: public leagues, or members of a private one. */
     @GetMapping("/leagues/{leagueId}/average-points")
-    public int getAveragePoints(@PathVariable UUID leagueId) {
+    public int getAveragePoints(@PathVariable UUID leagueId,
+                                @RequestHeader("X-User-Id") UUID requesterId) {
+        requireView(leagueId, requesterId);
         return standingRepository.averagePointsByLeagueId(leagueId);
     }
 
-    /** Public standings endpoint */
+    /** Standings: public leagues, or members of a private one (#196, #242). */
     @GetMapping("/leagues/{leagueId}/standings")
-    public List<StandingEntry> getStandings(@PathVariable UUID leagueId) {
+    public List<StandingEntry> getStandings(@PathVariable UUID leagueId,
+                                            @RequestHeader("X-User-Id") UUID requesterId) {
+        requireView(leagueId, requesterId);
         return standingRepository.findByLeagueIdOrderByRankAsc(leagueId)
             .stream()
             .map(s -> new StandingEntry(s.getUserId(), s.getTotalPoints(), s.getRank()))

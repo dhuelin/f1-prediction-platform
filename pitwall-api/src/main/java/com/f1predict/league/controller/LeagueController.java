@@ -71,8 +71,10 @@ public class LeagueController {
 
     // #67 — Get scoring config
     @GetMapping("/{leagueId}/config")
-    public ScoringConfigResponse getConfig(@PathVariable UUID leagueId) {
-        return leagueService.getConfig(leagueId);
+    public ScoringConfigResponse getConfig(
+            @PathVariable UUID leagueId,
+            @RequestHeader("X-User-Id") UUID userId) {
+        return leagueService.getConfig(leagueId, userId);
     }
 
     // #67 — Update scoring config (admin only), next race number required

@@ -153,10 +153,26 @@ class LeagueControllerIntegrationTest {
 
         String leagueId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
 
-        mockMvc.perform(get("/leagues/" + leagueId + "/config"))
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", adminId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.predictionDepth").value(10))
             .andExpect(jsonPath("$.exactPositionPoints").value(10));
+    }
+
+    @Test
+    void getScoringConfig_privateLeague_nonMember_returns403() throws Exception {
+        String response = mockMvc.perform(post("/leagues")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", adminId)
+                .content("""
+                    {"name":"Private Config League","visibility":"PRIVATE"}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String leagueId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", UUID.randomUUID()))
+            .andExpect(status().isForbidden());
     }
 
     @Test

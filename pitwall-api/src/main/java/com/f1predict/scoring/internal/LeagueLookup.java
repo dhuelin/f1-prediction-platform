@@ -47,6 +47,11 @@ public class LeagueLookup {
         return userIds.isEmpty() ? java.util.Set.of() : leagues.getLeagueIdsOfUsers(userIds);
     }
 
+    /** Public league, or the user is a member. */
+    public boolean canView(UUID leagueId, UUID userId) {
+        return leagues.canView(leagueId, userId);
+    }
+
     public ScoringConfigData getConfig(UUID leagueId, int raceNumber) {
         return leagues.getEffectiveConfig(leagueId, raceNumber)
             .map(this::toScoringConfig)

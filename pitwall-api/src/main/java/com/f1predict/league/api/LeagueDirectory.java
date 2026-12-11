@@ -31,4 +31,11 @@ public interface LeagueDirectory {
 
     /** Every league that at least one of these users is a member of. */
     Set<UUID> getLeagueIdsOfUsers(Collection<UUID> userIds);
+
+    /**
+     * Whether this user may read the league's standings and settings: anyone
+     * signed in for a PUBLIC league, members only for a PRIVATE one. False when
+     * the league doesn't exist.
+     */
+    boolean canView(UUID leagueId, UUID userId);
 }

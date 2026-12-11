@@ -9,8 +9,12 @@ public record RaceResultFinalEvent(
     List<DriverResult> results,
     @JsonProperty("isPartialDistance") boolean isPartialDistance,
     String fastestLapDriver,
+    /** Safety cars deployed; {@link #SAFETY_CARS_UNKNOWN} when it couldn't be read. */
     int safetyCarsDeployed
 ) {
+    /** Safety-car bets are void (stake kept) when the count is unknown (#250). */
+    public static final int SAFETY_CARS_UNKNOWN = -1;
+
     public record DriverResult(
         String driverCode,
         int finishPosition,

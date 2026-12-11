@@ -60,6 +60,17 @@ class BonusBetScoreEngineTest {
     }
 
     @Test
+    void safetyCarBets_areVoid_whenTheCountIsUnknown() {
+        // #250: neither won nor lost; the stake stays available for other bets.
+        List<BetData> bets = List.of(
+            new BetData("SC_DEPLOYED", 20, "true"),
+            new BetData("SC_COUNT", 20, "0"),
+            new BetData("FASTEST_LAP", 20, "VER"));
+        int points = engine.scoreBets(bets, result("VER", List.of(), -1), CONFIG, 20);
+        assertThat(points).isEqualTo(40);
+    }
+
+    @Test
     void scDeployed_betTrue_noSC_loses() {
         BetData bet = new BetData("SC_DEPLOYED", 20, "true");
         int points = engine.scoreBets(List.of(bet), result(null, List.of(), 0), CONFIG);

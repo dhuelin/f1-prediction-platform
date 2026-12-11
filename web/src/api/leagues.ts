@@ -7,6 +7,8 @@ import type {
   LeagueScoringConfig,
   Standing,
   UpdateScoringConfigRequest,
+  LeaguePicks,
+  SessionType,
 } from './types'
 
 /** Public leagues available to browse. */
@@ -103,4 +105,13 @@ export async function leaveLeague(leagueId: string): Promise<void> {
 
 export async function removeMember(leagueId: string, userId: string): Promise<void> {
   await apiClient.delete(`/leagues/${leagueId}/members/${userId}`)
+}
+
+/**
+ * Members' picks for a race session once it has locked (#215). Before the lock
+ * the API answers 403 with code NOT_LOCKED.
+ */
+export async function getLeaguePicks(leagueId: string, raceId: string, session: SessionType = 'RACE'): Promise<LeaguePicks> {
+  const { data } = await apiClient.get<LeaguePicks>(`/leagues/${leagueId}/races/${raceId}/picks`, { params: { session } })
+  return data
 }

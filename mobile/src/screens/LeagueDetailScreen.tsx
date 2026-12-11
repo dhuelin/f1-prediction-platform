@@ -189,6 +189,12 @@ export default function LeagueDetailScreen() {
             <Button label="Share invite" onPress={shareInvite} fullWidth />
           </View>
         )}
+        {league && members.some(m => m.userId === userId) && (
+          <View style={styles.shareRow}>
+            <Button label="Everyone’s picks" variant="outline" fullWidth
+              onPress={() => navigation.navigate('LeaguePicks', { leagueId: league.id, leagueName: league.name })} />
+          </View>
+        )}
         {config && league && (
           <View style={styles.shareRow}>
             <Button label="How points work" variant="ghost" onPress={() => setRulesOpen(true)} fullWidth />

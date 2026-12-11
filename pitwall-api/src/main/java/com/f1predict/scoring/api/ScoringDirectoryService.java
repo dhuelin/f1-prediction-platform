@@ -7,7 +7,9 @@ import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ScoringDirectoryService implements ScoringDirectory {
@@ -36,5 +38,12 @@ public class ScoringDirectoryService implements ScoringDirectory {
     @Override
     public int getLeagueAveragePoints(UUID leagueId) {
         return standingRepository.averagePointsByLeagueId(leagueId);
+    }
+
+    @Override
+    public Map<UUID, RacePoints> getRacePoints(UUID leagueId, String raceId, String sessionType) {
+        return raceScoreRepository.findByLeagueIdAndRaceIdAndSessionType(leagueId, raceId, sessionType).stream()
+            .collect(Collectors.toMap(s -> s.getUserId(),
+                s -> new RacePoints(s.getTopNPoints(), s.getBonusPoints(), s.getTotalPoints()), (a, b) -> a));
     }
 }

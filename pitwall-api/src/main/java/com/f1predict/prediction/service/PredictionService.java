@@ -217,7 +217,21 @@ public class PredictionService implements PredictionDirectory {
     public List<InternalPredictionResponse> getLockedPredictions(String raceId, String sessionType) {
         return predictionRepository.findByRaceIdAndSessionTypeAndLockedTrue(raceId, sessionType)
             .stream()
-            .map(p -> new InternalPredictionResponse(
+            .map(PredictionService::toInternal)
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<InternalPredictionResponse> getPredictions(String raceId, String sessionType) {
+        return predictionRepository.findByRaceIdAndSessionType(raceId, sessionType)
+            .stream()
+            .map(PredictionService::toInternal)
+            .toList();
+    }
+
+    private static InternalPredictionResponse toInternal(Prediction p) {
+        return new InternalPredictionResponse(
                 p.getUserId(),
                 p.getSessionType(),
                 p.getEntries().stream()
@@ -229,8 +243,7 @@ public class PredictionService implements PredictionDirectory {
                         b.getBetType().name(), b.getStake(), b.getBetValue()))
                     .toList(),
                 p.getUpdatedAt()
-            ))
-            .toList();
+            );
     }
 
     private List<PredictionEntry> buildEntries(List<String> driverCodes, Prediction prediction) {

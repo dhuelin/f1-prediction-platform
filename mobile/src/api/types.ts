@@ -256,3 +256,23 @@ export interface PagedResponse<T> {
   page: number
   size: number
 }
+
+/** GET /leagues/{id}/races/{raceId}/picks (#215): members' picks once the session has locked. */
+export interface LeaguePicks {
+  raceId: string
+  session: SessionType
+  lockedAt: string
+  /** false until the session has been scored. */
+  scored: boolean
+  members: MemberPicks[]
+}
+
+export interface MemberPicks {
+  userId: string
+  username: string
+  /** Empty = no prediction. */
+  picks: string[]
+  bets: { betType: BetType; betValue: string; stake: number }[]
+  /** null until scored. */
+  points: { topNPoints: number; bonusPoints: number; totalPoints: number } | null
+}

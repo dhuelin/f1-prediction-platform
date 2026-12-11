@@ -2,14 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Badge, Button, Card, Loader } from '@/components/ui'
+import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { getCurrentSeasonCalendar, getDriverStandings, getDrivers, getNextRace, getRaceResults } from '@/api/f1data'
 import { getBets, getPrediction, replaceBets, submitPrediction, updatePrediction } from '@/api/predictions'
 import { getConfig, getMyLeagues } from '@/api/leagues'
 import { getUserBalance } from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
-import { spacing, typography, colors as rawColors } from '@/theme/tokens'
+import { radius, spacing, typography } from '@/theme/tokens'
+import { useT, type MessageId } from '@/i18n'
 import type { BetType, BonusBet, Driver, League, LeagueScoringConfig, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
 import { raceLabel, useShareCard } from '@/share/ShareCard'
@@ -23,17 +24,24 @@ const MAX_SC_COUNT = 10
 const MAX_DNF_PICKS = 10
 
 const BET_TYPES: BetType[] = ['FASTEST_LAP', 'DNF_DSQ_DNS', 'SC_DEPLOYED', 'SC_COUNT']
-const BET_LABELS: Record<BetType, string> = {
+const BET_LABELS: Record<BetType, MessageId> = {
+  FASTEST_LAP: 'predict.bet.fastestLap',
+  DNF_DSQ_DNS: 'predict.bet.dnf',
+  SC_DEPLOYED: 'predict.bet.scDeployed',
+  SC_COUNT: 'predict.bet.scCount',
+}
+const BET_HINTS: Record<BetType, MessageId> = {
+  FASTEST_LAP: 'predict.bet.fastestLapHint',
+  DNF_DSQ_DNS: 'predict.bet.dnfHint',
+  SC_DEPLOYED: 'predict.bet.scDeployedHint',
+  SC_COUNT: 'predict.bet.scCountHint',
+}
+// The server's 422 messages start with its own (English) bet names, whatever the app's language.
+const SERVER_BET_PREFIXES: Record<BetType, string> = {
   FASTEST_LAP: 'Fastest lap',
   DNF_DSQ_DNS: 'DNF / DSQ / DNS',
   SC_DEPLOYED: 'Safety car',
   SC_COUNT: 'Safety car count',
-}
-const BET_HINTS: Record<BetType, string> = {
-  FASTEST_LAP: 'Who sets the fastest lap?',
-  DNF_DSQ_DNS: 'Who doesn’t finish? Each driver is a separate bet.',
-  SC_DEPLOYED: 'Will the safety car come out?',
-  SC_COUNT: 'How many safety car periods?',
 }
 const ACTIVE_BET_KEYS: Record<BetType, string> = {
   FASTEST_LAP: 'fastestLap',
@@ -84,20 +92,13 @@ function betsToRequest(b: BetsState, enabled: Set<BetType>): SubmitBetRequest[] 
 }
 
 function betTypeOfMessage(message: string): BetType | null {
-  const byLength = [...BET_TYPES].sort((a, b) => BET_LABELS[b].length - BET_LABELS[a].length)
-  return byLength.find(t => message.toLowerCase().startsWith(BET_LABELS[t].toLowerCase())) ?? null
+  const byLength = [...BET_TYPES].sort((a, b) => SERVER_BET_PREFIXES[b].length - SERVER_BET_PREFIXES[a].length)
+  return byLength.find(type => message.toLowerCase().startsWith(SERVER_BET_PREFIXES[type].toLowerCase())) ?? null
 }
 
 /** "Sat 13 Dec, 07:00" in the phone's time zone. */
 function formatLockTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
-
-function formatRelative(ms: number): string {
-  const secs = Math.max(0, Math.floor(ms / 1000))
-  if (secs >= 2 * 86400) return `in ${Math.floor(secs / 86400)} days`
-  if (secs >= 3600) return `in ${Math.floor(secs / 3600)} h ${Math.floor((secs % 3600) / 60)} min`
-  return `in ${Math.floor(secs / 60)} min`
 }
 
 function apiMessage(e: unknown, fallback: string): string {
@@ -111,6 +112,13 @@ function apiStatus(e: unknown): number | undefined {
 
 export default function PredictScreen() {
   const { colors: c } = useTheme()
+  const t = useT()
+  const formatRelative = (ms: number): string => {
+    const secs = Math.max(0, Math.floor(ms / 1000))
+    if (secs >= 2 * 86400) return t('predict.inDays', { days: Math.floor(secs / 86400) })
+    if (secs >= 3600) return t('predict.inHours', { hours: Math.floor(secs / 3600), minutes: Math.floor((secs % 3600) / 60) })
+    return t('predict.inMinutes', { minutes: Math.floor(secs / 60) })
+  }
   const insets = useSafeAreaInsets()
   const userId = useAuthStore(s => s.user?.id)
   const { host: shareHost, share: shareCard, sharing } = useShareCard()
@@ -148,6 +156,8 @@ export default function PredictScreen() {
   // Each league's rules, for "How points work".
   const [leagueRules, setLeagueRules] = useState<{ id: string; name: string; config: LeagueScoringConfig }[]>([])
   const [rulesOpen, setRulesOpen] = useState(false)
+  // Editing is two steps on the phone: the ranking, then the bonus bets.
+  const [step, setStep] = useState<'top' | 'bets'>('top')
 
   // Unsaved edits: a tab switch must not reload over them.
   const dirty = useRef(false)
@@ -193,7 +203,7 @@ export default function PredictScreen() {
       for (const cfg of ok) {
         let active: Record<string, unknown> = {}
         try { active = JSON.parse(cfg.activeBets || '{}') as Record<string, unknown> } catch { /* none */ }
-        for (const t of BET_TYPES) if (active[ACTIVE_BET_KEYS[t]] === true) types.add(t)
+        for (const type of BET_TYPES) if (active[ACTIVE_BET_KEYS[type]] === true) types.add(type)
       }
       setEnabledBets(types)
       setSprintLeagueCount(ok.length === l.length ? ok.filter(x => x.sprintScoringEnabled).length : null)
@@ -215,6 +225,7 @@ export default function PredictScreen() {
       setSavedCodes(null)
       setSavedBets([])
       setShowSummary(false)
+      setStep('top')
       const st: SessionType = r?.sprintWeekend ? sessionRef.current : 'RACE'
       setSession(st)
       if (r) {
@@ -233,10 +244,11 @@ export default function PredictScreen() {
         }
       }
     } catch (e) {
-      if (!stale()) setLoadError(apiMessage(e, 'Couldn’t load the race and your prediction. Check your connection and try again.'))
+      if (!stale()) setLoadError(apiMessage(e, t('predict.loadError')))
     } finally {
       if (!stale()) setLoading(false)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
 
   const switchSession = (next: SessionType) => {
@@ -247,9 +259,9 @@ export default function PredictScreen() {
       void load()
     }
     if (dirty.current) {
-      Alert.alert('Switch without saving?', 'Your changes to this prediction will be lost.', [
-        { text: 'Keep editing', style: 'cancel' },
-        { text: 'Switch', style: 'destructive', onPress: go },
+      Alert.alert(t('predict.switchTitle'), t('predict.switchBody'), [
+        { text: t('predict.keepEditing'), style: 'cancel' },
+        { text: t('predict.switch'), style: 'destructive', onPress: go },
       ])
     } else {
       go()
@@ -286,33 +298,28 @@ export default function PredictScreen() {
     setNotice(null)
     try {
       let codes: string[] = []
-      let what = ''
       if (source === 'lastResult') {
-        if (!previousRace) throw new Error('No finished race yet this season.')
+        if (!previousRace) throw new Error(t('predict.noFinishedRace'))
         codes = (await getRaceResults(previousRace.id)).filter(x => x.position > 0).map(x => x.driverCode)
-        what = `the ${raceLabel(previousRace.name)} result`
       } else if (source === 'championship') {
-        const s = await getDriverStandings()
-        codes = s.drivers.map(x => x.driverCode)
-        what = `the ${s.season} championship order`
+        codes = (await getDriverStandings()).drivers.map(x => x.driverCode)
       } else {
-        if (!previousRace) throw new Error('No earlier race to copy from.')
+        if (!previousRace) throw new Error(t('predict.noEarlierRace'))
         const p = await getPrediction(previousRace.id)
-        if (!p) throw new Error(`You didn’t predict the ${raceLabel(previousRace.name)}.`)
+        if (!p) throw new Error(t('predict.notPredicted', { race: raceLabel(previousRace.name) }))
         codes = p.rankedDriverCodes
-        what = `your ${raceLabel(previousRace.name)} prediction`
       }
       const onGrid = codes.filter(code => driverByCode.has(code))
       const unique = onGrid.filter((code, i) => onGrid.indexOf(code) === i).slice(0, depth)
-      if (unique.length === 0) throw new Error('Nothing to copy yet.')
+      if (unique.length === 0) throw new Error(t('predict.nothingToCopy'))
       dirty.current = true
       setPicks(unique)
       setFormError(null)
       setNotice(unique.length < depth
-        ? `Filled ${unique.length} of ${depth} from ${what}. Pick the rest below.`
-        : `Filled from ${what}. Reorder with the arrows.`)
+        ? t('predict.filledPart', { count: unique.length, depth })
+        : t('predict.filled'))
     } catch (e) {
-      setNotice(e instanceof Error && !('response' in e) ? e.message : apiMessage(e, 'Couldn’t load that list.'))
+      setNotice(e instanceof Error && !('response' in e) ? e.message : apiMessage(e, t('predict.listError')))
     } finally {
       setStartingFrom(null)
     }
@@ -324,8 +331,8 @@ export default function PredictScreen() {
 
   useEffect(() => {
     if (stakeMax === null) return
-    setBets(b => (BET_TYPES.some(t => b.stakes[t] > stakeMax)
-      ? { ...b, stakes: Object.fromEntries(BET_TYPES.map(t => [t, Math.min(stakeMax, b.stakes[t])])) as Record<BetType, number> }
+    setBets(b => (BET_TYPES.some(type => b.stakes[type] > stakeMax)
+      ? { ...b, stakes: Object.fromEntries(BET_TYPES.map(type => [type, Math.min(stakeMax, b.stakes[type])])) as Record<BetType, number> }
       : b))
   }, [stakeMax])
 
@@ -344,8 +351,8 @@ export default function PredictScreen() {
   const handleSave = async () => {
     if (!race) return
     if (picks.length < depth) {
-      const missing = depth - picks.length
-      setFormError(`Pick ${missing} more driver${missing === 1 ? '' : 's'} to complete your top ${depth}.`)
+      setFormError(t('predict.pickMore', { count: depth - picks.length, depth }))
+      setStep('top')
       return
     }
     setSaving(true)
@@ -364,26 +371,27 @@ export default function PredictScreen() {
           .map(b => ({ betType: b.betType, betValue: b.betValue, stake: b.stake }))
         const capped = stakeMax === null ? bets : {
           ...bets,
-          stakes: Object.fromEntries(BET_TYPES.map(t => [t, Math.max(1, Math.min(stakeMax, bets.stakes[t]))])) as Record<BetType, number>,
+          stakes: Object.fromEntries(BET_TYPES.map(type => [type, Math.max(1, Math.min(stakeMax, bets.stakes[type]))])) as Record<BetType, number>,
         }
         setSavedBets(await replaceBets(race.id, [...betsToRequest(capped, enabledBets), ...kept], session))
       }
       dirty.current = false
       setShowSummary(true)
-      setNotice('Prediction saved.')
+      setNotice(t('predict.saved'))
     } catch (e) {
       const status = apiStatus(e)
       if (status === 409) {
         dirty.current = false
         await load()
-        setNotice('This prediction changed or locked since you opened it. Showing the latest version.')
+        setNotice(t('predict.conflict'))
       } else if (rankingSaved) {
-        const msg = apiMessage(e, 'Couldn’t save your bets.')
+        const msg = apiMessage(e, t('predict.betsError'))
         const type = status === 422 ? betTypeOfMessage(msg) : null
         if (type) setBetErrors({ [type]: msg })
-        setFormError(`Your ranking is saved, but your bets are not. ${type ? 'Fix the bet marked below and save again.' : msg}`)
+        setStep('bets')
+        setFormError(t('predict.betsNotSaved', { reason: type ? t('predict.fixMarkedBet') : msg }))
       } else {
-        setFormError(apiMessage(e, 'Couldn’t save your prediction. Try again.'))
+        setFormError(apiMessage(e, t('predict.saveError')))
       }
     } finally {
       setSaving(false)
@@ -392,93 +400,84 @@ export default function PredictScreen() {
 
   const sharePrediction = () => {
     if (!race || !savedCodes || savedCodes.length === 0) return
-    const raceTitle = `${raceLabel(race.name)}${session === 'SPRINT' ? ' Sprint' : ''}`
+    const raceTitle = session === 'SPRINT' ? t('predict.sprintTitle', { race: raceLabel(race.name) }) : raceLabel(race.name)
     void shareCard(
       () => ({
         eyebrow: raceTitle,
-        title: `My top ${savedCodes.length}`,
+        title: t('predict.shareTitle', { count: savedCodes.length }),
         rows: savedCodes.map((code, i) => ({ rank: i + 1, label: driverByCode.get(code)?.name ?? code, value: code })),
       }),
-      `My ${raceTitle} prediction`,
+      t('predict.shareHeading', { race: raceTitle }),
     )
   }
 
   if (loading) return <Loader />
 
-  const header = (title: string) => (
-    <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-      <Text style={[styles.headerTitle, { color: c.textPrimary }]} accessibilityRole="header">{title}</Text>
+  // Country as the title; the race name stays in plain text below.
+  const header = (title: string, eyebrow?: string) => (
+    <View style={styles.header}>
+      <View style={{ flex: 1 }}>
+        {eyebrow && <Text maxFontSizeMultiplier={1.3} style={[styles.eyebrow, { color: c.textMuted }]}>{eyebrow}</Text>}
+        <Text style={[styles.headerTitle, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6} accessibilityRole="header">{title}</Text>
+      </View>
+      {isLocked && <Badge label={t('predict.locked')} variant="warning" />}
       {savedCodes && savedCodes.length > 0 && (
-        <View style={styles.shareButton}>
-          <Button label="Share" variant="outline" onPress={sharePrediction} loading={sharing} />
-        </View>
+        <Pressable
+          onPress={sharePrediction}
+          disabled={sharing}
+          accessibilityRole="button"
+          accessibilityLabel={t('predict.share')}
+          accessibilityState={{ busy: sharing, disabled: sharing }}
+          style={({ pressed }) => [styles.headerIcon, { borderColor: c.borderStrong }, (pressed || sharing) && { opacity: 0.5 }]}
+        >
+          <Icon name="share" color={c.textPrimary} size={20} />
+        </Pressable>
       )}
-      {isLocked && <Badge label="LOCKED" variant="error" />}
     </View>
   )
 
-  if (loadError) {
-    return (
-      <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-        {header('Predict')}
-        <View style={styles.emptyState}>
-          <Card>
-            <Text style={[styles.emptyTitle, { color: c.textPrimary }]}>Couldn’t load</Text>
-            <Text style={[styles.body, { color: c.textMuted, marginBottom: spacing.md }]}>{loadError}</Text>
-            <Button label="Try again" onPress={() => void load()} />
-          </Card>
-        </View>
+  const stateScreen = (title: string, body: string, retry?: () => void) => (
+    <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
+      {header(t('nav.predict'))}
+      <View style={styles.emptyState}>
+        <Card style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
+          <Text style={[styles.emptyTitle, { color: c.textPrimary }]}>{title}</Text>
+          <Text style={[styles.body, { color: c.textSecondary, textAlign: 'center' }]}>{body}</Text>
+          {retry && <Button label={t('common.retry')} variant="outline" onPress={retry} style={{ marginTop: spacing.md }} />}
+        </Card>
       </View>
-    )
-  }
+    </View>
+  )
 
-  if (leagues.length === 0) {
-    return (
-      <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-        {header('Predict')}
-        <View style={styles.emptyState}>
-          <Card>
-            <Text style={[styles.emptyTitle, { color: c.textPrimary }]}>No league joined yet</Text>
-            <Text style={[styles.body, { color: c.textMuted }]}>
-              Join or create a league from the Leagues tab before submitting a prediction.
-            </Text>
-          </Card>
-        </View>
-      </View>
-    )
-  }
-
-  if (!race) {
-    return (
-      <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-        {header('Predict')}
-        <View style={styles.emptyState}>
-          <Card>
-            <Text style={[styles.emptyTitle, { color: c.textPrimary }]}>Off-season</Text>
-            <Text style={[styles.body, { color: c.textMuted }]}>
-              No upcoming race found. Check back when the next race weekend is announced.
-            </Text>
-          </Card>
-        </View>
-      </View>
-    )
-  }
+  if (loadError) return stateScreen(t('predict.loadErrorTitle'), loadError, () => void load())
+  if (leagues.length === 0) return stateScreen(t('predict.noLeagueTitle'), t('predict.noLeagueBody'))
+  if (!race) return stateScreen(t('predict.offSeasonTitle'), t('predict.offSeasonBody'))
 
   const isSprint = session === 'SPRINT'
   const lockIso = (isSprint ? race.sprintLockDateTime : null) ?? race.qualifyingDateTime
-  const lockSession = isSprint ? 'sprint qualifying' : 'qualifying'
   const lockMs = new Date(lockIso).getTime() - Date.now()
   const closed = lockMs <= 0
   const lockText = formatLockTime(lockIso)
+  const soon = !closed && lockMs < 3600_000
+  const lockLine = closed
+    ? t(isSprint ? 'predict.lockedAtSprint' : 'predict.lockedAt', { race: race.name, time: lockText })
+    : t(isSprint ? 'predict.locksAtSprint' : 'predict.locksAt', { race: race.name, time: lockText, left: formatRelative(lockMs) })
   const leagueLine = isSprint
     ? sprintLeagueCount === 0
-      ? 'None of your leagues scores sprints, so this prediction won’t earn points.'
+      ? t('predict.noLeagueSprint')
       : sprintLeagueCount === null
-        ? 'Counts in your leagues that score sprints.'
-        : `Counts in ${sprintLeagueCount === 1 ? '1 league' : `${sprintLeagueCount} leagues`} that score sprints. Each league scores its own top N.`
-    : `Counts in ${leagues.length === 1 ? 'your league' : `all ${leagues.length} of your leagues`}. Each league scores its own top N.`
+        ? t('predict.countsSprintUnknown')
+        : t('predict.countsSprint', { count: sprintLeagueCount })
+    : t('predict.counts', { count: leagues.length })
+  const rulesDiffer = new Set(leagueRules.map(l => JSON.stringify([
+    l.config.predictionDepth, l.config.exactPositionPoints, l.config.inRangePoints, l.config.offsetTiers,
+    l.config.betMultiplier, l.config.activeBets, l.config.sprintScoringEnabled, l.config.maxStakePerBet,
+  ]))).size > 1
+  const title = race.country
+  const eyebrow = isSprint ? t('predict.roundSprint', { round: race.round }) : t('predict.round', { round: race.round })
 
-  const chip = (label: string, on: boolean, onPress: () => void, opts: { disabled?: boolean; a11y?: string } = {}) => (
+  // Selected is neutral (a stronger border and fill): red is for the primary action and Live.
+  const chip = (label: string, on: boolean, onPress: () => void, opts: { disabled?: boolean; a11y?: string; code?: boolean; check?: boolean } = {}) => (
     <Pressable
       key={label}
       onPress={onPress}
@@ -486,59 +485,90 @@ export default function PredictScreen() {
       accessibilityRole="button"
       accessibilityState={{ selected: on, disabled: opts.disabled }}
       accessibilityLabel={opts.a11y ?? label}
-      style={[styles.chip, { borderColor: on ? rawColors.primary : c.border, backgroundColor: on ? c.surfaceElevated : c.surface, opacity: opts.disabled ? 0.4 : 1 }]}
+      style={[styles.chip, { borderColor: on ? c.textPrimary : c.border, backgroundColor: on ? c.surface3 : c.surface, opacity: opts.disabled ? 0.4 : 1 }]}
     >
-      <Text style={[styles.chipText, { color: on ? c.textPrimary : c.textSecondary }]}>{label}</Text>
+      {on && opts.check && <Icon name="check" color={c.textPrimary} size={14} />}
+      <Text maxFontSizeMultiplier={1.3} style={[opts.code ? styles.chipCode : styles.chipText, { color: on ? c.textPrimary : c.textSecondary }]}>{label}</Text>
+    </Pressable>
+  )
+
+  const segment = (label: string, on: boolean, onPress: () => void, disabled = false) => (
+    <Pressable
+      key={label}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on, disabled }}
+      style={[styles.segment, on && { backgroundColor: c.surface3 }, disabled && { opacity: 0.4 }]}
+    >
+      <Text maxFontSizeMultiplier={1.3} style={[styles.segmentText, { color: on ? c.textPrimary : c.textSecondary }]}>{label}</Text>
     </Pressable>
   )
 
   const stepper = (label: string, value: number, min: number, max: number | null, onChange: (n: number) => void) => (
-    <View style={styles.stepper} accessibilityLabel={label}>
-      <Pressable style={[styles.stepBtn, { borderColor: c.border }]} onPress={() => onChange(Math.max(min, value - 1))}
-        disabled={value <= min} accessibilityRole="button" accessibilityLabel={`${label}: less`}>
-        <Text style={[styles.stepText, { color: c.textPrimary, opacity: value <= min ? 0.3 : 1 }]}>−</Text>
+    <View style={styles.stepper}>
+      <Pressable style={[styles.stepBtn, { borderColor: c.borderStrong, opacity: value <= min ? 0.3 : 1 }]} onPress={() => onChange(Math.max(min, value - 1))}
+        disabled={value <= min} accessibilityRole="button" accessibilityLabel={t('predict.less', { label })}>
+        <Icon name="minus" color={c.textPrimary} size={20} />
       </Pressable>
       <TextInput
-        style={[styles.stepInput, { borderColor: c.border, color: c.textPrimary }]}
+        style={[styles.stepInput, { borderColor: c.borderStrong, color: c.textPrimary, backgroundColor: c.surfaceElevated }]}
         keyboardType="number-pad"
+        selectTextOnFocus
         value={String(value)}
         accessibilityLabel={label}
-        onChangeText={t => {
-          const n = Number.parseInt(t, 10)
+        onChangeText={text => {
+          const n = Number.parseInt(text, 10)
           if (!Number.isNaN(n)) onChange(Math.max(min, max === null ? n : Math.min(max, n)))
         }}
       />
-      <Pressable style={[styles.stepBtn, { borderColor: c.border }]} onPress={() => onChange(max === null ? value + 1 : Math.min(max, value + 1))}
-        disabled={max !== null && value >= max} accessibilityRole="button" accessibilityLabel={`${label}: more`}>
-        <Text style={[styles.stepText, { color: c.textPrimary, opacity: max !== null && value >= max ? 0.3 : 1 }]}>+</Text>
+      <Pressable style={[styles.stepBtn, { borderColor: c.borderStrong, opacity: max !== null && value >= max ? 0.3 : 1 }]} onPress={() => onChange(max === null ? value + 1 : Math.min(max, value + 1))}
+        disabled={max !== null && value >= max} accessibilityRole="button" accessibilityLabel={t('predict.more', { label })}>
+        <Icon name="plus" color={c.textPrimary} size={20} />
       </Pressable>
     </View>
   )
 
   const betValueText = (b: BonusBet) => {
-    if (b.betType === 'SC_DEPLOYED') return ['true', 'yes'].includes(b.betValue.toLowerCase()) ? 'Yes' : 'No'
+    if (b.betType === 'SC_DEPLOYED') return t(['true', 'yes'].includes(b.betValue.toLowerCase()) ? 'predict.yes' : 'predict.no')
     if (b.betType === 'SC_COUNT') return b.betValue
     return driverByCode.get(b.betValue.toUpperCase())?.name ?? b.betValue
   }
 
+  const pickRow = (code: string, i: number, actions?: React.ReactNode) => (
+    <View key={code} style={[styles.row, { backgroundColor: c.surface }]}>
+      <Text maxFontSizeMultiplier={1.2} style={[styles.pos, { color: c.textPrimary }]}>{i + 1}</Text>
+      <Text maxFontSizeMultiplier={1.3} style={[styles.code, { color: c.textSecondary }]}>{code}</Text>
+      <Text style={[styles.name, { color: c.textPrimary }]} numberOfLines={1}>{driverByCode.get(code)?.name ?? ''}</Text>
+      {actions}
+    </View>
+  )
+
   const intro = (
     <View style={styles.section}>
-      <Text style={[styles.body, { color: !closed && lockMs < 3600_000 ? c.error : c.textSecondary }]}>
-        {closed ? `Locked at ${lockSession}: ${lockText}` : `Locks at ${lockSession}: ${lockText} (${formatRelative(lockMs)})`}
-      </Text>
+      <View style={styles.lockRow}>
+        <Icon name="lock" color={soon ? c.warning : c.textMuted} size={16} />
+        <Text style={[styles.body, { flex: 1, color: soon ? c.warning : c.textSecondary }]}>{lockLine}</Text>
+      </View>
       {race.sprintWeekend && (
-        <View style={[styles.wrap, { marginTop: spacing.xs }]} accessibilityLabel="Session">
-          {(['RACE', 'SPRINT'] as const).map(st => chip(st === 'RACE' ? 'Grand Prix' : 'Sprint', session === st, () => switchSession(st), { disabled: saving }))}
+        <View style={[styles.segments, { backgroundColor: c.surface, marginTop: spacing.sm }]} accessibilityRole="tablist" accessibilityLabel={t('predict.session')}>
+          {(['RACE', 'SPRINT'] as const).map(st => segment(t(st === 'RACE' ? 'predict.sessionRace' : 'predict.sessionSprint'), session === st, () => switchSession(st), saving))}
         </View>
       )}
-      <Text style={[styles.small, { color: c.textMuted }]}>{leagueLine}</Text>
+      <Text style={[styles.small, { color: c.textMuted, marginTop: spacing.sm }]}>{leagueLine}</Text>
       {leagueRules.length > 0 && (
-        <Pressable onPress={() => setRulesOpen(true)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' }}>
-          <Text style={[styles.small, { color: rawColors.primary, fontWeight: '600' }]}>How points work</Text>
+        <Pressable onPress={() => setRulesOpen(true)} accessibilityRole="button" style={styles.link}>
+          <Text style={[styles.linkText, { color: c.textPrimary }]}>
+            {rulesDiffer ? t('predict.leaguesDiffer') : t('predict.howPointsWork')}
+          </Text>
         </Pressable>
       )}
       <HowPointsWorkSheet visible={rulesOpen} onClose={() => setRulesOpen(false)} leagues={leagueRules} />
-      {notice && <Text style={[styles.small, { color: c.textPrimary, marginTop: spacing.xs }]} accessibilityLiveRegion="polite">{notice}</Text>}
+      {notice && (
+        <View style={[styles.notice, { backgroundColor: c.surface3 }]} accessibilityLiveRegion="polite">
+          <Text style={[styles.body, { color: c.textPrimary }]}>{notice}</Text>
+        </View>
+      )}
     </View>
   )
 
@@ -547,37 +577,37 @@ export default function PredictScreen() {
     const codes = savedCodes ?? []
     return (
       <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-        {header(race.name)}
+        {header(title, eyebrow)}
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}>
           {intro}
           <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>{isLocked || closed ? 'Your locked prediction' : `Your top ${codes.length}`}</Text>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>
+              {isLocked || closed ? t('predict.lockedPrediction') : t('predict.yourTop', { count: codes.length })}
+            </Text>
             {codes.length === 0 && (
-              <Text style={[styles.body, { color: c.textMuted }]}>Predictions are locked. You didn’t make one for this race.</Text>
+              <Text style={[styles.body, { color: c.textSecondary }]}>{t('predict.lockedNone')}</Text>
             )}
-            {codes.map((code, i) => (
-              <View key={code} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
-                <Text style={[styles.pos, { color: rawColors.primary }]}>{i + 1}</Text>
-                <Text style={[styles.code, { color: c.textPrimary }]}>{code}</Text>
-                <Text style={[styles.name, { color: c.textSecondary }]} numberOfLines={1}>{driverByCode.get(code)?.name ?? ''}</Text>
-              </View>
-            ))}
+            {codes.map((code, i) => pickRow(code, i))}
           </View>
           <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>Bonus bets</Text>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>{t('predict.bonusBets')}</Text>
             {savedBets.length === 0
-              ? <Text style={[styles.body, { color: c.textMuted }]}>No bets placed.</Text>
-              : savedBets.map(b => (
-                <View key={b.id} style={styles.betLine}>
-                  <Text style={[styles.body, { color: c.textSecondary }]}>{BET_LABELS[b.betType]}</Text>
-                  <Text style={[styles.body, { color: c.textPrimary }]}>{`${betValueText(b)} · ${b.stake} pts`}</Text>
-                </View>
-              ))}
+              ? <Text style={[styles.body, { color: c.textSecondary }]}>{t('predict.noBets')}</Text>
+              : (
+                <Card style={{ paddingVertical: spacing.sm }}>
+                  {savedBets.map(b => (
+                    <View key={b.id} style={styles.betLine}>
+                      <Text style={[styles.body, { color: c.textSecondary }]}>{t(BET_LABELS[b.betType])}</Text>
+                      <Text style={[styles.body, { color: c.textPrimary, fontWeight: '600', flexShrink: 1, textAlign: 'right' }]}>{t('predict.betValueStake', { value: betValueText(b), points: b.stake })}</Text>
+                    </View>
+                  ))}
+                </Card>
+              )}
           </View>
           {!isLocked && !closed && (
             <View style={styles.section}>
-              <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{`You can edit until ${lockText}.`}</Text>
-              <Button label="Edit prediction" onPress={() => { setShowSummary(false); setNotice(null) }} fullWidth />
+              <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{t('predict.editUntil', { time: lockText })}</Text>
+              <Button label={t('predict.edit')} variant="outline" onPress={() => { setShowSummary(false); setNotice(null); setStep('top') }} fullWidth />
             </View>
           )}
         </ScrollView>
@@ -586,82 +616,109 @@ export default function PredictScreen() {
     )
   }
 
+  const hasBets = enabledBets.size > 0
+  const onBets = hasBets && step === 'bets'
+  const hasBetError = Object.values(betErrors).some(Boolean)
+  // A first prediction walks through both steps; later edits can save from either.
+  const nextStep = hasBets && !onBets && full && !hasPrediction && !closed
+
   return (
     <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-      {header(race.name)}
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled">
+      {header(title, eyebrow)}
+      <ScrollView contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         {intro}
 
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>{`Your top ${depth} (${picks.length}/${depth})`}</Text>
-          <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.xs }]}>Start from:</Text>
-          <View style={styles.wrap}>
-            <Button label="Last race" variant="outline" disabled={!previousRace} loading={startingFrom === 'lastResult'} onPress={() => void startFrom('lastResult')} />
-            <Button label="Championship" variant="outline" loading={startingFrom === 'championship'} onPress={() => void startFrom('championship')} />
-            <Button label="My last pick" variant="outline" disabled={!previousRace} loading={startingFrom === 'lastPrediction'} onPress={() => void startFrom('lastPrediction')} />
-          </View>
-          {picks.length === 0 ? (
-            <Text style={[styles.body, styles.dashed, { color: c.textMuted, borderColor: c.border }]}>
-              Tap drivers below in finishing order, or start from a list above.
-            </Text>
-          ) : picks.map((code, i) => {
-            const name = driverByCode.get(code)?.name ?? code
-            return (
-              <View key={code} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
-                <Text style={[styles.pos, { color: rawColors.primary }]}>{i + 1}</Text>
-                <Text style={[styles.code, { color: c.textPrimary }]}>{code}</Text>
-                <Text style={[styles.name, { color: c.textSecondary }]} numberOfLines={1}>{name}</Text>
-                <Pressable style={styles.iconBtn} onPress={() => movePick(i, i - 1)} disabled={i === 0}
-                  accessibilityRole="button" accessibilityLabel={`Move ${name} up`}>
-                  <Text style={[styles.icon, { color: c.textMuted, opacity: i === 0 ? 0.3 : 1 }]}>↑</Text>
-                </Pressable>
-                <Pressable style={styles.iconBtn} onPress={() => movePick(i, i + 1)} disabled={i === picks.length - 1}
-                  accessibilityRole="button" accessibilityLabel={`Move ${name} down`}>
-                  <Text style={[styles.icon, { color: c.textMuted, opacity: i === picks.length - 1 ? 0.3 : 1 }]}>↓</Text>
-                </Pressable>
-                <Pressable style={styles.iconBtn} onPress={() => removePick(i)} accessibilityRole="button" accessibilityLabel={`Remove ${name}`}>
-                  <Text style={[styles.icon, { color: c.textMuted }]}>✕</Text>
-                </Pressable>
-              </View>
-            )
-          })}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>Drivers</Text>
-          <View style={styles.wrap}>
-            {drivers.map(d => {
-              const pos = picks.indexOf(d.code)
-              const picked = pos >= 0
-              return chip(
-                picked ? `P${pos + 1} ${d.code}` : d.code,
-                picked,
-                () => (picked ? removePick(pos) : addPick(d.code)),
-                { disabled: !picked && full, a11y: picked ? `${d.name}, picked P${pos + 1}. Tap to remove.` : `Pick ${d.name} for P${picks.length + 1}` },
-              )
-            })}
-          </View>
-        </View>
-
-        {enabledBets.size > 0 && (
+        {hasBets && (
           <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>Bonus bets</Text>
+            <View style={[styles.segments, { backgroundColor: c.surface }]} accessibilityRole="tablist" accessibilityLabel={t('predict.steps')}>
+              {segment(t('predict.stepTopProgress', { depth, picked: picks.length }), !onBets, () => setStep('top'))}
+              {segment(hasBetError && !onBets ? t('predict.bonusBetsFix') : t('predict.bonusBets'), onBets, () => setStep('bets'))}
+            </View>
+          </View>
+        )}
+
+        {!onBets && (
+          <>
+            <View style={styles.section}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>
+                {t('predict.yourTopProgress', { depth, picked: picks.length })}
+              </Text>
+              {picks.length === 0 ? (
+                <Text style={[styles.body, styles.dashed, { color: c.textSecondary, borderColor: c.borderStrong }]}>
+                  {t('predict.emptyRanking')}
+                </Text>
+              ) : picks.map((code, i) => {
+                const name = driverByCode.get(code)?.name ?? code
+                return pickRow(code, i, (
+                  <>
+                    <Pressable style={[styles.iconBtn, { opacity: i === 0 ? 0.3 : 1 }]} onPress={() => movePick(i, i - 1)} disabled={i === 0}
+                      accessibilityRole="button" accessibilityLabel={t('predict.moveUp', { name })}>
+                      <Icon name="arrowUp" color={c.textSecondary} size={20} />
+                    </Pressable>
+                    <Pressable style={[styles.iconBtn, { opacity: i === picks.length - 1 ? 0.3 : 1 }]} onPress={() => movePick(i, i + 1)} disabled={i === picks.length - 1}
+                      accessibilityRole="button" accessibilityLabel={t('predict.moveDown', { name })}>
+                      <Icon name="arrowDown" color={c.textSecondary} size={20} />
+                    </Pressable>
+                    <Pressable style={styles.iconBtn} onPress={() => removePick(i)} accessibilityRole="button" accessibilityLabel={t('predict.remove', { name })}>
+                      <Icon name="x" color={c.textSecondary} size={20} />
+                    </Pressable>
+                  </>
+                ))
+              })}
+              <Text style={[styles.small, { color: c.textMuted, marginTop: spacing.md, marginBottom: spacing.xs }]}>{t('predict.startFrom')}</Text>
+              <View style={styles.wrap}>
+                {chip(t('predict.fromLastResult'), false, () => void startFrom('lastResult'), { disabled: !previousRace || startingFrom !== null })}
+                {chip(t('predict.fromChampionship'), false, () => void startFrom('championship'), { disabled: startingFrom !== null })}
+                {chip(t('predict.fromLastPrediction'), false, () => void startFrom('lastPrediction'), { disabled: !previousRace || startingFrom !== null })}
+              </View>
+            </View>
+
+            <View style={styles.section}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>{t('predict.drivers')}</Text>
+              <View style={styles.wrap}>
+                {drivers.map(d => {
+                  const pos = picks.indexOf(d.code)
+                  const picked = pos >= 0
+                  return chip(
+                    picked ? t('predict.pickedChip', { position: pos + 1, code: d.code }) : d.code,
+                    picked,
+                    () => (picked ? removePick(pos) : addPick(d.code)),
+                    {
+                      code: true,
+                      disabled: !picked && full,
+                      a11y: picked
+                        ? t('predict.pickedLabel', { name: d.name, position: pos + 1 })
+                        : t('predict.pickLabel', { name: d.name, position: picks.length + 1 }),
+                    },
+                  )
+                })}
+              </View>
+            </View>
+          </>
+        )}
+
+        {onBets && (
+          <View style={styles.section}>
             <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>
-              {`Optional. Win and you gain the stake, miss and you lose it.${stakeMax !== null ? ` Max stake: ${stakeMax} pts per bet.` : ''}${balance !== null ? ` Your points: ${balance}.` : ''}`}
+              {[
+                t('predict.betsHelp'),
+                stakeMax !== null ? t('predict.maxStake', { points: stakeMax }) : null,
+                balance !== null ? t('predict.yourPoints', { points: balance }) : null,
+              ].filter(Boolean).join(' ')}
             </Text>
-            {BET_TYPES.filter(t => enabledBets.has(t)).map(type => {
+            {BET_TYPES.filter(type => enabledBets.has(type)).map(type => {
               const placed = type === 'FASTEST_LAP' ? bets.fastestLap !== null
                 : type === 'DNF_DSQ_DNS' ? bets.dnf.length > 0
                 : type === 'SC_DEPLOYED' ? bets.scDeployed !== null
                 : bets.scCount !== null
               return (
                 <Card key={type} style={{ marginBottom: spacing.sm }}>
-                  <Text style={[styles.betTitle, { color: c.textPrimary }]}>{BET_LABELS[type]}</Text>
-                  <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{BET_HINTS[type]}</Text>
+                  <Text style={[styles.betTitle, { color: c.textPrimary }]}>{t(BET_LABELS[type])}</Text>
+                  <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{t(BET_HINTS[type])}</Text>
                   {type === 'FASTEST_LAP' && (
                     <View style={styles.wrap}>
-                      {chip('No bet', bets.fastestLap === null, () => updateBets(type, { fastestLap: null }))}
-                      {drivers.map(d => chip(d.code, bets.fastestLap === d.code, () => updateBets(type, { fastestLap: d.code }), { a11y: `${d.name} sets the fastest lap` }))}
+                      {chip(t('predict.noBet'), bets.fastestLap === null, () => updateBets(type, { fastestLap: null }), { check: true })}
+                      {drivers.map(d => chip(d.code, bets.fastestLap === d.code, () => updateBets(type, { fastestLap: d.code }), { code: true, check: true, a11y: t('predict.fastestLapLabel', { name: d.name }) }))}
                     </View>
                   )}
                   {type === 'DNF_DSQ_DNS' && (
@@ -669,33 +726,33 @@ export default function PredictScreen() {
                       {drivers.map(d => {
                         const on = bets.dnf.includes(d.code)
                         return chip(d.code, on, () => updateBets(type, { dnf: on ? bets.dnf.filter(x => x !== d.code) : [...bets.dnf, d.code] }),
-                          { disabled: !on && bets.dnf.length >= MAX_DNF_PICKS, a11y: `${d.name} does not finish` })
+                          { code: true, check: true, disabled: !on && bets.dnf.length >= MAX_DNF_PICKS, a11y: t('predict.dnfLabel', { name: d.name }) })
                       })}
                     </View>
                   )}
                   {type === 'SC_DEPLOYED' && (
                     <View style={styles.wrap}>
-                      {chip('No bet', bets.scDeployed === null, () => updateBets(type, { scDeployed: null }))}
-                      {chip('Yes', bets.scDeployed === true, () => updateBets(type, { scDeployed: true }))}
-                      {chip('No', bets.scDeployed === false, () => updateBets(type, { scDeployed: false }))}
+                      {chip(t('predict.noBet'), bets.scDeployed === null, () => updateBets(type, { scDeployed: null }), { check: true })}
+                      {chip(t('predict.yes'), bets.scDeployed === true, () => updateBets(type, { scDeployed: true }), { check: true })}
+                      {chip(t('predict.no'), bets.scDeployed === false, () => updateBets(type, { scDeployed: false }), { check: true })}
                     </View>
                   )}
                   {type === 'SC_COUNT' && (bets.scCount === null
-                    ? <Button label="Place a bet" variant="outline" onPress={() => updateBets(type, { scCount: 1 })} />
+                    ? <Button label={t('predict.placeBet')} variant="outline" onPress={() => updateBets(type, { scCount: 1 })} />
                     : (
-                      <View style={styles.wrap}>
-                        {stepper('Safety car periods', bets.scCount, 0, MAX_SC_COUNT, n => updateBets(type, { scCount: n }))}
-                        <Button label="Remove" variant="ghost" onPress={() => updateBets(type, { scCount: null })} />
+                      <View style={[styles.wrap, { alignItems: 'center' }]}>
+                        {stepper(t('predict.scPeriods'), bets.scCount, 0, MAX_SC_COUNT, n => updateBets(type, { scCount: n }))}
+                        <Button label={t('predict.removeBet')} variant="ghost" onPress={() => updateBets(type, { scCount: null })} />
                       </View>
                     ))}
                   {placed && (
-                    <View style={[styles.wrap, { marginTop: spacing.sm, alignItems: 'center' }]}>
-                      <Text style={[styles.small, { color: c.textMuted }]}>{type === 'DNF_DSQ_DNS' ? 'Stake per driver (pts):' : 'Stake (pts):'}</Text>
-                      {stepper(`${BET_LABELS[type]} stake`, bets.stakes[type], 1, stakeMax, n => setStake(type, n))}
+                    <View style={[styles.wrap, { marginTop: spacing.md, alignItems: 'center' }]}>
+                      <Text style={[styles.small, { color: c.textSecondary }]}>{t(type === 'DNF_DSQ_DNS' ? 'predict.stakePerDriver' : 'predict.stake')}</Text>
+                      {stepper(t('predict.stakeLabel', { bet: t(BET_LABELS[type]) }), bets.stakes[type], 1, stakeMax, n => setStake(type, n))}
                     </View>
                   )}
                   {betErrors[type] && (
-                    <Text style={[styles.small, { color: c.error, marginTop: spacing.xs }]} accessibilityLiveRegion="assertive">{betErrors[type]}</Text>
+                    <Text style={[styles.small, { color: c.error, marginTop: spacing.sm }]} accessibilityLiveRegion="assertive">{betErrors[type]}</Text>
                   )}
                 </Card>
               )
@@ -707,14 +764,18 @@ export default function PredictScreen() {
       <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + spacing.md }]}>
         {formError && <Text style={[styles.small, { color: c.error, marginBottom: spacing.sm }]} accessibilityLiveRegion="assertive">{formError}</Text>}
         <Button
-          label={closed ? 'Predictions locked' : full ? (hasPrediction ? 'Save changes' : 'Save prediction') : `Save prediction (${picks.length}/${depth})`}
-          onPress={() => void handleSave()}
+          label={closed
+            ? t('predict.lockedButton')
+            : nextStep
+              ? t('predict.nextBets')
+              : full ? t(hasPrediction ? 'predict.saveChanges' : 'predict.save') : t('predict.saveProgress', { picked: picks.length, depth })}
+          onPress={() => (nextStep ? setStep('bets') : void handleSave())}
           loading={saving}
           disabled={closed}
           fullWidth
         />
         {hasPrediction && savedCodes && (
-          <Button label="Cancel" variant="ghost" fullWidth onPress={() => {
+          <Button label={t('common.cancel')} variant="ghost" fullWidth onPress={() => {
             dirty.current = false; setPicks(savedCodes.slice(0, depth)); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}); setShowSummary(true)
           }} />
         )}
@@ -726,45 +787,40 @@ export default function PredictScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    padding: spacing.md,
-    borderBottomWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerTitle: { fontSize: typography.sizes.lg, fontWeight: '700', flex: 1 },
-  shareButton: { marginRight: spacing.sm },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
+  eyebrow: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
+  headerTitle: { fontFamily: typography.displayItalic, fontSize: 36, lineHeight: 40, textTransform: 'uppercase' },
+  headerIcon: { width: 44, height: 44, borderRadius: radius.md, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   section: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
-  sectionTitle: { fontSize: typography.sizes.base, fontWeight: '700', marginBottom: spacing.sm },
-  body: { fontSize: typography.sizes.sm, lineHeight: 20 },
-  small: { fontSize: typography.sizes.xs, lineHeight: 16 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  dashed: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 8, padding: spacing.md, textAlign: 'center', marginTop: spacing.sm },
+  sectionTitle: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', marginBottom: spacing.sm },
+  body: { fontSize: 14, lineHeight: 20 },
+  small: { fontSize: 13, lineHeight: 18 },
+  lockRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  linkText: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
+  notice: { borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  segments: { flexDirection: 'row', borderRadius: radius.md, padding: 4, gap: 4 },
+  segment: { flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
+  segmentText: { fontSize: 14, fontWeight: '600' },
+  dashed: { borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.md, textAlign: 'center' },
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingLeft: spacing.sm,
-    marginTop: spacing.xs,
-    minHeight: 44,
-    gap: spacing.xs,
+    flexDirection: 'row', alignItems: 'center', borderRadius: radius.md,
+    paddingLeft: 12, paddingRight: 4, marginBottom: 6, minHeight: 48, gap: 10,
   },
-  pos: { width: 24, fontSize: typography.sizes.base, fontWeight: '700', textAlign: 'right' },
-  code: { width: 40, fontSize: typography.sizes.sm, fontWeight: '700', letterSpacing: 0.5 },
-  name: { flex: 1, fontSize: typography.sizes.xs },
-  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  icon: { fontSize: 18 },
-  chip: { minHeight: 44, minWidth: 52, paddingHorizontal: spacing.sm, borderWidth: 1, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  chipText: { fontSize: typography.sizes.sm, fontWeight: '600' },
-  betTitle: { fontSize: typography.sizes.base, fontWeight: '700' },
-  betLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.xs },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  stepBtn: { width: 44, height: 44, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  stepText: { fontSize: 20 },
-  stepInput: { width: 56, height: 44, borderWidth: 1, borderRadius: 8, textAlign: 'center' },
-  footer: { padding: spacing.md, borderTopWidth: 1 },
+  pos: { width: 26, fontFamily: typography.displayBold, fontSize: 22, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  code: { width: 40, fontFamily: typography.display, fontSize: 15, letterSpacing: 0.8 },
+  name: { flex: 1, fontSize: 15, fontWeight: '500' },
+  iconBtn: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', gap: 4, minHeight: 44, minWidth: 56, paddingHorizontal: 12, borderWidth: 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  chipText: { fontSize: 14, fontWeight: '600' },
+  chipCode: { fontFamily: typography.display, fontSize: 16, letterSpacing: 0.8 },
+  betTitle: { fontSize: 16, fontWeight: '600' },
+  betLine: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, paddingVertical: 6 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stepBtn: { width: 44, height: 44, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  stepInput: { width: 60, height: 44, borderWidth: 1, borderRadius: radius.md, textAlign: 'center', fontFamily: typography.displayBold, fontSize: 20 },
+  footer: { padding: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
   emptyState: { flex: 1, justifyContent: 'center', padding: spacing.lg },
-  emptyTitle: { fontSize: typography.sizes.lg, fontWeight: '700', marginBottom: spacing.sm },
+  emptyTitle: { fontSize: 16, fontWeight: '600', marginBottom: 4, textAlign: 'center' },
 })

@@ -92,11 +92,13 @@ export function hasSafetyCarBets(config: LeagueScoringConfig): boolean {
  * Predict screen (#293): the same picks, scored by each league's rules.
  */
 export function ruleFacts(config: LeagueScoringConfig) {
+  const bets = activeBetRules(config).length > 0
   return {
     depth: config.predictionDepth,
-    bets: activeBetRules(config).length > 0 ? 'on' : 'off',
-    multiplier: Number(config.betMultiplier),
-    sprints: config.sprintScoringEnabled ? 'yes' : 'no',
+    bets: bets ? 'on' : 'off',
+    // Only matters while bets count; leagues with bets off don't differ by it.
+    multiplier: bets ? Number(config.betMultiplier) : null,
+    sprints: config.sprintScoringEnabled ? 'on' : 'off',
     example: workedExample(config).total,
   }
 }

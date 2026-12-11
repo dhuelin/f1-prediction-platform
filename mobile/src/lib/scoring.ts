@@ -86,17 +86,3 @@ export function activeBetRules(config: LeagueScoringConfig) {
 export function hasSafetyCarBets(config: LeagueScoringConfig): boolean {
   return activeBetRules(config).some((b) => b.key === 'scDeployed' || b.key === 'scCount')
 }
-
-/**
- * The facts that make leagues differ, for the one-line comparison on the
- * Predict screen (#293): the same picks, scored by each league's rules.
- */
-export function ruleFacts(config: LeagueScoringConfig) {
-  return {
-    depth: config.predictionDepth,
-    bets: activeBetRules(config).length > 0 ? 'on' : 'off',
-    multiplier: Number(config.betMultiplier),
-    sprints: config.sprintScoringEnabled ? 'yes' : 'no',
-    example: workedExample(config).total,
-  }
-}

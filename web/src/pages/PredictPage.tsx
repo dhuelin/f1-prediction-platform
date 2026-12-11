@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { Toast } from '@/components/ui/Toast'
 import { useToast } from '@/hooks/useToast'
 import { formatDateTime } from '@/lib/dates'
@@ -358,7 +358,8 @@ export function PredictPage() {
           for (const c of ok) {
             let active: Record<string, unknown> = {}
             try { active = JSON.parse(c.activeBets || '{}') as Record<string, unknown> } catch { /* treat as none */ }
-            for (const t of BET_TYPES) if (active[ACTIVE_BET_KEYS[t]] === true) types.add(t)
+            // A missing key counts as on, as on the server (LeagueLookup).
+            for (const t of BET_TYPES) if (active[ACTIVE_BET_KEYS[t]] !== false) types.add(t)
           }
           let lowest: number | null = null
           if (user && leagueList.length > 0) {
@@ -434,6 +435,16 @@ export function PredictPage() {
   /** The session this page predicts: the sprint only on a sprint weekend. */
   const sessionType: SessionType = race?.sprintWeekend ? requestedSession : 'RACE'
   const isSprint = sessionType === 'SPRINT'
+
+  // The same picks earn different points where the leagues' rules differ (#293).
+  // On a sprint, only leagues that score sprints count.
+  const leagueFacts = useMemo(
+    () => leagueRules
+      .filter((l) => !isSprint || l.config.sprintScoringEnabled)
+      .map((l) => ({ id: l.id, name: l.name, facts: ruleFacts(l.config) })),
+    [leagueRules, isSprint],
+  )
+  const rulesDiffer = new Set(leagueFacts.map((l) => JSON.stringify(l.facts))).size > 1
 
   function switchSession(next: SessionType) {
     if (next === sessionType || submitting) return
@@ -716,8 +727,6 @@ export function PredictPage() {
       ? t('predict.leftHours', { hours: Math.floor(secsLeft / 3600), minutes: Math.floor((secsLeft % 3600) / 60) })
       : t('predict.leftMinutes', { minutes: Math.floor(secsLeft / 60), seconds: String(secsLeft % 60).padStart(2, '0') })
 
-  // The same picks earn different points where the leagues' rules differ (#293).
-  const rulesDiffer = new Set(leagueRules.map((l) => JSON.stringify(ruleFacts(l.config)))).size > 1
   const leaguesLine = leagueCount === null
     ? t('predict.leaguesUnknown')
     : leagueCount === 0
@@ -817,14 +826,16 @@ export function PredictPage() {
             </Button>
           )}
           {rulesDiffer && (
-            <div className="basis-full text-[13px] text-text-secondary">
-              <p>{t('predict.leaguesDiffer')}</p>
-              <ul className="mt-1 space-y-0.5">
-                {leagueRules.map((l) => (
-                  <li key={l.id}>{t('predict.leagueRule', { name: l.name, ...ruleFacts(l.config) })}</li>
+            <details className="basis-full text-[13px] text-text-secondary">
+              <summary className="cursor-pointer rounded font-semibold text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
+                {t('predict.leaguesDiffer')}
+              </summary>
+              <ul role="list" className="mt-1 space-y-1">
+                {leagueFacts.map((l) => (
+                  <li key={l.id}>{t('predict.leagueRule', { name: l.name, ...l.facts })}</li>
                 ))}
               </ul>
-            </div>
+            </details>
           )}
         </div>
       </header>

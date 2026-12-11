@@ -715,7 +715,7 @@ export function PredictPage() {
       {leagueRules.length > 0 && (
         <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" size="lg"
           description={leagueRules.length === 1 ? `Scoring in ${leagueRules[0].name}` : 'Each league sets its own rules.'}
-          className="max-h-[90vh] overflow-y-auto">
+         >
           {leagueRules.length > 1 && (
             <label className="mb-4 block text-sm text-text-secondary">
               League{' '}
@@ -728,7 +728,7 @@ export function PredictPage() {
               </select>
             </label>
           )}
-          <HowPointsWork config={(leagueRules[rulesLeague] ?? leagueRules[0]).config} />
+          <div className="max-h-[65vh] overflow-y-auto pr-1"><HowPointsWork config={(leagueRules[rulesLeague] ?? leagueRules[0]).config} /></div>
         </Modal>
       )}
 

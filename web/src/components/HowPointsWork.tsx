@@ -1,5 +1,5 @@
 import type { LeagueScoringConfig } from '@/api/types'
-import { activeBetRules, offsetTiers, workedExample } from '@/lib/scoring'
+import { activeBetRules, hasSafetyCarBets, offsetTiers, workedExample } from '@/lib/scoring'
 
 const pts = (n: number) => `${n} pt${n === 1 ? '' : 's'}`
 
@@ -14,7 +14,10 @@ export function HowPointsWork({ config }: { config: LeagueScoringConfig }) {
     <div className="space-y-5 text-sm text-text-secondary">
       <section>
         <h3 className="mb-1 font-semibold text-text-primary">Your top {config.predictionDepth}</h3>
-        <p>Rank the drivers you think finish in the top {config.predictionDepth}. Each pick scores on its own:</p>
+        <p>
+          Rank the drivers you think finish in the top {config.predictionDepth}. Your prediction locks when qualifying
+          starts. Each pick scores on its own:
+        </p>
         <ul className="mt-2 space-y-1">
           <li><span className="text-text-primary font-medium">{pts(config.exactPositionPoints)}</span> for the exact position</li>
           {tiers.map((t, i) => (
@@ -27,7 +30,7 @@ export function HowPointsWork({ config }: { config: LeagueScoringConfig }) {
           ))}
           <li>
             <span className="text-text-primary font-medium">{pts(config.inRangePoints)}</span>{' '}
-            when further off but still in the top {config.predictionDepth}
+            when further off, but the driver still finishes in the top {config.predictionDepth}
           </li>
           <li><span className="text-text-primary font-medium">0 pts</span> otherwise, or if the driver doesn’t finish</li>
         </ul>
@@ -57,7 +60,7 @@ export function HowPointsWork({ config }: { config: LeagueScoringConfig }) {
           </tbody>
           <tfoot>
             <tr className="border-t border-border font-semibold text-text-primary">
-              <td colSpan={3} className="py-1.5">Total</td>
+              <th scope="row" colSpan={3} className="py-1.5 text-left">Total</th>
               <td className="py-1.5 text-right tabular-nums">{example.total}</td>
             </tr>
           </tfoot>
@@ -68,8 +71,8 @@ export function HowPointsWork({ config }: { config: LeagueScoringConfig }) {
         <section>
           <h3 className="mb-1 font-semibold text-text-primary">Bonus bets</h3>
           <p>
-            Stake points from your balance in this league. A won bet pays the stake × {multiplier} (rounded down);
-            a lost bet costs the stake.
+            Stake points from your balance in this league (you can’t stake more than you have). If the bet wins, you
+            win the stake × {multiplier} (rounded down); if it loses, you lose the stake.
             {config.maxStakePerBet != null && ` You can stake at most ${pts(config.maxStakePerBet)} per bet.`}
           </p>
           <ul className="mt-2 space-y-1">
@@ -77,7 +80,9 @@ export function HowPointsWork({ config }: { config: LeagueScoringConfig }) {
               <li key={b.key}><span className="text-text-primary font-medium">{b.label}:</span> {b.hint}</li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-text-muted">If the safety-car data isn’t available, safety-car bets are void: nothing won or lost.</p>
+          {hasSafetyCarBets(config) && (
+            <p className="mt-2 text-xs text-text-muted">If the safety-car data isn’t available, safety-car bets are void: nothing won or lost.</p>
+          )}
         </section>
       )}
 

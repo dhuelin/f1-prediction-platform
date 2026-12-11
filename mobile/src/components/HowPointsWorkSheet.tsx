@@ -1,12 +1,20 @@
-import React, { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useEffect, useState } from 'react'
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '@/hooks/useTheme'
 import { spacing, typography } from '@/theme/tokens'
 import type { LeagueScoringConfig } from '@/api/types'
-import { activeBetRules, offsetTiers, workedExample } from '@/lib/scoring'
+import { activeBetRules, hasSafetyCarBets, offsetTiers, workedExample } from '@/lib/scoring'
 
 const pts = (n: number) => `${n} pt${n === 1 ? '' : 's'}`
+
+function Line({ strong, text, color, strongColor }: { strong: string; text: string; color: string; strongColor: string }) {
+  return (
+    <Text style={[styles.body, { color }]}>
+      <Text style={{ color: strongColor, fontWeight: '600' }}>{strong}</Text> {text}
+    </Text>
+  )
+}
 
 interface Props {
   visible: boolean
@@ -20,6 +28,7 @@ export default function HowPointsWorkSheet({ visible, onClose, leagues }: Props)
   const { colors: c } = useTheme()
   const insets = useSafeAreaInsets()
   const [index, setIndex] = useState(0)
+  useEffect(() => { setIndex(0) }, [leagues])
   const league = leagues[index] ?? leagues[0]
   if (!league) return null
   const config = league.config
@@ -27,18 +36,14 @@ export default function HowPointsWorkSheet({ visible, onClose, leagues }: Props)
   const bets = activeBetRules(config)
   const example = workedExample(config)
 
-  const Line = ({ strong, text }: { strong: string; text: string }) => (
-    <Text style={[styles.body, { color: c.textSecondary }]}>
-      <Text style={{ color: c.textPrimary, fontWeight: '600' }}>{strong}</Text> {text}
-    </Text>
-  )
+  const L = (props: { strong: string; text: string }) => <Line {...props} color={c.textSecondary} strongColor={c.textPrimary} />
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.sheet, { backgroundColor: c.background, paddingTop: spacing.md }]}>
+      <View style={[styles.sheet, { backgroundColor: c.background, paddingTop: Platform.OS === 'android' ? insets.top + spacing.sm : spacing.md }]}>
         <View style={[styles.header, { borderBottomColor: c.border }]}>
           <Text style={[styles.title, { color: c.textPrimary }]} accessibilityRole="header">How points work</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={12} style={styles.close}>
+          <Pressable onPress={onClose} accessibilityRole="button" hitSlop={12} style={styles.close}>
             <Text style={{ color: c.primary, fontSize: typography.sizes.base, fontWeight: '600' }}>Done</Text>
           </Pressable>
         </View>
@@ -46,7 +51,7 @@ export default function HowPointsWorkSheet({ visible, onClose, leagues }: Props)
           {leagues.length > 1 ? (
             <View style={styles.chips}>
               {leagues.map((l, i) => (
-                <Pressable key={l.id} onPress={() => setIndex(i)} accessibilityRole="button"
+                <Pressable key={l.id} onPress={() => setIndex(i)} accessibilityRole="button" hitSlop={6}
                   accessibilityState={{ selected: i === index }}
                   style={[styles.chip, { borderColor: i === index ? c.primary : c.border, backgroundColor: i === index ? c.surfaceElevated : c.surface }]}>
                   <Text style={{ color: i === index ? c.textPrimary : c.textSecondary, fontSize: typography.sizes.sm }}>{l.name}</Text>
@@ -60,21 +65,27 @@ export default function HowPointsWorkSheet({ visible, onClose, leagues }: Props)
           <View style={{ gap: spacing.xs }}>
             <Text style={[styles.h2, { color: c.textPrimary }]}>Your top {config.predictionDepth}</Text>
             <Text style={[styles.body, { color: c.textSecondary }]}>
-              Rank the drivers you think finish in the top {config.predictionDepth}. Each pick scores on its own:
+              Rank the drivers you think finish in the top {config.predictionDepth}. Your prediction locks when qualifying starts. Each pick scores on its own:
             </Text>
-            <Line strong={pts(config.exactPositionPoints)} text="for the exact position" />
+            <L strong={pts(config.exactPositionPoints)} text="for the exact position" />
             {tiers.map((t, i) => (
-              <Line key={t.offset} strong={pts(t.points)}
+              <L key={t.offset} strong={pts(t.points)}
                 text={i === 0 || tiers[i - 1].offset + 1 === t.offset
                   ? `when ${t.offset} place${t.offset === 1 ? '' : 's'} off`
                   : `when ${tiers[i - 1].offset + 1} to ${t.offset} places off`} />
             ))}
-            <Line strong={pts(config.inRangePoints)} text={`when further off but still in the top ${config.predictionDepth}`} />
-            <Line strong="0 pts" text="otherwise, or if the driver doesn’t finish" />
+            <L strong={pts(config.inRangePoints)} text={`when further off, but the driver still finishes in the top ${config.predictionDepth}`} />
+            <L strong="0 pts" text="otherwise, or if the driver doesn’t finish" />
           </View>
 
           <View>
             <Text style={[styles.h2, { color: c.textPrimary, marginBottom: spacing.xs }]}>Example</Text>
+            <View style={styles.row} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+              <Text style={[styles.cell, styles.colHead, { color: c.textMuted, flex: 1.2 }]}>Pick</Text>
+              <Text style={[styles.cell, styles.colHead, { color: c.textMuted, flex: 0.8 }]}>Finished</Text>
+              <Text style={[styles.cell, styles.colHead, { color: c.textMuted, flex: 1.4 }]}>Why</Text>
+              <Text style={[styles.cell, styles.colHead, { color: c.textMuted, flex: 0.6, textAlign: 'right' }]}>Points</Text>
+            </View>
             {example.rows.map(r => (
               <View key={r.driver} style={[styles.row, { borderTopColor: c.border }]}
                 accessible accessibilityLabel={`Picked ${r.driver} P${r.predicted}, ${r.actual === null ? 'did not finish' : `finished P${r.actual}`}: ${r.why}, ${pts(r.points)}`}>
@@ -94,11 +105,13 @@ export default function HowPointsWorkSheet({ visible, onClose, leagues }: Props)
             <View style={{ gap: spacing.xs }}>
               <Text style={[styles.h2, { color: c.textPrimary }]}>Bonus bets</Text>
               <Text style={[styles.body, { color: c.textSecondary }]}>
-                Stake points from your balance in this league. A won bet pays the stake × {Number(config.betMultiplier)} (rounded down); a lost bet costs the stake.
+                Stake points from your balance in this league (you can’t stake more than you have). If the bet wins, you win the stake × {Number(config.betMultiplier)} (rounded down); if it loses, you lose the stake.
                 {config.maxStakePerBet != null ? ` You can stake at most ${pts(config.maxStakePerBet)} per bet.` : ''}
               </Text>
-              {bets.map(b => <Line key={b.key} strong={`${b.label}:`} text={b.hint} />)}
-              <Text style={[styles.small, { color: c.textMuted }]}>If the safety-car data isn’t available, safety-car bets are void: nothing won or lost.</Text>
+              {bets.map(b => <L key={b.key} strong={`${b.label}:`} text={b.hint} />)}
+              {hasSafetyCarBets(config) && (
+                <Text style={[styles.small, { color: c.textMuted }]}>If the safety-car data isn’t available, safety-car bets are void: nothing won or lost.</Text>
+              )}
             </View>
           )}
 
@@ -127,6 +140,7 @@ const styles = StyleSheet.create({
   small: { fontSize: typography.sizes.sm },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm, borderTopWidth: 1, gap: spacing.xs },
   cell: { fontSize: typography.sizes.sm },
+  colHead: { fontSize: typography.sizes.xs, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: spacing.md, minHeight: 36, justifyContent: 'center' },
 })

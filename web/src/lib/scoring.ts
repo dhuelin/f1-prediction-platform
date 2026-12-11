@@ -4,6 +4,8 @@ import type { LeagueScoringConfig } from '@/api/types'
  * How a league scores a prediction, for the "How points work" sheet (#217).
  * Mirrors ProximityScoreEngine and BonusBetScoreEngine in pitwall-api; the
  * worked example below is pinned by ProximityScoreEngineTest.howPointsWorkExample.
+ * Assumes the stored JSON is valid (the apps only write valid JSON); with
+ * unreadable JSON the server falls back to the default rules altogether.
  */
 
 export interface OffsetTier { offset: number; points: number }
@@ -55,7 +57,9 @@ export function workedExample(config: LeagueScoringConfig): { rows: ExampleRow[]
     else if (actual === predicted) why = 'Exact position'
     else {
       const off = Math.abs(actual - predicted)
+      const tiered = offsetTiers(config).some((t) => off <= t.offset)
       why = `${off} place${off === 1 ? '' : 's'} off`
+        + (tiered ? '' : actual <= config.predictionDepth ? ` (still in top ${config.predictionDepth})` : ` (outside top ${config.predictionDepth})`)
     }
     return { driver, predicted, actual, points, why }
   })
@@ -64,14 +68,21 @@ export function workedExample(config: LeagueScoringConfig): { rows: ExampleRow[]
 
 export const BET_RULE_KEYS = [
   { key: 'fastestLap', label: 'Fastest lap', hint: 'Who sets the fastest lap.' },
-  { key: 'dnfDsqDns', label: 'DNF / DSQ / DNS', hint: 'A driver who doesn’t finish. Each driver is a separate bet.' },
+  { key: 'dnfDsqDns', label: 'DNF / DSQ / DNS', hint: 'A driver who doesn’t finish, is disqualified or doesn’t start. Each driver is a separate bet.' },
   { key: 'scDeployed', label: 'Safety car', hint: 'Whether a safety car comes out.' },
-  { key: 'scCount', label: 'Safety car count', hint: 'How many times it comes out.' },
+  { key: 'scCount', label: 'Safety car count', hint: 'Exactly how many times it comes out (virtual safety cars don’t count).' },
 ] as const
 
 /** Bet types the league scores. A missing key counts as on, as on the server. */
 export function activeBetRules(config: LeagueScoringConfig) {
   let active: Record<string, unknown> = {}
-  try { active = JSON.parse(config.activeBets || '{}') as Record<string, unknown> } catch { /* none */ }
+  try {
+    const parsed: unknown = JSON.parse(config.activeBets || '{}')
+    if (parsed && typeof parsed === 'object') active = parsed as Record<string, unknown>
+  } catch { /* none */ }
   return BET_RULE_KEYS.filter((b) => active[b.key] !== false)
+}
+
+export function hasSafetyCarBets(config: LeagueScoringConfig): boolean {
+  return activeBetRules(config).some((b) => b.key === 'scDeployed' || b.key === 'scCount')
 }

@@ -523,13 +523,13 @@ export function LeagueDetailPage() {
         </Card>
       )}
 
-      {/* Confirm leave modal */}
       {config && (
-        <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" description={`Scoring in ${league.name}`} size="lg" className="max-h-[90vh] overflow-y-auto">
-          <HowPointsWork config={config} />
+        <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" description={`Scoring in ${league.name}`} size="lg">
+          <div className="max-h-[65vh] overflow-y-auto pr-1"><HowPointsWork config={config} /></div>
         </Modal>
       )}
 
+      {/* Confirm leave modal */}
       <Modal
         open={confirmLeaveOpen}
         onClose={() => setConfirmLeaveOpen(false)}

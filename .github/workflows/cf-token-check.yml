@@ -20,3 +20,15 @@ jobs:
           curl -s -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/tokens/verify" | jq '{success, status: .result.status, errors}'
           echo "--- pages projects"
           curl -s -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/pages/projects" | jq '{success, errors, projects: [.result[]?.name]}'
+      - name: Create Pages project pitwall-app if missing (no deployment)
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          base="https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/pages/projects"
+          if curl -s -H "Authorization: Bearer $TOKEN" "$base/pitwall-app" | jq -e .success >/dev/null; then
+            echo "pitwall-app exists"
+          else
+            curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+              -d '{"name":"pitwall-app","production_branch":"main"}' "$base" | jq '{success, errors, name: .result.name, subdomain: .result.subdomain}'
+          fi

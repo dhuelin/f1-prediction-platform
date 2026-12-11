@@ -26,6 +26,7 @@ export default function LeagueDetailScreen() {
   // Standings carry user ids only; usernames come from the members endpoint.
   const [members, setMembers] = useState<LeagueMember[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
   const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList>>()
   const userId = useAuthStore(s => s.user?.id)
@@ -36,13 +37,21 @@ export default function LeagueDetailScreen() {
       try {
         const [l, s, m] = await Promise.all([
           getLeague(params.leagueId),
-          getStandings(params.leagueId),
+          getStandings(params.leagueId).catch(() => [] as Standing[]),
           getMembers(params.leagueId).catch(() => [] as LeagueMember[]),
         ])
         setLeague(l)
         setStandings(s)
         setMembers(m)
-      } catch { /* ignore */ }
+        setLoadError(null)
+      } catch (e: unknown) {
+        const status = (e as { response?: { status?: number } })?.response?.status
+        setLoadError(status === 403
+          ? 'This is a private league, and you’re not a member.'
+          : status === 404
+            ? 'This league doesn’t exist or was deleted.'
+            : 'Couldn’t load this league. Check your connection and try again.')
+      }
       finally { setLoading(false) }
     }
     load()
@@ -108,6 +117,17 @@ export default function LeagueDetailScreen() {
   }
 
   if (loading) return <Loader />
+
+  if (!league && loadError) {
+    return (
+      <ScreenWrapper>
+        <View style={{ padding: 24 }}>
+          <Text style={[styles.leagueName, { color: c.textPrimary }]}>League unavailable</Text>
+          <Text style={[styles.leagueMeta, { color: c.textMuted }]}>{loadError}</Text>
+        </View>
+      </ScreenWrapper>
+    )
+  }
 
   const usernameById = new Map(members.map(m => [m.userId, m.username]))
   const usernameFor = (userId: string) =>

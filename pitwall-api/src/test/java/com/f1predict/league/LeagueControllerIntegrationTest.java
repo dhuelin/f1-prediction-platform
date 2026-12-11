@@ -171,8 +171,34 @@ class LeagueControllerIntegrationTest {
             .andReturn().getResponse().getContentAsString();
         String leagueId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
 
-        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", UUID.randomUUID()))
+        UUID outsider = UUID.randomUUID();
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", outsider))
             .andExpect(status().isForbidden());
+        mockMvc.perform(get("/leagues/" + leagueId).header("X-User-Id", outsider))
+            .andExpect(status().isForbidden());
+        // Members (the creator is one) still read both.
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", adminId))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/leagues/" + leagueId).header("X-User-Id", adminId))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void publicLeague_readableByNonMember() throws Exception {
+        String response = mockMvc.perform(post("/leagues")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", adminId)
+                .content("""
+                    {"name":"Public Config League","visibility":"PUBLIC"}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String leagueId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        UUID outsider = UUID.randomUUID();
+        mockMvc.perform(get("/leagues/" + leagueId + "/config").header("X-User-Id", outsider))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/leagues/" + leagueId).header("X-User-Id", outsider))
+            .andExpect(status().isOk());
     }
 
     @Test

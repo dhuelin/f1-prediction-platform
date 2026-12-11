@@ -165,7 +165,7 @@ export function LeagueDetailPage() {
         setLeague(leagueData.value)
       } else {
         setLeague(null)
-        setError(errorMessage(leagueData.reason, { 404: 'This league doesn’t exist or was deleted.' }))
+        setError(errorMessage(leagueData.reason, { 404: 'This league doesn’t exist or was deleted.', 403: 'This is a private league, and you’re not a member.' }))
       }
       setStandings(standingsData.status === 'fulfilled' ? standingsData.value : null)
       setStandingsError(standingsData.status === 'rejected')

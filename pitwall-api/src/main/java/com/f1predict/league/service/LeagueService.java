@@ -200,15 +200,20 @@ public class LeagueService implements LeagueDirectory {
     public LeagueResponse getLeague(UUID leagueId, UUID requesterId) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (!"PUBLIC".equals(league.getVisibility())
+                && !memberRepository.existsByLeagueIdAndUserId(leagueId, requesterId)) {
+            throw new SecurityException("Only members can view a private league");
+        }
         long count = memberRepository.countByLeagueId(leagueId);
         return toResponse(league, requesterId, count);
     }
 
     /** GET /leagues/{id}/config: members only for a private league (#196). */
     public ScoringConfigResponse getConfig(UUID leagueId, UUID requesterId) {
-        if (!canView(leagueId, requesterId)) {
-            leagueRepository.findById(leagueId)
-                .orElseThrow(() -> new NoSuchElementException("League not found"));
+        League league = leagueRepository.findById(leagueId)
+            .orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (!"PUBLIC".equals(league.getVisibility())
+                && !memberRepository.existsByLeagueIdAndUserId(leagueId, requesterId)) {
             throw new SecurityException("Only members can view a private league's settings");
         }
         return getConfig(leagueId);

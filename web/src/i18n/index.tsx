@@ -19,5 +19,5 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- re-exports, not components
-export { useT, type MessageId } from './useT'
+export { useT, useTRich, type MessageId } from './useT'
 export { LANGUAGE, LOCALE } from './locale'

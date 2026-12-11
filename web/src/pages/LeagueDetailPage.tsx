@@ -18,11 +18,20 @@ import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/
 import { cn } from '@/lib/utils'
 import { HowPointsWork } from '@/components/HowPointsWork'
 import { LeaguePicksPanel } from '@/components/LeaguePicksPanel'
+import { LeagueRulesEditor } from '@/components/LeagueRulesEditor'
+import { useT, useTRich, type MessageId } from '@/i18n'
 
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
-const tabId = (tab: string) => `league-tab-${tab.toLowerCase()}`
+type Tab = 'standings' | 'picks' | 'settings' | 'members'
+const TAB_LABEL: Record<Tab, MessageId> = {
+  standings: 'league.tabStandings',
+  picks: 'league.tabPicks',
+  settings: 'league.tabRules',
+  members: 'league.tabMembers',
+}
+const tabId = (tab: Tab) => `league-tab-${tab}`
 
 /** WAI-ARIA tabs: arrow keys move between tabs, only the active one is in the tab order (#182). */
 function Tabs({
@@ -30,10 +39,11 @@ function Tabs({
   active,
   onChange,
 }: {
-  tabs: string[]
-  active: string
-  onChange: (tab: string) => void
+  tabs: Tab[]
+  active: Tab
+  onChange: (tab: Tab) => void
 }) {
+  const t = useT()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   function onKeyDown(e: KeyboardEvent, i: number) {
     const next =
@@ -48,7 +58,7 @@ function Tabs({
     refs.current[next]?.focus()
   }
   return (
-    <div role="tablist" aria-label="League sections" className="flex gap-1 rounded-lg border border-border bg-surface p-1 w-fit">
+    <div role="tablist" aria-label={t('league.sections')} className="flex gap-1 rounded-lg border border-border bg-surface p-1 w-fit">
       {tabs.map((tab, i) => (
         <button
           key={tab}
@@ -68,7 +78,7 @@ function Tabs({
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
           )}
         >
-          {tab}
+          {t(TAB_LABEL[tab])}
         </button>
       ))}
     </div>
@@ -88,6 +98,7 @@ function StandingRow({
   username: string
   isCurrentUser: boolean
 }) {
+  const t = useT()
   const rankBadge =
     standing.rank === 1
       ? 'text-warning'
@@ -111,7 +122,7 @@ function StandingRow({
       <span className={cn('flex-1 text-sm font-medium', isCurrentUser ? 'text-brand' : 'text-text-primary')}>
         {username}
         {isCurrentUser && (
-          <span className="ml-1.5 text-xs text-text-muted">(you)</span>
+          <span className="ml-1.5 text-xs text-text-muted">{t('league.you')}</span>
         )}
       </span>
       <span className="text-right">
@@ -120,11 +131,11 @@ function StandingRow({
         </span>
         {standing.seasonPoints > 0 && (
           <span className="block text-xs text-text-muted tabular-nums">
-            incl. {standing.seasonPoints} pts from season picks
+            {t('league.inclSeason', { points: standing.seasonPoints })}
           </span>
         )}
       </span>
-      <span className="w-14 text-right text-xs text-text-muted">pts</span>
+      <span className="w-14 text-right text-xs text-text-muted">{t('league.ptsUnit')}</span>
     </div>
   )
 }
@@ -133,6 +144,9 @@ function StandingRow({
 // LeagueDetailPage
 // ---------------------------------------------------------------------------
 export function LeagueDetailPage() {
+  const t = useT()
+  const tRich = useTRich()
+  const strong = (chunks: React.ReactNode[]) => <strong className="text-text-primary">{chunks}</strong>
   const { leagueId } = useParams<{ leagueId: string }>()
   const navigate = useNavigate()
   const { user } = useAuthStore()
@@ -168,18 +182,18 @@ export function LeagueDetailPage() {
   // Standings carry user ids only; names come from the members endpoint.
   const usernameById = new Map((members ?? []).map((m) => [m.userId, m.username]))
   const usernameFor = (userId: string) =>
-    usernameById.get(userId) ?? `User ${userId.slice(0, 8)}`
+    usernameById.get(userId) ?? t('league.unknownUser', { id: userId.slice(0, 8) })
 
   const isAdmin = user?.id === league?.adminUserId
-  usePageTitle(league?.name ?? 'League')
+  usePageTitle(league?.name ?? t('league.pageTitle'))
 
   // Picks are for members only; a public league's page is open to anyone.
   const isMember = !!user && (members ?? []).some((m) => m.userId === user.id)
-  const availableTabs = ['Standings', ...(isMember ? ['Picks'] : []), ...(isAdmin ? ['Settings', 'Members'] : [])]
-  const activeTab = availableTabs.find((t) => t.toLowerCase() === searchParams.get('tab')?.toLowerCase()) ?? 'Standings'
-  const tabIs = (name: string) => activeTab === name
-  const setActiveTab = (name: string) =>
-    setSearchParams(name === 'Standings' ? {} : { tab: name.toLowerCase() }, { replace: true })
+  const availableTabs: Tab[] = ['standings', ...(isMember ? ['picks' as const] : []), ...(isAdmin ? ['settings' as const, 'members' as const] : [])]
+  const activeTab = availableTabs.find((x) => x === searchParams.get('tab')?.toLowerCase()) ?? 'standings'
+  const tabIs = (name: Tab) => activeTab === name
+  const setActiveTab = (name: Tab) =>
+    setSearchParams(name === 'standings' ? {} : { tab: name }, { replace: true })
 
   useEffect(() => {
     if (!leagueId) return
@@ -205,7 +219,7 @@ export function LeagueDetailPage() {
         setLeague(leagueData.value)
       } else {
         setLeague(null)
-        setError(errorMessage(leagueData.reason, { 404: 'This league doesn’t exist or was deleted.', 403: 'This is a private league, and you’re not a member.' }))
+        setError(errorMessage(leagueData.reason, { 404: t('league.notFound'), 403: t('league.privateNotMember') }))
       }
       setStandings(standingsData.status === 'fulfilled' ? standingsData.value : null)
       setStandingsError(standingsData.status === 'rejected')
@@ -217,7 +231,7 @@ export function LeagueDetailPage() {
 
     void load()
     return () => { cancelled = true }
-  }, [leagueId, reload])
+  }, [leagueId, reload, t])
 
   async function handleLeave() {
     if (!leagueId || !user) return
@@ -229,9 +243,9 @@ export function LeagueDetailPage() {
       return
     } catch (err: unknown) {
       setActionError(
-        `Couldn’t leave the league: ${errorMessage(err, {
-          409: 'you’re the admin. Make another member admin in the Members tab first.',
-        })}`,
+        t('league.leaveError', {
+          reason: errorMessage(err, { 409: t('league.leaveAdminFirst') }),
+        }),
       )
       // A 409 means the roster changed since the page loaded.
       setReload((n) => n + 1)
@@ -269,15 +283,15 @@ export function LeagueDetailPage() {
     standingsFile.current = prepareShareFile(
       {
         eyebrow: league.name,
-        title: lastRace ? `Standings after ${lastRace}` : 'Standings',
-        rows: standingsRows(standings, (id) => nameById.get(id) ?? `User ${id.slice(0, 8)}`, user?.id),
+        title: lastRace ? t('league.standingsAfter', { race: lastRace }) : t('league.tabStandings'),
+        rows: standingsRows(standings, (id) => nameById.get(id) ?? t('league.unknownUser', { id: id.slice(0, 8) }), user?.id),
       },
       shareFileName(league.name),
     )
     standingsFile.current.catch(() => {
       // Reported when the user clicks Share.
     })
-  }, [league, standings, members, user?.id, lastRace])
+  }, [league, standings, members, user?.id, lastRace, t])
 
   async function handleShareStandings() {
     if (!league || !standingsFile.current) return
@@ -285,10 +299,10 @@ export function LeagueDetailPage() {
     setStandingsNote(null)
     try {
       const file = await standingsFile.current
-      const result = await shareFile(file, `${league.name} standings`, `${league.name} standings on Pitwall Guru`)
-      if (result === 'downloaded') setStandingsNote('Image saved. Share it from your downloads.')
+      const result = await shareFile(file, t('league.shareTitle', { name: league.name }), t('league.shareText', { name: league.name }))
+      if (result === 'downloaded') setStandingsNote(t('league.imageSaved'))
     } catch {
-      setStandingsNote('Couldn’t create the image. Try again.')
+      setStandingsNote(t('league.imageError'))
     } finally {
       setSharingStandings(false)
     }
@@ -300,9 +314,9 @@ export function LeagueDetailPage() {
     if (!url) return
     try {
       const result = await shareInvite(url, league.name)
-      if (result === 'copied') setShareNote('Invite link copied')
+      if (result === 'copied') setShareNote(t('leagues.inviteCopied'))
     } catch {
-      setShareNote(`Copy this link: ${url}`)
+      setShareNote(t('leagues.copyLink', { url }))
     }
   }
 
@@ -312,10 +326,10 @@ export function LeagueDetailPage() {
     setActionError(null)
     try {
       await leaguesApi.transferAdmin(leagueId, newAdminId)
-      setActiveTab('Standings')
+      setActiveTab('standings')
       setReload((n) => n + 1)
     } catch (err: unknown) {
-      setActionError(`Couldn’t make them admin: ${errorMessage(err)}`)
+      setActionError(t('league.makeAdminError', { reason: errorMessage(err) }))
     } finally {
       setTransferring(false)
       setConfirmTransferUserId(null)
@@ -331,7 +345,7 @@ export function LeagueDetailPage() {
       // The server re-ranks the standings, so reload rather than patch locally.
       setReload((n) => n + 1)
     } catch (err: unknown) {
-      setActionError(`Couldn’t remove the member. ${errorMessage(err, { 422: 'Transfer admin rights before removing yourself.' })}`)
+      setActionError(t('league.removeError', { reason: errorMessage(err, { 422: t('league.removeSelf') }) }))
     } finally {
       setRemovingId(null)
       setConfirmRemoveUserId(null)
@@ -341,7 +355,7 @@ export function LeagueDetailPage() {
   if (loading) {
     return (
       <div className="flex min-h-96 items-center justify-center">
-        <Loader size="lg" label="Loading league…" />
+        <Loader size="lg" label={t('league.loading')} />
       </div>
     )
   }
@@ -351,7 +365,7 @@ export function LeagueDetailPage() {
       <div className="mx-auto max-w-5xl px-4 py-8">
         <Card>
           <ErrorState
-            message={error ?? 'This league doesn’t exist or was deleted.'}
+            message={error ?? t('league.notFound')}
             onRetry={() => setReload((n) => n + 1)}
           />
         </Card>
@@ -367,26 +381,28 @@ export function LeagueDetailPage() {
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <h1 className="text-2xl font-bold text-text-primary">{league.name}</h1>
-              <Badge variant="default">{league.visibility}</Badge>
-              {league.founding && <Badge variant="primary">Founding league</Badge>}
+              <Badge variant="default">{t(league.visibility === 'PRIVATE' ? 'league.private' : 'league.public')}</Badge>
+              {league.founding && <Badge variant="primary">{t('leagues.founding')}</Badge>}
             </div>
             <p className="text-sm text-text-muted">
-              {league.memberCount} member{league.memberCount !== 1 ? 's' : ''}
-              {config && ` · Top ${config.predictionDepth}`}
+              {t('leagues.members', { count: league.memberCount })}
+              {config && t('league.topN', { depth: config.predictionDepth })}
               {config && (
                 <>
-                  {' · '}
+                  {t('common.separator')}
                   <button type="button" onClick={() => setRulesOpen(true)}
                     className="text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill rounded">
-                    How points work
+                    {t('league.howPointsWork')}
                   </button>
                 </>
               )}
             </p>
             {league.inviteCode && (
               <p className="mt-1 text-xs text-text-muted">
-                Invite code:{' '}
-                <span className="font-mono text-text-primary">{league.inviteCode}</span>
+                {tRich('league.inviteCodeLine', {
+                  code: league.inviteCode,
+                  c: (chunks) => <span className="font-mono text-text-primary">{chunks}</span>,
+                })}
               </p>
             )}
           </div>
@@ -395,7 +411,7 @@ export function LeagueDetailPage() {
             <div className="flex gap-2">
               {inviteUrl(league) && (
                 <Button size="sm" onClick={() => void handleShare()}>
-                  Share invite
+                  {t('leagues.shareInvite')}
                 </Button>
               )}
               <Button
@@ -403,7 +419,7 @@ export function LeagueDetailPage() {
                 size="sm"
                 onClick={() => setConfirmLeaveOpen(true)}
               >
-                Leave League
+                {t('league.leave')}
               </Button>
             </div>
             <p className="text-xs text-text-secondary" role="status" aria-live="polite">
@@ -426,15 +442,15 @@ export function LeagueDetailPage() {
 
       <div role="tabpanel" id="league-tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="focus-visible:outline-none">
       {/* Tab: Standings */}
-      {tabIs('Standings') && (
+      {tabIs('standings') && (
         <Card
           header={
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-text-primary">Standings</span>
+              <span className="font-semibold text-text-primary">{t('league.tabStandings')}</span>
               {standings && standings.length > 0 && (
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-text-muted">
-                    {standings.length} ranked
+                    {t('league.ranked', { count: standings.length })}
                   </span>
                   <Button
                     size="sm"
@@ -442,7 +458,7 @@ export function LeagueDetailPage() {
                     loading={sharingStandings}
                     onClick={() => void handleShareStandings()}
                   >
-                    Share standings
+                    {t('league.shareStandings')}
                   </Button>
                 </div>
               )}
@@ -459,11 +475,11 @@ export function LeagueDetailPage() {
               {standingsNote}
             </p>
             {standingsError ? (
-              <ErrorState message="Couldn’t load the standings." onRetry={() => setReload((n) => n + 1)} />
+              <ErrorState message={t('league.standingsError')} onRetry={() => setReload((n) => n + 1)} />
             ) : !standings || standings.length === 0 ? (
               <EmptyState
-                title="No standings yet"
-                description="The standings fill in after the first race is scored."
+                title={t('league.standingsEmptyTitle')}
+                description={t('league.standingsEmptyBody')}
               />
             ) : (
               standings.map((standing) => (
@@ -480,56 +496,31 @@ export function LeagueDetailPage() {
       )}
 
       {/* Tab: Picks (#215) */}
-      {tabIs('Picks') && leagueId && (
+      {tabIs('picks') && leagueId && (
         <Card>
           <LeaguePicksPanel leagueId={leagueId} currentUserId={user?.id} />
         </Card>
       )}
 
-      {/* Tab: Settings (admin only) */}
-      {tabIs('Settings') && isAdmin && (
-        <Card header={<span className="font-semibold text-text-primary">Scoring Config</span>}>
+      {/* Tab: Rules (admin only, #292) */}
+      {tabIs('settings') && isAdmin && leagueId && (
+        <Card header={<span className="font-semibold text-text-primary">{t('league.rulesTitle')}</span>}>
           {!config ? (
-            <ErrorState message="Couldn’t load the scoring rules." onRetry={() => setReload((n) => n + 1)} />
+            <ErrorState message={t('league.rulesError')} onRetry={() => setReload((n) => n + 1)} />
           ) : (
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {[
-                { label: 'Prediction Depth', value: config.predictionDepth },
-                { label: 'Exact Position', value: `${config.exactPositionPoints} pts` },
-                { label: 'Within Range', value: `${config.inRangePoints} pts` },
-                { label: 'Bet Multiplier', value: `${config.betMultiplier}x` },
-                { label: 'Sprint Scoring', value: config.sprintScoringEnabled ? 'Enabled' : 'Disabled' },
-                {
-                  label: 'Season Picks',
-                  value: config.seasonPicksEnabled ? `${config.seasonPickPoints} pts a pick` : 'Disabled',
-                },
-                {
-                  label: 'Max Stake / Bet',
-                  value: config.maxStakePerBet !== null ? `${config.maxStakePerBet} pts` : 'Unlimited',
-                },
-                { label: 'Effective From Race', value: config.effectiveFromRace },
-              ].map(({ label, value }) => (
-                <div key={label} className="rounded-md border border-border px-4 py-3">
-                  <dt className="text-xs text-text-muted mb-1">{label}</dt>
-                  <dd className="text-sm font-semibold text-text-primary">{String(value)}</dd>
-                </div>
-              ))}
-            </dl>
+            <LeagueRulesEditor leagueId={leagueId} config={config} onSaved={setConfig} />
           )}
-          <p className="mt-4 text-xs text-text-muted">
-            Config changes are not yet supported from the web UI. Contact the platform admin.
-          </p>
         </Card>
       )}
 
       {/* Tab: Members (admin only) */}
-      {tabIs('Members') && isAdmin && (
-        <Card header={<span className="font-semibold text-text-primary">Members</span>} noPadding>
+      {tabIs('members') && isAdmin && (
+        <Card header={<span className="font-semibold text-text-primary">{t('league.tabMembers')}</span>} noPadding>
           <div className="p-3 space-y-1">
             {membersError ? (
-              <ErrorState message="Couldn’t load members." onRetry={() => setReload((n) => n + 1)} />
+              <ErrorState message={t('league.membersError')} onRetry={() => setReload((n) => n + 1)} />
             ) : !members || members.length === 0 ? (
-              <EmptyState title="No members yet" description="Share the invite code to fill your league." />
+              <EmptyState title={t('league.membersEmptyTitle')} description={t('league.membersEmptyBody')} />
             ) : (
               members.map((m) => (
                 <div
@@ -540,10 +531,10 @@ export function LeagueDetailPage() {
                   <span className="flex-1 text-sm font-medium text-text-primary">
                     {m.username}
                     {m.isAdmin && (
-                      <span className="ml-2 text-xs text-text-muted">(admin)</span>
+                      <span className="ml-2 text-xs text-text-muted">{t('league.adminTag')}</span>
                     )}
                     {m.userId === user?.id && (
-                      <span className="ml-1 text-xs text-text-muted">(you)</span>
+                      <span className="ml-1 text-xs text-text-muted">{t('league.you')}</span>
                     )}
                   </span>
                   {!m.isAdmin && m.userId !== user?.id && (
@@ -553,7 +544,7 @@ export function LeagueDetailPage() {
                       loading={transferring && confirmTransferUserId === m.userId}
                       onClick={() => setConfirmTransferUserId(m.userId)}
                     >
-                      Make admin
+                      {t('league.makeAdmin')}
                     </Button>
                   )}
                   {!m.isAdmin && m.userId !== user?.id && (
@@ -563,7 +554,7 @@ export function LeagueDetailPage() {
                       loading={removingId === m.userId}
                       onClick={() => setConfirmRemoveUserId(m.userId)}
                     >
-                      Remove
+                      {t('league.remove')}
                     </Button>
                   )}
                 </div>
@@ -575,7 +566,7 @@ export function LeagueDetailPage() {
       </div>
 
       {config && (
-        <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="How points work" description={`Scoring in ${league.name}`} size="lg">
+        <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title={t('league.howPointsWork')} description={t('league.scoringIn', { name: league.name })} size="lg">
           <div className="max-h-[65vh] overflow-y-auto pr-1"><HowPointsWork config={config} /></div>
         </Modal>
       )}
@@ -584,51 +575,42 @@ export function LeagueDetailPage() {
       <Modal
         open={confirmLeaveOpen}
         onClose={() => setConfirmLeaveOpen(false)}
-        title="Leave League"
+        title={t('league.leave')}
         size="sm"
       >
         {isAdmin && league.memberCount > 1 ? (
           <div className="space-y-4">
             <p className="text-sm text-text-secondary">
-              You’re the admin of <strong className="text-text-primary">{league.name}</strong>. Make
-              another member admin in the Members tab, then you can leave.
+              {tRich('league.leaveAdminBody', { name: league.name, b: strong })}
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setConfirmLeaveOpen(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 size="sm"
                 onClick={() => {
                   setConfirmLeaveOpen(false)
-                  setActiveTab('Members')
+                  setActiveTab('members')
                 }}
               >
-                Go to Members
+                {t('league.goToMembers')}
               </Button>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             <p className="text-sm text-text-secondary">
-              {isAdmin ? (
-                <>
-                  You’re the last member, so <strong className="text-text-primary">{league.name}</strong>{' '}
-                  will be deleted.
-                </>
-              ) : (
-                <>
-                  Leave <strong className="text-text-primary">{league.name}</strong>? Your points in this
-                  league are removed. Your predictions still count in your other leagues.
-                </>
-              )}
+              {isAdmin
+                ? tRich('league.lastMemberBody', { name: league.name, b: strong })
+                : tRich('league.leaveBody', { name: league.name, b: strong })}
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setConfirmLeaveOpen(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button variant="danger-solid" size="sm" loading={leaving} onClick={() => void handleLeave()}>
-                {isAdmin ? 'Delete league' : 'Leave'}
+                {isAdmin ? t('league.deleteLeague') : t('league.leaveShort')}
               </Button>
             </div>
           </div>
@@ -639,17 +621,20 @@ export function LeagueDetailPage() {
       <Modal
         open={confirmTransferUserId !== null}
         onClose={() => setConfirmTransferUserId(null)}
-        title="Make admin"
+        title={t('league.makeAdmin')}
         size="sm"
       >
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
-            Make <strong className="text-text-primary">{confirmTransferUserId ? usernameFor(confirmTransferUserId) : ''}</strong>{' '}
-            the admin of {league.name}? You’ll become a regular member and can’t change settings anymore.
+            {tRich('league.makeAdminBody', {
+              member: confirmTransferUserId ? usernameFor(confirmTransferUserId) : '',
+              name: league.name,
+              b: strong,
+            })}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={() => setConfirmTransferUserId(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               size="sm"
@@ -658,7 +643,7 @@ export function LeagueDetailPage() {
                 if (confirmTransferUserId) void handleTransferAdmin(confirmTransferUserId)
               }}
             >
-              Make admin
+              {t('league.makeAdmin')}
             </Button>
           </div>
         </div>
@@ -668,20 +653,19 @@ export function LeagueDetailPage() {
       <Modal
         open={confirmRemoveUserId !== null}
         onClose={() => setConfirmRemoveUserId(null)}
-        title="Remove Member"
+        title={t('league.removeTitle')}
         size="sm"
       >
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
-            Remove{' '}
-            <strong className="text-text-primary">
-              {confirmRemoveUserId ? usernameFor(confirmRemoveUserId) : 'this member'}
-            </strong>{' '}
-            from the league?
+            {tRich('league.removeBody', {
+              member: confirmRemoveUserId ? usernameFor(confirmRemoveUserId) : t('league.thisMember'),
+              b: strong,
+            })}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={() => setConfirmRemoveUserId(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger-solid"
@@ -691,7 +675,7 @@ export function LeagueDetailPage() {
                 if (confirmRemoveUserId) void handleRemoveMember(confirmRemoveUserId)
               }}
             >
-              Remove
+              {t('league.remove')}
             </Button>
           </div>
         </div>

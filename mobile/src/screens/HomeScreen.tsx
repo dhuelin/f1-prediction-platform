@@ -23,7 +23,8 @@ interface LeagueSnapshot {
   league: League
   /** Null until the user has a standing in the league. */
   rank: number | null
-  points: number
+  /** Null when the standings could not be loaded. */
+  points: number | null
   members: number
   tied: boolean
   gapToLeader: number
@@ -50,7 +51,7 @@ function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: (
     const id = setInterval(tick, 1000)
     tick()
     return () => clearInterval(id)
-  }, [target])
+  }, [target, onExpire])
 
   const days = Math.floor(left / DAY)
   const hours = Math.floor((left % DAY) / 3_600_000)
@@ -73,9 +74,9 @@ function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: (
         {tiles.map(([value, label]) => (
           <View key={label} style={styles.tile}>
             <View style={styles.tileBox}>
-              <Text style={[styles.tileValue, { color: numeral }]}>{pad(value)}</Text>
+              <Text maxFontSizeMultiplier={1.2} style={[styles.tileValue, { color: numeral }]}>{pad(value)}</Text>
             </View>
-            <Text style={styles.tileLabel}>{label}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.tileLabel}>{label}</Text>
           </View>
         ))}
       </View>
@@ -107,15 +108,23 @@ export default function HomeScreen() {
         getMyLeagues().catch(() => { setLeaguesFailed(true); return [] as League[] }),
         getCurrentSeasonCalendar().catch(() => null),
       ])
+      // getNextRace() answers null on any failure, so offline looks like "no race":
+      // with the calendar gone too, treat it as a load error.
+      if (!race && !calendar) throw new Error('offline')
       setNextRace(race)
       setLockPassed(race ? new Date(race.qualifyingDateTime).getTime() <= Date.now() : false)
       setLiveRace(calendar?.races.find((r) => r.status === 'live') ?? null)
 
-      if (race) {
+      if (!race) {
+        setPrediction(null)
+        setPredictionStatus('none')
+      } else {
         try {
           const p = await getPrediction(race.id)
           setPrediction(p)
           setPredictionStatus(p && p.rankedDriverCodes.length > 0 ? 'saved' : 'none')
+          // The server's lock wins over the device clock.
+          if (p?.locked) setLockPassed(true)
         } catch {
           setPrediction(null)
           setPredictionStatus('error')
@@ -124,7 +133,7 @@ export default function HomeScreen() {
 
       const snaps = await Promise.all(
         leagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
-          const blank = { league, rank: null, points: 0, members: league.memberCount, tied: false, gapToLeader: 0, leadBy: 0 }
+          const blank = { league, rank: null, points: 0 as number | null, members: league.memberCount, tied: false, gapToLeader: 0, leadBy: 0 }
           try {
             const [standings, members] = await Promise.all([
               getStandings(league.id),
@@ -145,7 +154,7 @@ export default function HomeScreen() {
               leadBy: me.totalPoints === top ? top - second : 0,
             }
           } catch {
-            return blank
+            return { ...blank, points: null }
           }
         })
       )
@@ -153,7 +162,7 @@ export default function HomeScreen() {
       setError(false)
       // Points in any league mean at least one race has been scored for this player.
       // Asked after the screen has rendered, so the sheet never covers the loader.
-      const hasScoredRace = snaps.some((s) => s.points > 0)
+      const hasScoredRace = snaps.some((s) => (s.points ?? 0) > 0)
       setTimeout(() => void maybeAskForRating(hasScoredRace), 1500)
     } catch {
       setError(true)
@@ -169,6 +178,8 @@ export default function HomeScreen() {
     }, [])
   )
 
+  const onLockExpired = useCallback(() => setLockPassed(true), [])
+
   const tabs = navigation.getParent() as { navigate: (name: string, params?: object) => void } | undefined
   const openPredict = () => tabs?.navigate('Predict')
   const openLeagues = () => tabs?.navigate('LeaguesTab')
@@ -181,6 +192,7 @@ export default function HomeScreen() {
 
   const summaryOf = (s: LeagueSnapshot): string => {
     if (s.members <= 1) return t('home.inviteFriends')
+    if (s.points === null) return t('home.leaguesError')
     if (s.rank === null) return t('home.noScoreYet')
     if (s.tied) return t('home.joint', { rank: s.rank })
     if (s.gapToLeader > 0) return t('home.offFirst', { points: s.gapToLeader })
@@ -235,8 +247,13 @@ export default function HomeScreen() {
           <View style={{ marginTop: spacing.lg }}>
             {liveRace ? (
               <Text style={styles.heroBody}>{t('home.liveBody')}</Text>
+            ) : lockPassed ? (
+              <View style={styles.lockedRow}>
+                <Icon name="lock" color={colors.warning} size={20} />
+                <Text style={styles.heroBody}>{t('home.lockedBody')}</Text>
+              </View>
             ) : (
-              <LockCountdown targetIso={heroRace.qualifyingDateTime} onExpire={() => setLockPassed(true)} />
+              <LockCountdown targetIso={heroRace.qualifyingDateTime} onExpire={onLockExpired} />
             )}
           </View>
 
@@ -248,7 +265,16 @@ export default function HomeScreen() {
                 fullWidth
               />
             ) : predictionStatus === 'error' ? (
-              <Text accessibilityRole="alert" style={styles.heroBody}>{t('home.predictionError')}</Text>
+              <View style={styles.savedRow}>
+                <Text accessibilityRole="alert" style={[styles.heroBody, { flex: 1 }]}>{t('home.predictionError')}</Text>
+                <Pressable
+                  onPress={() => { setLoading(true); load() }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
+                >
+                  <Text style={styles.heroOutlineText}>{t('common.retry')}</Text>
+                </Pressable>
+              </View>
             ) : predictionStatus === 'saved' ? (
               <View style={styles.savedRow}>
                 <Icon name="check" color={colors.success} size={20} />
@@ -265,7 +291,9 @@ export default function HomeScreen() {
                     <Text style={styles.heroOutlineText}>{t('home.edit')}</Text>
                   </Pressable>
                 ) : (
-                  <Badge label={t('home.locked')} variant="warning" />
+                  <View style={styles.lockedPill}>
+                    <Text style={styles.lockedPillText}>{t('home.locked')}</Text>
+                  </View>
                 )}
               </View>
             ) : canPredict ? (
@@ -283,7 +311,7 @@ export default function HomeScreen() {
 
       <View style={styles.sectionHead}>
         <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('home.myLeagues')}</Text>
-        <Pressable onPress={openLeagues} accessibilityRole="link" hitSlop={12}>
+        <Pressable onPress={openLeagues} accessibilityRole="link" style={styles.sectionLinkBox}>
           <Text style={[styles.sectionLink, { color: c.textSecondary }]}>{t('home.allLeagues')}</Text>
         </Pressable>
       </View>
@@ -306,7 +334,7 @@ export default function HomeScreen() {
               key={s.league.id}
               onPress={() => openLeague(s.league)}
               accessibilityRole="button"
-              accessibilityLabel={`${s.league.name}. ${summaryOf(s)}. ${t('common.points', { count: s.points })}`}
+              accessibilityLabel={t('home.leagueRowLabel', { name: s.league.name, summary: summaryOf(s), points: s.points ?? 0 })}
               style={({ pressed }) => [
                 styles.leagueRow,
                 i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
@@ -314,17 +342,17 @@ export default function HomeScreen() {
               ]}
             >
               <View style={styles.rankBox}>
-                <Text style={[styles.rank, { color: s.rank === null ? c.textMuted : c.textPrimary }]}>
+                <Text maxFontSizeMultiplier={1.2} style={[styles.rank, { color: s.rank === null ? c.textMuted : c.textPrimary }]}>
                   {s.rank ?? t('common.none')}
                 </Text>
-                <Text style={[styles.rankOf, { color: c.textMuted }]}>{t('home.ofMembers', { count: s.members })}</Text>
+                <Text maxFontSizeMultiplier={1.3} style={[styles.rankOf, { color: c.textMuted }]}>{t('home.ofMembers', { count: s.members })}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.leagueName, { color: c.textPrimary }]} numberOfLines={1}>{s.league.name}</Text>
                 <Text style={[styles.leagueSummary, { color: c.textMuted }]} numberOfLines={1}>{summaryOf(s)}</Text>
               </View>
               {/* Points are neutral: red is for the primary action and Live only. */}
-              <Text style={[styles.points, { color: c.textPrimary }]}>{s.points}</Text>
+              <Text style={[styles.points, { color: c.textPrimary }]}>{s.points ?? t('common.none')}</Text>
               <Icon name="chevronRight" color={c.textMuted} size={20} />
             </Pressable>
           ))}
@@ -346,14 +374,17 @@ const styles = StyleSheet.create({
   heroLabel: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.sm },
   heroBody: { fontSize: 14, lineHeight: 20, color: colors.textSecondary },
   tiles: { flexDirection: 'row', gap: spacing.sm },
-  tile: { width: 62, alignItems: 'center' },
+  tile: { flex: 1, maxWidth: 68, alignItems: 'center' },
   tileBox: {
-    width: 62, height: 64, borderRadius: radius.md, backgroundColor: colors.surfaceElevated,
+    alignSelf: 'stretch', height: 64, borderRadius: radius.md, backgroundColor: colors.surfaceElevated,
     alignItems: 'center', justifyContent: 'center',
   },
   tileValue: { fontFamily: typography.displayBold, fontSize: 40, lineHeight: 44, fontVariant: ['tabular-nums'] },
   tileLabel: { fontFamily: typography.display, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', color: colors.textMuted, marginTop: 6 },
   heroAction: { marginTop: 20, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  lockedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  lockedPill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.full, backgroundColor: colors.warningTint },
+  lockedPillText: { fontSize: 13, fontWeight: '600', color: colors.warning },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   savedTitle: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
   savedSub: { fontSize: 13, color: colors.textMuted },
@@ -363,7 +394,8 @@ const styles = StyleSheet.create({
   },
   heroOutlineText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
 
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: 4 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm, paddingHorizontal: 4 },
+  sectionLinkBox: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
   sectionLabel: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
   sectionLink: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   leagueRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: spacing.md, paddingVertical: 10 },

@@ -45,6 +45,8 @@
   "home.minutes": "Min",
   "home.seconds": "Sec",
   "home.locked": "Locked",
+  "home.lockedBody": "Predictions are locked.",
+  "home.leagueRowLabel": "{name}. {summary}. {points, plural, one {# point} other {# points}}.",
   "home.predictionSaved": "Prediction saved",
   "home.topRanked": "Top {count} ranked",
   "home.edit": "Edit",

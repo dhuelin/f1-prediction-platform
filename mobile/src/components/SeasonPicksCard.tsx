@@ -192,6 +192,8 @@ export default function SeasonPicksCard() {
         onPress={() => void save()}
         loading={saving}
         disabled={!complete || unchanged || saving}
+        // Home's one red fill is the hero's action.
+        variant="outline"
         fullWidth
         style={{ marginTop: spacing.sm }}
       />

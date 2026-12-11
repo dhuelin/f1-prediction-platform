@@ -197,6 +197,7 @@
   "picks.emptyBody": "Everyone’s picks are revealed here when a race’s predictions lock at qualifying.",
   "picks.nameYou": "{name}, you",
   "picks.noPrediction": "No prediction",
+  "picks.noMembers": "No members to show for this race.",
   "picks.pickA11y": "{position} {code}",
   "picks.pickExactA11y": "{position} {code} exact",
   "picks.pickFinishedA11y": "{position} {code} finished {actual}",

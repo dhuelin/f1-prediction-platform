@@ -44,6 +44,7 @@ export default function LeaguePicksScreen() {
   const [result, setResult] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<{ message: string; retry: boolean } | null>(null)
+  const [reload, setReload] = useState(0)
 
   const betText = (b: MemberPicks['bets'][number]) => {
     const value = b.betType === 'SC_DEPLOYED'
@@ -51,7 +52,6 @@ export default function LeaguePicksScreen() {
       : b.betValue
     return t('picks.bet', { bet: t(BET_LABELS[b.betType]), value, stake: b.stake })
   }
-  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -110,7 +110,7 @@ export default function LeaguePicksScreen() {
 
   // Selected is neutral (a stronger border and fill): red is for the primary action and Live.
   const chip = (label: string, on: boolean, onPress: () => void, key: string, a11y?: string) => (
-    <Pressable key={key} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} hitSlop={4}
+    <Pressable key={key} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
       accessibilityLabel={a11y ?? label}
       style={[styles.chip, { borderColor: on ? c.textPrimary : c.border, backgroundColor: on ? c.surface3 : 'transparent' }]}>
       <Text maxFontSizeMultiplier={1.3} style={{ color: on ? c.textPrimary : c.textSecondary, fontSize: 14, fontWeight: on ? '600' : '400' }}>{label}</Text>
@@ -199,9 +199,12 @@ export default function LeaguePicksScreen() {
         keyExtractor={m => m.userId}
         renderItem={renderMember}
         contentContainerStyle={styles.list}
+        ListEmptyComponent={!loading && !error && picks
+          ? <Text style={[styles.body, { color: c.textSecondary }]}>{t('picks.noMembers')}</Text>
+          : undefined}
         ListHeaderComponent={
           <View style={{ gap: spacing.sm, paddingBottom: spacing.sm }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.raceScroll} contentContainerStyle={styles.raceChips}>
               {races.map(r => chip(t('picks.raceChip', { round: r.round, country: r.country }), r.id === raceId,
                 () => { setRaceId(r.id); setSession(defaultSession(r)) }, r.id, t('picks.raceChipA11y', { round: r.round, race: r.name })))}
             </ScrollView>
@@ -218,10 +221,10 @@ export default function LeaguePicksScreen() {
               </View>
             )}
             {!loading && !error && picks && result.length > 0 && (
-              <Text style={[styles.small, { color: c.textMuted }]}>{t('picks.result', { result: result.slice(0, 10).map((code, i) => `${i + 1} ${code}`).join(' · ') })}</Text>
+              <Text style={[styles.note, { color: c.textMuted }]}>{t('picks.result', { result: result.slice(0, 10).map((code, i) => `${i + 1} ${code}`).join(' · ') })}</Text>
             )}
             {!loading && !error && picks && !picks.scored && (
-              <Text style={[styles.small, { color: c.textMuted }]}>{t('picks.notScored')}</Text>
+              <Text style={[styles.note, { color: c.textMuted }]}>{t('picks.notScored')}</Text>
             )}
           </View>
         }
@@ -230,7 +233,7 @@ export default function LeaguePicksScreen() {
   }
 
   return (
-    <ScreenWrapper>
+    <ScreenWrapper padded={false}>
       <View style={styles.header}>
         {back}
         <Text style={[styles.title, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} accessibilityRole="header">{t('league.everyonesPicks')}</Text>
@@ -242,15 +245,19 @@ export default function LeaguePicksScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { marginBottom: spacing.md },
+  header: { paddingHorizontal: spacing.md, paddingTop: spacing.md, marginBottom: spacing.md },
   title: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38, marginTop: 4 },
   subtitle: { fontSize: 14, marginTop: 2 },
   body: { fontSize: typography.sizes.base },
   small: { fontSize: typography.sizes.sm, marginTop: 8 },
-  state: { paddingVertical: spacing.lg, gap: spacing.md },
-  list: { paddingBottom: 40, gap: spacing.sm },
+  state: { paddingHorizontal: spacing.md, paddingVertical: spacing.lg, gap: spacing.md },
+  list: { paddingHorizontal: spacing.md, paddingBottom: 40, gap: spacing.sm },
+  // The race chips scroll edge to edge inside the padded list.
+  raceScroll: { marginHorizontal: -spacing.md },
+  raceChips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md },
+  note: { fontSize: typography.sizes.sm },
   chips: { flexDirection: 'row', gap: spacing.sm },
-  chip: { borderWidth: 1, borderRadius: radius.full, paddingHorizontal: spacing.md, minHeight: 40, justifyContent: 'center' },
+  chip: { borderWidth: 1, borderRadius: radius.full, paddingHorizontal: spacing.md, minHeight: 44, justifyContent: 'center' },
   member: { paddingVertical: 12 },
   memberHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
   name: { flex: 1, fontSize: 16, fontWeight: '600' },

@@ -124,9 +124,9 @@ export default function LeagueDetailScreen() {
     ).catch(() => Alert.alert(t('league.shareInvite'), t('league.shareFailed', { url })))
   }
 
-  if (loading) return <Loader />
+  const back = <BackLink label={t('nav.leagues')} accessibilityLabel={t('league.backA11y')} onPress={backToLeagues} />
 
-  const back = <BackLink label={t('nav.leagues')} onPress={backToLeagues} />
+  if (loading) return <ScreenWrapper>{back}<Loader /></ScreenWrapper>
 
   if (!league) {
     return (
@@ -149,6 +149,8 @@ export default function LeagueDetailScreen() {
   const leaderPoints = standings[0]?.totalPoints ?? 0
   // A podium only says something once the top three are not all level.
   const showPodium = standings.length >= 3 && standings[0].totalPoints > standings[2].totalPoints
+  // The podium already shows the top three (as on the web).
+  const listed = showPodium ? standings.slice(3) : standings
   const medal: Record<number, string> = { 1: c.gold, 2: c.silver, 3: c.bronze }
 
   const shareStandings = () => {
@@ -244,8 +246,7 @@ export default function LeagueDetailScreen() {
 
       {showPodium && (
         <View
-          style={[styles.podium, styles.cardTop, { backgroundColor: c.surface, borderColor: isDark ? 'transparent' : c.border }]}
-          accessibilityLabel={t('league.podium')}
+          style={[styles.podium, styles.cardTop, listed.length === 0 && styles.cardBottom, { backgroundColor: c.surface, borderColor: isDark ? 'transparent' : c.border }]}
         >
           {PODIUM_ORDER.map(i => {
             const s = standings[i]
@@ -262,6 +263,7 @@ export default function LeagueDetailScreen() {
               >
                 <Avatar name={name} size={i === 0 ? 52 : 42} me={me} />
                 <Text numberOfLines={1} style={[styles.podiumName, { color: c.textPrimary }]}>{name}</Text>
+                {me && <Text style={[styles.you, { color: c.textMuted }]}>{t('league.you')}</Text>}
                 <Text maxFontSizeMultiplier={1.3} style={[styles.podiumPoints, { color: c.textPrimary }]}>{s.totalPoints}</Text>
                 <View style={[styles.step, { height: PODIUM_STEP[Math.min(s.rank, 3) - 1], backgroundColor: c.surface3 }]}>
                   <Text maxFontSizeMultiplier={1.2} style={[styles.stepRank, { color: medal[s.rank] ?? c.textMuted }]}>{s.rank}</Text>
@@ -279,7 +281,7 @@ export default function LeagueDetailScreen() {
     const me = item.userId === userId
     const gap = leaderPoints - item.totalPoints
     const first = index === 0 && !showPodium
-    const last = index === standings.length - 1
+    const last = index === listed.length - 1
     return (
       <View
         accessible
@@ -309,7 +311,7 @@ export default function LeagueDetailScreen() {
             <Text numberOfLines={1} style={[styles.sub, { color: c.textMuted }]}>{t('league.seasonPoints', { points: item.seasonPoints })}</Text>
           )}
         </View>
-        {gap > 0 && <Text style={[styles.gap, { color: c.textMuted }]}>{t('league.gap', { points: gap })}</Text>}
+        {gap > 0 && <Text maxFontSizeMultiplier={1.3} style={[styles.gap, { color: c.textMuted }]}>{t('league.gap', { points: gap })}</Text>}
         {/* Points are neutral: red is for the primary action and Live only. */}
         <Text maxFontSizeMultiplier={1.3} style={[styles.points, { color: c.textPrimary }]}>{item.totalPoints}</Text>
       </View>
@@ -319,12 +321,12 @@ export default function LeagueDetailScreen() {
   return (
     <ScreenWrapper padded={false}>
       <FlatList
-        data={standings}
+        data={listed}
         keyExtractor={s => s.userId}
         renderItem={renderStanding}
         ListHeaderComponent={header}
         contentContainerStyle={styles.list}
-        ListEmptyComponent={
+        ListEmptyComponent={showPodium ? undefined : (
           <Card style={styles.state}>
             {standingsFailed ? (
               <>
@@ -338,7 +340,7 @@ export default function LeagueDetailScreen() {
               </>
             )}
           </Card>
-        }
+        )}
         ListFooterComponent={
           isMember || members.length === 0 ? (
             <View style={styles.footer}>
@@ -364,7 +366,7 @@ const styles = StyleSheet.create({
   eyebrow: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
 
   invite: { marginTop: spacing.md, gap: 12 },
-  codeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  codeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   code: { fontFamily: typography.displayBold, fontSize: 26, letterSpacing: 3 },
 
   navCard: { marginTop: spacing.sm, padding: 0, overflow: 'hidden' },

@@ -4,13 +4,13 @@ import Icon from './Icon'
 import { useTheme } from '@/hooks/useTheme'
 
 /** The way back at the top of a pushed screen (the stacks hide the native header). */
-export default function BackLink({ label, onPress }: { label: string; onPress: () => void }) {
+export default function BackLink({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel?: string; onPress: () => void }) {
   const { colors: c } = useTheme()
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       hitSlop={8}
       style={({ pressed }) => [styles.box, pressed && { opacity: 0.6 }]}
     >

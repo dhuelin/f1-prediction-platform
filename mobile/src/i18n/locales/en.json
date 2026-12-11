@@ -72,5 +72,9 @@
   "home.leadingBy": "Leading by {points, plural, one {# pt} other {# pts}}",
   "common.retry": "Retry",
   "common.none": "–",
-  "common.points": "{count, plural, one {# point} other {# points}}"
+  "common.points": "{count, plural, one {# point} other {# points}}",
+  "predict.leaguesDiffer": "Same picks, different rules:",
+  "predict.leagueRule": "{name}: top {depth}, {bets, select, off {no bonus bets} other {bets pay {multiplier}x}}{sprints, select, no {, no sprints} other {}}. Example race: {example, plural, one {# pt} other {# pts}}.",
+  "home.gain": "+{points}",
+  "home.lastRoundGain": "Last round: {points, plural, one {# point} other {# points}}."
 }

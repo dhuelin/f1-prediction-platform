@@ -8,13 +8,14 @@ import { useAuthStore } from '@/store/authStore'
 import { getCurrentSeasonCalendar, getNextRace } from '@/api/f1data'
 import { getMembers, getMyLeagues, getStandings } from '@/api/leagues'
 import { getPrediction } from '@/api/predictions'
+import { getMyRaceScores } from '@/api/scoring'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { colors, radius, spacing, typography } from '@/theme/tokens'
 import { maybeAskForRating } from '@/review/ratingPrompt'
 import SeasonPicksCard from '@/components/SeasonPicksCard'
-import type { League, Prediction, Race } from '@/api/types'
+import type { League, MyRaceScore, Prediction, Race } from '@/api/types'
 import { useT } from '@/i18n'
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'Home'>
@@ -29,6 +30,8 @@ interface LeagueSnapshot {
   tied: boolean
   gapToLeader: number
   leadBy: number
+  /** Points from the last finished round (race and sprint) in this league; null if none (#293). */
+  lastRound: number | null
 }
 
 type PredictionStatus = 'saved' | 'none' | 'error'
@@ -103,11 +106,23 @@ export default function HomeScreen() {
   const load = async () => {
     try {
       setLeaguesFailed(false)
-      const [race, leagues, calendar] = await Promise.all([
+      const [race, leagues, calendar, myScores] = await Promise.all([
         getNextRace(),
         getMyLeagues().catch(() => { setLeaguesFailed(true); return [] as League[] }),
         getCurrentSeasonCalendar().catch(() => null),
+        getMyRaceScores().catch(() => [] as MyRaceScore[]),
       ])
+      // The same prediction earns different points in each league (#293): show
+      // what the last round gave in each one.
+      const lastRace = [...(calendar?.races ?? [])]
+        .filter((r) => r.status === 'finished')
+        .sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
+        .pop()
+      const lastRoundIn = (leagueId: string): number | null => {
+        if (!lastRace) return null
+        const mine = myScores.filter((sc) => sc.raceId === lastRace.id && sc.leagueId === leagueId)
+        return mine.length === 0 ? null : mine.reduce((sum, sc) => sum + (sc.cancelled ? 0 : sc.totalPoints), 0)
+      }
       // getNextRace() answers null on any failure, so offline looks like "no race":
       // with the calendar gone too, treat it as a load error.
       if (!race && !calendar) throw new Error('offline')
@@ -133,7 +148,7 @@ export default function HomeScreen() {
 
       const snaps = await Promise.all(
         leagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
-          const blank = { league, rank: null, points: 0 as number | null, members: league.memberCount, tied: false, gapToLeader: 0, leadBy: 0 }
+          const blank = { league, rank: null, points: 0 as number | null, members: league.memberCount, tied: false, gapToLeader: 0, leadBy: 0, lastRound: lastRoundIn(league.id) }
           try {
             const [standings, members] = await Promise.all([
               getStandings(league.id),
@@ -152,6 +167,7 @@ export default function HomeScreen() {
               tied: standings.some((s) => s.userId !== me.userId && s.totalPoints === me.totalPoints),
               gapToLeader: Math.max(0, top - me.totalPoints),
               leadBy: me.totalPoints === top ? top - second : 0,
+              lastRound: lastRoundIn(league.id),
             }
           } catch {
             return { ...blank, points: null }
@@ -334,7 +350,10 @@ export default function HomeScreen() {
               key={s.league.id}
               onPress={() => openLeague(s.league)}
               accessibilityRole="button"
-              accessibilityLabel={t('home.leagueRowLabel', { name: s.league.name, summary: summaryOf(s), points: s.points ?? 0 })}
+              accessibilityLabel={[
+                t('home.leagueRowLabel', { name: s.league.name, summary: summaryOf(s), points: s.points ?? 0 }),
+                s.lastRound !== null && s.lastRound > 0 && s.members > 1 ? t('home.lastRoundGain', { points: s.lastRound }) : null,
+              ].filter(Boolean).join(' ')}
               style={({ pressed }) => [
                 styles.leagueRow,
                 i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
@@ -351,6 +370,9 @@ export default function HomeScreen() {
                 <Text style={[styles.leagueName, { color: c.textPrimary }]} numberOfLines={1}>{s.league.name}</Text>
                 <Text style={[styles.leagueSummary, { color: c.textMuted }]} numberOfLines={1}>{summaryOf(s)}</Text>
               </View>
+              {s.lastRound !== null && s.lastRound > 0 && s.members > 1 && (
+                <Badge label={t('home.gain', { points: s.lastRound })} variant="success" />
+              )}
               {/* Points are neutral: red is for the primary action and Live only. */}
               <Text style={[styles.points, { color: c.textPrimary }]}>{s.points ?? t('common.none')}</Text>
               <Icon name="chevronRight" color={c.textMuted} size={20} />

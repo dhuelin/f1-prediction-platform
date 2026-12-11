@@ -191,5 +191,7 @@
   "predict.saveProgress": "Save prediction ({picked}/{depth} picked)",
   "predict.saveChanges": "Save changes",
   "predict.save": "Save prediction",
-  "predict.cancelEdit": "Cancel and keep the saved prediction"
+  "predict.cancelEdit": "Cancel and keep the saved prediction",
+  "predict.leaguesDiffer": "Same picks, different rules:",
+  "predict.leagueRule": "{name}: top {depth}, {bets, select, off {no bonus bets} other {bets pay {multiplier}x}}{sprints, select, no {, no sprints} other {}}. Example race: {example, plural, one {# pt} other {# pts}}."
 }

@@ -25,6 +25,7 @@ import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
 import type { BetType, BonusBet, Driver, LeagueScoringConfig, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
+import { ruleFacts } from '@/lib/scoring'
 import { cn } from '@/lib/utils'
 import { HowPointsWork } from '@/components/HowPointsWork'
 import { Modal } from '@/components/ui/Modal'
@@ -715,6 +716,8 @@ export function PredictPage() {
       ? t('predict.leftHours', { hours: Math.floor(secsLeft / 3600), minutes: Math.floor((secsLeft % 3600) / 60) })
       : t('predict.leftMinutes', { minutes: Math.floor(secsLeft / 60), seconds: String(secsLeft % 60).padStart(2, '0') })
 
+  // The same picks earn different points where the leagues' rules differ (#293).
+  const rulesDiffer = new Set(leagueRules.map((l) => JSON.stringify(ruleFacts(l.config)))).size > 1
   const leaguesLine = leagueCount === null
     ? t('predict.leaguesUnknown')
     : leagueCount === 0
@@ -812,6 +815,16 @@ export function PredictPage() {
               <Icon name="share" size={16} />
               {t('predict.share')}
             </Button>
+          )}
+          {rulesDiffer && (
+            <div className="basis-full text-[13px] text-text-secondary">
+              <p>{t('predict.leaguesDiffer')}</p>
+              <ul className="mt-1 space-y-0.5">
+                {leagueRules.map((l) => (
+                  <li key={l.id}>{t('predict.leagueRule', { name: l.name, ...ruleFacts(l.config) })}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       </header>

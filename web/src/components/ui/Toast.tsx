@@ -24,7 +24,7 @@ export function Toast({ toast, onDismiss, offsetClass = 'bottom-4' }: {
       {toast && (
         <div
           className={cn(
-            'fixed inset-x-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-lg border bg-surface px-4 py-3 text-sm font-medium shadow-lg',
+            'fixed inset-x-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-lg border bg-surface px-4 py-3 text-sm font-medium shadow-overlay',
             'sm:inset-x-auto sm:right-4 sm:mx-0',
             offsetClass,
             toast.variant === 'success' ? 'border-green-500/30 text-success' : 'border-red-500/30 text-danger',

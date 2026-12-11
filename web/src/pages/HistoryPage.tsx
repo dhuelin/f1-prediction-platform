@@ -88,7 +88,7 @@ function SkeletonRow() {
 function DriverLabel({ code, name }: { code: string; name: string | undefined }) {
   return (
     <span className="min-w-0 truncate">
-      <span className="font-mono text-xs font-semibold tracking-wider">{code}</span>
+      <span className="font-display text-sm font-semibold tracking-wider">{code}</span>
       {name && <span className="ml-1.5 text-text-secondary">{name}</span>}
     </span>
   )
@@ -230,13 +230,13 @@ function RaceAccordion({ detail, scoresState, leagues, driverNames, open, onTogg
       {/* Header (always visible) */}
       <button
         type="button"
-        className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-surface-raised transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red"
+        className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-surface-raised transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill"
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={bodyId}
       >
         <div className="flex items-center gap-4 min-w-0">
-          <span className="shrink-0 w-7 h-7 rounded-full bg-f1-red/10 text-brand text-xs font-bold flex items-center justify-center">
+          <span className="shrink-0 w-7 h-7 rounded-full bg-brand-fill/10 text-brand text-xs font-bold flex items-center justify-center">
             {race.round}
           </span>
           <div className="min-w-0">
@@ -434,7 +434,7 @@ export function HistoryPage() {
         {leagueTotals.length > 0 && (
           <ul className="flex flex-wrap gap-2" aria-label="Season total per league">
             {leagueTotals.map((t) => (
-              <li key={t.id} className="rounded-lg border border-f1-red/20 bg-f1-red/5 px-4 py-2">
+              <li key={t.id} className="rounded-lg border border-brand-fill/20 bg-brand-fill/5 px-4 py-2">
                 <span className="text-sm text-text-muted">
                   {leagueTotals.length === 1 ? 'Season total' : t.name}
                 </span>

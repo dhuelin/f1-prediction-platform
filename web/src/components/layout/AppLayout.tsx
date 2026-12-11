@@ -65,7 +65,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   cn(
                     'rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150',
                     isActive
-                      ? 'bg-f1-red/10 text-brand'
+                      ? 'bg-brand-fill/10 text-brand'
                       : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
                   )
                 }
@@ -85,7 +85,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 type="button"
                 className={cn(
                   'flex items-center gap-2 rounded-md px-2 py-1 transition-colors',
-                  'hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
+                  'hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
                 )}
                 onClick={() => { setNavOpen(false); setMenuOpen((v) => !v) }}
                 aria-haspopup="true"
@@ -106,7 +106,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                     aria-hidden="true"
                     onClick={() => setMenuOpen(false)}
                   />
-                  <div className="absolute right-0 z-20 mt-2 w-44 rounded-lg border border-border bg-surface py-1 shadow-lg">
+                  <div className="absolute right-0 z-20 mt-2 w-44 rounded-lg border border-border bg-surface py-1 shadow-overlay">
                     <Link
                       to="/profile"
                       className="block px-4 py-2 text-sm text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
@@ -135,7 +135,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               className={cn(
                 'inline-flex h-9 w-9 items-center justify-center rounded-md md:hidden',
                 'text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
               )}
               onClick={() => { setMenuOpen(false); setNavOpen((v) => !v) }}
               aria-label="Menu"
@@ -168,7 +168,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                     cn(
                       'rounded-md px-3 py-2 text-sm font-medium transition-colors',
                       isActive
-                        ? 'bg-f1-red/10 text-brand'
+                        ? 'bg-brand-fill/10 text-brand'
                         : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
                     )
                   }

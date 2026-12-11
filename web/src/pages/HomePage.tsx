@@ -106,7 +106,7 @@ function LiveRaceBanner({ race }: { race: Race }) {
   return (
     <Link
       to={`/races/${race.id}/live`}
-      className="flex items-center justify-between gap-4 rounded-lg border border-f1-red/40 bg-f1-red/10 px-5 py-4 transition-colors hover:bg-f1-red/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red"
+      className="flex items-center justify-between gap-4 rounded-lg border border-brand-fill/40 bg-brand-fill/10 px-5 py-4 transition-colors hover:bg-brand-fill/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill"
     >
       <span className="min-w-0">
         <span className="flex items-center gap-2">

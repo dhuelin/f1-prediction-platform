@@ -39,20 +39,67 @@ One format everywhere, in the reader's own time zone (`web/src/lib/dates.ts`):
 - Date and time: `Sat 13 Dec, 15:00`
 - Time: `15:00` (24-hour)
 
+## Visual direction
+
+"Night race pit wall" (#282, mockups linked there): cool near-black surfaces,
+large condensed numerals, one red, team colours as thin bars. The mascot shows
+at entry points and empty states, not on working screens.
+
+Because the app is unofficial:
+
+- Display type (big, condensed, italic) shows the **country** ("AUSTRIA"). The
+  race name ("Austrian Grand Prix") stays in plain body text.
+- No F1 logos or typefaces, no team names or logos, no driver photos. Team
+  colours appear only as a 4 px bar or a dot, and never in the brand red.
+- The disclaimer with the trademark sentence stays in the footer and on the
+  sign-in screen.
+- Fonts and icons are open licences; their texts are in
+  [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
+
 ## Colour and contrast
 
+Tokens live in `web/src/styles/tokens.css` and `mobile/src/theme/tokens.ts` with
+the same values. On the web they are RGB channels, so opacity modifiers work
+(`bg-brand-fill/10`).
+
+| Token (web class) | Dark | Light | Use |
+| --- | --- | --- | --- |
+| `bg` | #0D0F11 | #F2F3F5 | Page |
+| `surface` | #15181C | #FFFFFF | Cards, bars |
+| `surface-raised` | #1D2126 | #F7F8FA | Rows on cards, inputs, hover |
+| `surface-3` | #262B32 | #ECEEF1 | Pressed, chips, secondary buttons |
+| `border` / `border-strong` | #2A2F36 / #6B7480 | #E1E4E8 / #7C8590 | Hairlines / inputs and outline buttons |
+| `text-primary` / `-secondary` / `-muted` | #F4F5F7 / #AEB5BF / #8C95A1 | #0D0F11 / #4A525C / #626B77 | Text |
+| `brand-fill` | #E8002D | #E8002D | Primary button, Live, the "you" edge |
+| `text-brand`, `brand-tint` | #FF5C72, #2A1218 | #C00024, #FDECEF | Red as text, tinted rows |
+| `success`, `warning`, `info` (+ `-tint`), `danger` | #3DDC84, #FFB224, #6BB1FF, #FF6B6B | #137A3F, #8F5200, #1B5FD1, #B91C1C | Status text on a tint |
+| `purple` | #B99AFF | #6B3FD4 | Fastest lap only |
+| `gold` / `silver` / `bronze` | #F5C542 / #C9D0D9 / #E0915A | #7A5A00 / #5B6470 / #9A4E1C | Ranks 1 to 3 |
+
 - Text meets WCAG AA (4.5:1) in light and dark mode. Use the tokens, never raw
-  Tailwind shades, for text: `text-text-primary`, `text-text-secondary`,
-  `text-text-muted`, `text-success`, `text-danger`, `text-warning`, `text-info`,
-  `text-brand` (brand red as text) and `text-bronze` (3rd place), defined in
-  `web/src/styles/tokens.css`.
-- The token colours are plain CSS variables, so Tailwind opacity modifiers
-  (`bg-danger/10`) don't work on them. Use raw shades (`bg-red-500/10`,
-  `border-red-500/30`) for tinted fills and borders, which don't carry meaning
-  alone.
+  Tailwind shades, for text and for new tints.
+- **Red is rationed**: one `brand-fill` button per screen (the main action)
+  plus the Live badge. Points are neutral numerals; gains are `success`.
+  Destructive buttons are outlines (`danger`); only the confirming button in a
+  confirmation dialog is filled (`danger-solid`).
+- Elevation is by surface level. Cards have no shadow, and a border only in
+  light mode; shadows (`shadow-overlay`) are for menus, sheets, toasts and
+  sticky bars.
+- `.ink` (web) keeps a hero surface dark in light mode.
 - Mobile: text takes `useTheme().colors` (`c.error`, `c.success`, …), which
-  switch to the 700 shades in light mode. `colors` from `theme/tokens.ts` are
-  for fills and borders.
+  switch per theme. `colors` from `theme/tokens.ts` are for fills and borders.
+
+## Type
+
+- **Display: Barlow Condensed** 600/700 (and 700 italic for the hero): page
+  titles (`h1`), positions, points, countdown, driver codes, upper-case section
+  labels. Web: `font-display`. Mobile: `typography.display`, `displayBold`,
+  `displayItalic`.
+- **Text: Inter** on the web (400/500/600); the system font on mobile.
+- Numbers use tabular figures. Minimum text size 13 px (12 for section labels and badges, 11 for tab labels).
+- Radius: 8 chips, 12 buttons, inputs and rows, 16 cards, 24 hero.
+- Icons: one outline set (Lucide paths, 24 px grid, 1.75 px stroke). No emoji,
+  no text glyphs as icons.
 
 ## Components and states
 

@@ -25,7 +25,7 @@ const TextInput = forwardRef<React.ComponentRef<typeof RNTextInput>, Props>(({ l
           styles.input,
           {
             backgroundColor: colors.surfaceElevated,
-            borderColor: error ? colors.error : colors.border,
+            borderColor: error ? colors.error : colors.borderStrong,
             color: colors.textPrimary,
           },
           style,

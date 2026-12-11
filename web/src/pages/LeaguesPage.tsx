@@ -38,7 +38,7 @@ function Tabs({
           className={cn(
             'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
             active === i
-              ? 'bg-f1-red text-white'
+              ? 'bg-brand-fill text-white'
               : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
           )}
         >
@@ -464,8 +464,8 @@ export function LeaguesPage() {
                     <label
                       key={d}
                       className={cn(
-                        'cursor-pointer rounded-md border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-f1-red',
-                        createDepth === d ? 'border-f1-red bg-f1-red/5 text-text-primary' : 'border-border text-text-secondary',
+                        'cursor-pointer rounded-md border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-brand-fill',
+                        createDepth === d ? 'border-brand-fill bg-brand-fill/5 text-text-primary' : 'border-border text-text-secondary',
                       )}
                     >
                       <input
@@ -486,7 +486,7 @@ export function LeaguesPage() {
                   type="checkbox"
                   checked={createBets}
                   onChange={(e) => setCreateBets(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-border accent-f1-red"
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-brand-fill"
                 />
                 <span className="text-sm text-text-primary">
                   Bonus bets
@@ -500,7 +500,7 @@ export function LeaguesPage() {
                   type="checkbox"
                   checked={createPublic}
                   onChange={(e) => setCreatePublic(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-border accent-f1-red"
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-brand-fill"
                 />
                 <span className="text-sm text-text-primary">
                   Public league

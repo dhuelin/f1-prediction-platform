@@ -168,7 +168,7 @@ function formatRelative(secs: number): string {
 function DriverChip({ driver, compact }: { driver: Driver; compact?: boolean }) {
   return (
     <div className={cn('flex min-w-0 items-center gap-2', compact && 'text-sm')}>
-      <span className="font-mono text-xs text-text-muted w-8 flex-shrink-0">{driver.code}</span>
+      <span className="font-display font-semibold tracking-wider text-xs text-text-muted w-8 flex-shrink-0">{driver.code}</span>
       <span className="font-medium text-text-primary truncate">{driver.name}</span>
       {!compact && (
         <span className="ml-auto text-xs text-text-muted hidden sm:block truncate">{driver.team}</span>
@@ -740,8 +740,8 @@ export function PredictPage() {
                   disabled={submitting}
                   onClick={() => switchSession(st)}
                   className={cn(
-                    'min-h-11 rounded px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
-                    sessionType === st ? 'bg-f1-red text-white' : 'text-text-secondary hover:text-text-primary',
+                    'min-h-11 rounded px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
+                    sessionType === st ? 'bg-brand-fill text-white' : 'text-text-secondary hover:text-text-primary',
                   )}
                 >
                   {st === 'RACE' ? 'Grand Prix' : 'Sprint'}
@@ -761,7 +761,7 @@ export function PredictPage() {
               <>
                 {' '}
                 <button type="button" onClick={() => setRulesOpen(true)}
-                  className="text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red rounded">
+                  className="text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill rounded">
                   How points work
                 </button>
               </>
@@ -785,7 +785,7 @@ export function PredictPage() {
                 return (
                   <li key={code} className="flex items-center gap-3 rounded-md border border-border px-3 py-2">
                     <span className="w-6 text-right text-sm font-bold text-brand">{i + 1}</span>
-                    {driver ? <DriverChip driver={driver} /> : <span className="font-mono text-sm">{code}</span>}
+                    {driver ? <DriverChip driver={driver} /> : <span className="font-display font-semibold tracking-wider text-sm">{code}</span>}
                   </li>
                 )
               })}
@@ -874,7 +874,7 @@ export function PredictPage() {
                                     {...drag.draggableProps}
                                     className={cn(
                                       'flex items-center gap-2 rounded-md border px-2 py-1.5',
-                                      snap.isDragging ? 'border-f1-red/60 bg-f1-red/10 shadow-md' : 'border-border bg-surface',
+                                      snap.isDragging ? 'border-brand-fill/60 bg-brand-fill/10 shadow-overlay' : 'border-border bg-surface',
                                     )}
                                   >
                                     <span
@@ -888,7 +888,7 @@ export function PredictPage() {
                                     </span>
                                     <span className="w-6 text-right text-sm font-bold text-brand">{idx + 1}</span>
                                     <div className="min-w-0 flex-1">
-                                      {driver ? <DriverChip driver={driver} compact /> : <span className="font-mono text-sm">{driverId}</span>}
+                                      {driver ? <DriverChip driver={driver} compact /> : <span className="font-display font-semibold tracking-wider text-sm">{driverId}</span>}
                                     </div>
                                     <button type="button" className="h-9 w-9 rounded text-text-muted hover:bg-surface-raised disabled:opacity-30"
                                       onClick={() => movePick(idx, idx - 1)} disabled={idx === 0} aria-label={`Move ${name} up`}>↑</button>
@@ -932,7 +932,7 @@ export function PredictPage() {
                       className={cn(
                         'flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-left transition-colors',
                         picked
-                          ? 'border-f1-red/40 bg-f1-red/5'
+                          ? 'border-brand-fill/40 bg-brand-fill/5'
                           : 'border-border bg-surface hover:bg-surface-raised disabled:opacity-40 disabled:cursor-not-allowed',
                       )}
                     >
@@ -993,8 +993,8 @@ export function PredictPage() {
                                   disabled={!on && bets.dnf.length >= MAX_DNF_PICKS}
                                   onClick={() => updateBets(type, { dnf: on ? bets.dnf.filter((c) => c !== d.code) : [...bets.dnf, d.code] })}
                                   className={cn(
-                                    'min-h-9 rounded-full border px-3 font-mono text-xs',
-                                    on ? 'border-f1-red bg-f1-red/10 text-text-primary' : 'border-border text-text-secondary disabled:opacity-40',
+                                    'min-h-9 rounded-full border px-3 font-display font-semibold tracking-wider text-xs',
+                                    on ? 'border-brand-fill bg-brand-fill/10 text-text-primary' : 'border-border text-text-secondary disabled:opacity-40',
                                   )}
                                   title={d.name}
                                   aria-label={`${d.name} does not finish`}
@@ -1017,7 +1017,7 @@ export function PredictPage() {
                                 onClick={() => updateBets(type, { scDeployed: v })}
                                 className={cn(
                                   'min-h-11 px-4 text-sm',
-                                  bets.scDeployed === v ? 'bg-f1-red text-white' : 'text-text-secondary',
+                                  bets.scDeployed === v ? 'bg-brand-fill text-white' : 'text-text-secondary',
                                 )}
                               >
                                 {label}
@@ -1081,7 +1081,7 @@ export function PredictPage() {
                 loading={submitting}
                 disabled={deadlineExpired}
                 onClick={() => void handleSubmit()}
-                className="w-full shadow-lg"
+                className="w-full shadow-overlay"
               >
                 {deadlineExpired
                   ? 'Predictions locked'

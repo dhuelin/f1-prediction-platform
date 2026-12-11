@@ -8,6 +8,8 @@ export interface AvatarProps {
   alt?: string
   name?: string
   size?: AvatarSize
+  /** The signed-in user: a brand ring, the only colour an avatar carries. */
+  me?: boolean
   className?: string
 }
 
@@ -29,35 +31,21 @@ function getInitials(name: string): string {
   return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase()
 }
 
-/**
- * Deterministic hue from a string (for consistent avatar colours).
- */
-function stringToHue(str: string): number {
-  let hash = 0
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash)
-  }
-  return Math.abs(hash) % 360
-}
-
-export function Avatar({ src, alt, name, size = 'md', className }: AvatarProps) {
+export function Avatar({ src, alt, name, size = 'md', me = false, className }: AvatarProps) {
   const [imgError, setImgError] = React.useState(false)
 
   const showImage = src && !imgError
   const initials = name ? getInitials(name) : '?'
-  const hue = name ? stringToHue(name) : 0
-  const bgStyle = !showImage
-    ? { backgroundColor: `hsl(${hue}, 60%, 35%)` }
-    : undefined
 
   return (
     <span
       className={cn(
-        'inline-flex items-center justify-center rounded-full flex-shrink-0 font-semibold text-white overflow-hidden',
+        'inline-flex items-center justify-center rounded-full flex-shrink-0 overflow-hidden',
+        'bg-surface-3 font-display font-semibold text-text-primary',
+        me && 'ring-2 ring-brand-fill',
         sizeClasses[size],
         className,
       )}
-      style={bgStyle}
       aria-label={alt ?? name}
       role="img"
     >

@@ -104,8 +104,8 @@ function Toggle({ checked, onChange, label, description, disabled }: ToggleProps
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red disabled:opacity-50',
-          checked ? 'bg-f1-red' : 'bg-surface-raised',
+          'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill disabled:opacity-50',
+          checked ? 'bg-brand-fill' : 'bg-surface-raised',
         )}
       >
         <span
@@ -141,7 +141,7 @@ function ThemeSelector() {
           className={cn(
             'rounded-md border px-4 py-2 text-sm font-medium transition-colors',
             theme === opt.value
-              ? 'border-f1-red bg-f1-red/10 text-brand'
+              ? 'border-brand-fill bg-brand-fill/10 text-brand'
               : 'border-border bg-surface text-text-secondary hover:text-text-primary hover:bg-surface-raised',
           )}
         >
@@ -300,7 +300,7 @@ export function ProfilePage() {
                   className={cn(
                     'w-full rounded-md border border-border bg-surface px-3 py-2 text-base text-text-primary',
                     'placeholder:text-text-muted transition-colors duration-150',
-                    'focus:outline-none focus:ring-2 focus:ring-f1-red focus:border-f1-red',
+                    'focus:outline-none focus:ring-2 focus:ring-brand-fill focus:border-brand-fill',
                   )}
                 />
               ) : (
@@ -470,7 +470,7 @@ export function ProfilePage() {
             onChange={(e) => setDeleteConfirm(e.target.value)}
             aria-label="Type DELETE to confirm"
             autoComplete="off"
-            className="w-full rounded-md border border-border bg-surface px-3 py-2 font-mono text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-f1-red"
+            className="w-full rounded-md border border-border bg-surface px-3 py-2 font-mono text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-fill"
           />
           </form>
           {deleteError && <p role="alert" className="text-sm text-danger">{deleteError}</p>}
@@ -479,7 +479,7 @@ export function ProfilePage() {
               Cancel
             </Button>
             <Button
-              variant="danger"
+              variant="danger-solid"
               size="sm"
               loading={deleting}
               disabled={deleteConfirm !== 'DELETE'}

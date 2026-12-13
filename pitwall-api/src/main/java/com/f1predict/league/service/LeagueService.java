@@ -187,6 +187,7 @@ public class LeagueService implements LeagueDirectory {
 
     public List<LeagueResponse> listPublicLeagues() {
         return leagueRepository.findByVisibility("PUBLIC").stream()
+            .sorted(java.util.Comparator.comparing(League::isGlobal).reversed())
             .map(l -> toResponse(l, null, memberRepository.countByLeagueId(l.getId())))
             .toList();
     }
@@ -204,6 +205,7 @@ public class LeagueService implements LeagueDirectory {
             .toList();
         if (leagueIds.isEmpty()) return List.of();
         return leagueRepository.findAllById(leagueIds).stream()
+            .sorted(java.util.Comparator.comparing(League::isGlobal).reversed())
             .map(l -> toResponse(l, true, memberRepository.countByLeagueId(l.getId())))
             .toList();
     }
@@ -315,6 +317,11 @@ public class LeagueService implements LeagueDirectory {
     public void leaveLeague(UUID leagueId, UUID userId) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (league.isGlobal()) {
+            // Leaving would drop the player's scores and a rejoin would reset them
+            // to the league average; the startup backfill would also add them back.
+            throw new IllegalStateException("Everyone plays in the global league; it can't be left");
+        }
         LeagueMember member = memberRepository.findByLeagueIdAndUserId(leagueId, userId)
             .orElseThrow(() -> new NoSuchElementException("Not a member of this league"));
         if (league.getAdminUserId().equals(userId)) {

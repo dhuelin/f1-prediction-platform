@@ -112,7 +112,8 @@ export default function LeagueDetailScreen() {
     )
   }
 
-  const inviteKey = league ? (league.visibility === 'PRIVATE' ? league.inviteCode : league.id) : null
+  // Everyone is already in the global league: nothing to invite to.
+  const inviteKey = league && !league.global ? (league.visibility === 'PRIVATE' ? league.inviteCode : league.id) : null
   const shareInvite = () => {
     if (!league || !inviteKey) return
     const url = `${WEB_APP_URL}/join/${inviteKey}`
@@ -343,7 +344,7 @@ export default function LeagueDetailScreen() {
           </Card>
         )}
         ListFooterComponent={
-          isMember || members.length === 0 ? (
+          !league.global && (isMember || members.length === 0) ? (
             <View style={styles.footer}>
               <Button label={t('league.leave')} variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
             </View>

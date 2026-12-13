@@ -30,8 +30,8 @@ import java.util.UUID;
  * otherwise score nothing: a prediction only earns points in a league.
  *
  * Public, Classic rules, and owned by nobody (the nil UUID), so nobody can
- * change its rules or remove a player. Players may leave it and rejoin it from
- * the public list. Created at startup with every existing account added; each
+ * change its rules or remove a player, and nobody can leave it (a rejoin would
+ * reset a weak score to the league average). Created at startup with every existing account added; each
  * new account joins once its sign-up has committed. A failed join is logged and
  * never fails the sign-up.
  */
@@ -77,7 +77,14 @@ public class GlobalLeague {
     @EventListener(ApplicationReadyEvent.class)
     public void onStartup() {
         if (!enabled) return;
-        UUID leagueId = newTransaction.execute(status -> ensureExists().getId());
+        UUID leagueId;
+        try {
+            leagueId = newTransaction.execute(status -> ensureExists().getId());
+        } catch (RuntimeException e) {
+            // Never stop the app over it: sign-ups still work, the league comes next start.
+            log.error("Could not create the global league", e);
+            return;
+        }
         int added = 0;
         for (UUID userId : auth.allUserIds()) {
             if (join(leagueId, userId)) added++;

@@ -89,7 +89,13 @@ and alerts on Telegram.
 ### Still to do before the first store build
 
 - [ ] **APNs key**: Apple Developer → Keys → create a key with Apple Push Notifications service (and Sign in with Apple if a server-side Apple flow is added). Download the `.p8` once and store it as a secret. Set `APNS_KEY_ID`, `APNS_TEAM_ID=P46W22T3X8` and the key on the server.
-- [ ] **Android OAuth client**: needs the signing certificate SHA-1. Create it after EAS generates the Android keystore (`eas credentials`), and a second one with the Play App Signing SHA-1 once the app exists in the Play Console.
+- [ ] **Android upload key** (#318, owner, once): on the Mac run
+  `keytool -genkeypair -v -storetype JKS -keystore pitwall-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
+  and keep the file and passwords in the password manager (losing it means a key reset with Google support). Set the repo secrets
+  `ANDROID_UPLOAD_KEYSTORE_BASE64` (`base64 -i pitwall-upload.jks | pbcopy`), `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS` (`upload`) and `ANDROID_UPLOAD_KEY_PASSWORD`.
+- [ ] **First Android build** (#318): Actions → "Android release" → Run workflow on `dev`, download the AAB artifact, and upload it by hand in Play Console → Testing → Internal testing → Create release (Play App Signing: let Google manage the app signing key). Play's API refuses uploads before this first manual one.
+- [ ] **Play upload from CI** (optional, after the first build): Google Cloud → service account with a JSON key; Play Console → Users and permissions → invite its email with "Release to testing tracks"; store the JSON as `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY`. Later runs then land on the internal track themselves.
+- [ ] **Android OAuth client**: needs the signing certificate SHA-1. Create one with the upload key's SHA-1 (`keytool -list -v -keystore pitwall-upload.jks`) and one with the Play App Signing SHA-1 (Play Console → Setup → App signing).
 - [ ] **Firebase config files**: download `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from Firebase project settings when FCM is wired into the build.
 - [ ] **FCM server credentials**: Firebase → Project settings → Service accounts → generate a private key. Store it as `FIREBASE_CREDENTIALS_JSON` on the server, never in git.
 - [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).

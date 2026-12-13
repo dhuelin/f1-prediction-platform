@@ -196,7 +196,7 @@ eas build --platform ios --profile development
 eas build --platform all --profile production --auto-submit
 ```
 
-CI triggers automatically on `v*.*.*` tags via `.github/workflows/mobile-release.yml`.
+Store builds run in GitHub Actions without EAS: `release-ios.yml` (TestFlight) and `release-android.yml` (Play internal track), on `v*.*.*` tags or a manual run.
 
 ---
 
@@ -220,7 +220,7 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 | `deploy.yml` | Push to `main` | Build + push the `pitwall-api` image to `ghcr.io`, SSH deploy, smoke tests (test stack started, tested, stopped) |
 | `release-ios.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Xcode archive, upload to TestFlight (app-ci) |
 | `ios-nightly.yml` | Nightly | Runs `release-ios.yml` on `dev` if `mobile/` changed |
-| `mobile-release.yml` | Push tag `v*.*.*` | EAS Build + Submit for Android; skips without `EXPO_TOKEN` |
+| `release-android.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Gradle `bundleRelease` signed with the upload key, AAB artifact, Play internal track; skips without the keystore secrets |
 
 ### Required GitHub Secrets
 
@@ -233,9 +233,9 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 | `JWT_SECRET` | `deploy.yml` (via prod compose) |
 | `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_AUTH_KEY`, `APNS_BUNDLE_ID` | push notifications |
 | `FIREBASE_CREDENTIALS_JSON` | FCM push notifications |
-| `EXPO_TOKEN` | `mobile-release.yml` — EAS authentication |
-| `APPLE_APP_SPECIFIC_PASSWORD` | `mobile-release.yml` — App Store Connect |
-| `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` | `mobile-release.yml` — Google Play |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `IOS_DEV_CERT_P12`, `IOS_DEV_CERT_PASSWORD` | `release-ios.yml` — TestFlight |
+| `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD` | `release-android.yml` — upload key |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` | `release-android.yml` — Play upload (optional) |
 
 ### Production server sizing
 

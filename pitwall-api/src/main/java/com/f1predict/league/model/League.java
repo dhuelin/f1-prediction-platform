@@ -27,6 +27,10 @@ public class League {
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** The one league every player is in (#316). */
+    @Column(name = "is_global", nullable = false)
+    private boolean global;
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
@@ -44,4 +48,7 @@ public class League {
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+
+    public boolean isGlobal() { return global; }
+    public void setGlobal(boolean global) { this.global = global; }
 }

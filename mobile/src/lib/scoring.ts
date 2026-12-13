@@ -1,4 +1,5 @@
 import type { LeagueScoringConfig } from '@/api/types'
+import type { MessageId } from '@/i18n'
 
 /**
  * How a league scores a prediction, for the "How points work" sheet (#217).
@@ -38,7 +39,8 @@ export interface ExampleRow {
   /** null = did not finish */
   actual: number | null
   points: number
-  why: string
+  /** Why it scored: a message and its values, for the sheet to translate. */
+  why: { id: MessageId; values?: Record<string, number> }
 }
 
 /** The example race: the same picks and result as ProximityScoreEngineTest.howPointsWorkExample. */
@@ -52,14 +54,16 @@ export function workedExample(config: LeagueScoringConfig): { rows: ExampleRow[]
     const idx = EXAMPLE_RESULT.indexOf(driver)
     const actual = idx >= 0 ? idx + 1 : null
     const points = pickPoints(predicted, actual, config)
-    let why: string
-    if (actual === null) why = 'Didn’t finish'
-    else if (actual === predicted) why = 'Exact position'
+    let why: ExampleRow['why']
+    if (actual === null) why = { id: 'howPoints.whyDnf' }
+    else if (actual === predicted) why = { id: 'howPoints.whyExact' }
     else {
       const off = Math.abs(actual - predicted)
       const tiered = offsetTiers(config).some((t) => off <= t.offset)
-      why = `${off} place${off === 1 ? '' : 's'} off`
-        + (tiered ? '' : actual <= config.predictionDepth ? ` (still in top ${config.predictionDepth})` : ` (outside top ${config.predictionDepth})`)
+      const depth = config.predictionDepth
+      why = tiered ? { id: 'howPoints.whyOff', values: { count: off } }
+        : actual <= depth ? { id: 'howPoints.whyOffInTop', values: { count: off, depth } }
+        : { id: 'howPoints.whyOffOutside', values: { count: off, depth } }
     }
     return { driver, predicted, actual, points, why }
   })
@@ -67,11 +71,11 @@ export function workedExample(config: LeagueScoringConfig): { rows: ExampleRow[]
 }
 
 export const BET_RULE_KEYS = [
-  { key: 'fastestLap', label: 'Fastest lap', hint: 'Who sets the fastest lap.' },
-  { key: 'dnfDsqDns', label: 'DNF / DSQ / DNS', hint: 'A driver who doesn’t finish, is disqualified or doesn’t start. Each driver is a separate bet.' },
-  { key: 'scDeployed', label: 'Safety car', hint: 'Whether a safety car comes out.' },
-  { key: 'scCount', label: 'Safety car count', hint: 'Exactly how many times it comes out (virtual safety cars don’t count).' },
-] as const
+  { key: 'fastestLap', label: 'rules.betFastestLap', hint: 'howPoints.betFastestLapHint' },
+  { key: 'dnfDsqDns', label: 'rules.betDnf', hint: 'howPoints.betDnfHint' },
+  { key: 'scDeployed', label: 'rules.betScDeployed', hint: 'howPoints.betScDeployedHint' },
+  { key: 'scCount', label: 'rules.betScCount', hint: 'howPoints.betScCountHint' },
+] as const satisfies readonly { key: string; label: MessageId; hint: MessageId }[]
 
 /** Bet types the league scores. A missing key counts as on, as on the server. */
 export function activeBetRules(config: LeagueScoringConfig) {

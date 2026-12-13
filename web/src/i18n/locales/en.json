@@ -292,6 +292,7 @@
   "common.back": "Back",
   "leagues.pageTitle": "Leagues",
   "leagues.founding": "Founding league",
+  "leagues.global": "Everyone plays",
   "leagues.members": "{count, plural, one {# member} other {# members}}",
   "leagues.membersPrivate": "{count, plural, one {# member} other {# members}} · Private",
   "leagues.pts": "{points, plural, one {# pt} other {# pts}}",

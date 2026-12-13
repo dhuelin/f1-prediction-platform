@@ -432,6 +432,7 @@ export function LeagueDetailPage() {
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <h1 className="font-display text-[28px] font-semibold leading-tight text-text-primary lg:text-[32px]">{league.name}</h1>
               <Badge variant="default">{t(league.visibility === 'PRIVATE' ? 'league.visibility.PRIVATE' : 'league.visibility.PUBLIC')}</Badge>
+              {league.global && <Badge variant="default">{t('leagues.global')}</Badge>}
               {league.founding && <Badge variant="default">{t('league.founding')}</Badge>}
             </div>
             <p className="text-[13px] text-text-secondary">
@@ -455,19 +456,21 @@ export function LeagueDetailPage() {
 
           <div className="flex flex-col items-start gap-2 sm:items-end">
             <div className="flex gap-2">
-              {inviteUrl(league) && (
+              {inviteUrl(league) && !league.global && (
                 <Button size="sm" onClick={() => void handleShare()}>
                   <Icon name="share" size={16} />
                   {t('league.shareInvite')}
                 </Button>
               )}
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => setConfirmLeaveOpen(true)}
-              >
-                {t('league.leave')}
-              </Button>
+              {!league.global && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setConfirmLeaveOpen(true)}
+                >
+                  {t('league.leave')}
+                </Button>
+              )}
             </div>
             <p className="text-[13px] text-text-secondary" role="status" aria-live="polite">
               {shareNote}

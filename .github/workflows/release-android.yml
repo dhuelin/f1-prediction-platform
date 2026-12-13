@@ -12,6 +12,11 @@ on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build with a throwaway key and upload nothing (checks the pipeline before the upload key exists)
+        type: boolean
+        default: false
 
 concurrency:
   group: release-android-${{ github.ref }}
@@ -32,7 +37,14 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
           PLAY_KEY: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_KEY }}
+          DRY_RUN: ${{ inputs.dry-run || false }}
         run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::Dry run: throwaway signing key, no Play upload."
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "$KEYSTORE" ]; then
             echo "::notice::Android release skipped: ANDROID_UPLOAD_KEYSTORE_BASE64 is not set (see docs/DEPLOYMENT.md)."
             echo "sign=false" >> "$GITHUB_OUTPUT"
@@ -95,8 +107,15 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          DRY_RUN: ${{ inputs.dry-run || false }}
         run: |
-          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          if [ "$DRY_RUN" = "true" ]; then
+            STORE_PASSWORD=dryrun-pass KEY_PASSWORD=dryrun-pass KEY_ALIAS=dryrun
+            keytool -genkeypair -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 1 -dname "CN=dry run" -noprompt
+          else
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          fi
           # The injected signing properties replace the template's debug signing
           # for release builds (the same ones Android Studio passes).
           ./gradlew --no-daemon :app:bundleRelease \
@@ -111,6 +130,7 @@ jobs:
           jarsigner -verify "$aab" > /dev/null || { echo "::error::AAB is not signed"; exit 1; }
 
       - uses: actions/upload-artifact@v4
+        if: inputs.dry-run != true
         with:
           name: pitwall-guru-${{ github.run_number }}-aab
           path: mobile/android/app/build/outputs/bundle/release/app-release.aab

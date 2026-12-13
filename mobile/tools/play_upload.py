@@ -32,29 +32,29 @@ def main() -> int:
     api = build("androidpublisher", "v3", credentials=creds, cache_discovery=False)
     edits = api.edits()
 
-    edit = edits.insert(packageName=args.package, body={}).execute()["id"]
-    bundle = edits.bundles().upload(
-        packageName=args.package, editId=edit,
-        media_body=MediaFileUpload(args.aab, mimetype="application/octet-stream", resumable=True),
-    ).execute()
-    code = bundle["versionCode"]
-    print(f"Uploaded versionCode {code}")
-
-    def release(status: str) -> None:
+    def release(status: str) -> int:
+        """One edit: upload the bundle, put it on the track, commit. Returns the versionCode."""
+        edit = edits.insert(packageName=args.package, body={}).execute()["id"]
+        bundle = edits.bundles().upload(
+            packageName=args.package, editId=edit,
+            media_body=MediaFileUpload(args.aab, mimetype="application/octet-stream", resumable=True),
+        ).execute()
+        code = bundle["versionCode"]
         edits.tracks().update(
             packageName=args.package, editId=edit, track=args.track,
             body={"track": args.track, "releases": [{"versionCodes": [str(code)], "status": status}]},
         ).execute()
+        edits.commit(packageName=args.package, editId=edit).execute()
+        return code
 
     try:
-        release("completed")
-        edits.commit(packageName=args.package, editId=edit).execute()
+        code = release("completed")
     except HttpError as e:
-        if "draft" not in str(e).lower():
+        # "Only releases with status draft may be created on draft app": the app
+        # was never published. Nothing was committed, so start a fresh edit.
+        if "status draft" not in str(e).lower():
             raise
-        # A never-published app takes draft releases only.
-        release("draft")
-        edits.commit(packageName=args.package, editId=edit).execute()
+        code = release("draft")
         print("App not published yet: release saved as a draft; roll it out in the Play Console.")
     print(f"versionCode {code} is on the {args.track} track")
     return 0

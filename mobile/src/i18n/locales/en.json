@@ -82,6 +82,7 @@
   "leagues.loadError": "Couldn’t load your leagues.",
   "leagues.emptyBody": "Join one with an invite code, or create your own and invite friends.",
   "leagues.founding": "Founding league",
+  "leagues.global": "Everyone plays",
   "leagues.members": "{count, plural, one {# member} other {# members}}",
   "leagues.empty": "You’re not in any leagues yet.",
   "leagues.joinTitle": "Join a league",

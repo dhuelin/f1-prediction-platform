@@ -202,6 +202,7 @@ export default function LeagueDetailScreen() {
         <Text style={[styles.leagueMeta, { color: c.textSecondary }]}>
           {t('leagues.members', { count: league.memberCount })} · {t(league.visibility === 'PRIVATE' ? 'leagues.private' : 'leagues.public')}
         </Text>
+        {league.global && <Badge label={t('leagues.global')} />}
         {league.founding && <Badge label={t('leagues.founding')} />}
       </View>
 

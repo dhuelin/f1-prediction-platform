@@ -147,6 +147,8 @@ export interface League {
   memberCount: number
   /** Created before the 2027 opener: shows the "Founding league" badge. */
   founding: boolean
+  /** The league every player is in; nobody administers it. */
+  global?: boolean
 }
 
 export interface CreateLeagueRequest {

@@ -10,4 +10,5 @@ public interface LeagueRepository extends JpaRepository<League, UUID> {
     Optional<League> findByName(String name);
     Optional<League> findByInviteCode(String inviteCode);
     List<League> findByVisibility(String visibility);
+    Optional<League> findFirstByGlobalTrue();
 }

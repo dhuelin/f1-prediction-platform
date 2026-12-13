@@ -360,7 +360,8 @@ public class LeagueService implements LeagueDirectory {
             inviteCode,
             league.getAdminUserId(),
             memberCount,
-            league.getCreatedAt() != null && league.getCreatedAt().isBefore(foundingCutoff)
+            !league.isGlobal() && league.getCreatedAt() != null && league.getCreatedAt().isBefore(foundingCutoff),
+            league.isGlobal()
         );
     }
 

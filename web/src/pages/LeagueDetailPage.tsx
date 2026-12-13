@@ -432,6 +432,7 @@ export function LeagueDetailPage() {
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <h1 className="font-display text-[28px] font-semibold leading-tight text-text-primary lg:text-[32px]">{league.name}</h1>
               <Badge variant="default">{t(league.visibility === 'PRIVATE' ? 'league.visibility.PRIVATE' : 'league.visibility.PUBLIC')}</Badge>
+              {league.global && <Badge variant="default">{t('leagues.global')}</Badge>}
               {league.founding && <Badge variant="default">{t('league.founding')}</Badge>}
             </div>
             <p className="text-[13px] text-text-secondary">

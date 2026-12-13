@@ -138,6 +138,7 @@ public class AuthService {
         user.setUsername(request.username());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         User saved = userRepository.save(user);
+        events.publishEvent(new com.f1predict.auth.api.UserRegisteredEvent(saved.getId()));
 
         String rawVerification = generateAndPersistEmailVerificationToken(saved);
         mailer.sendEmailVerification(saved.getEmail(), rawVerification);

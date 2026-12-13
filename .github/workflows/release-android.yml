@@ -1,0 +1,128 @@
+name: Android release
+
+# Builds the Expo app on Linux and uploads it to Google Play's internal track,
+# without EAS or an Expo account (#318). Expo generates the Gradle project
+# (`expo prebuild`); the AAB is signed with the stored upload key, and Play App
+# Signing re-signs it for users.
+#   manual run (any branch) -> signed AAB as a run artifact (+ internal track)
+#   vX.Y.Z tag on main      -> the same
+# Without the keystore secrets the run skips with a notice; without the Play
+# key it only keeps the AAB (the first upload of a new app is manual anyway).
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Check signing secrets
+    runs-on: ubuntu-latest
+    outputs:
+      sign: ${{ steps.check.outputs.sign }}
+      upload: ${{ steps.check.outputs.upload }}
+    steps:
+      - id: check
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_KEY: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_KEY }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::notice::Android release skipped: ANDROID_UPLOAD_KEYSTORE_BASE64 is not set (see docs/DEPLOYMENT.md)."
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$PLAY_KEY" ]; then
+            echo "::notice::Play upload skipped: GOOGLE_PLAY_SERVICE_ACCOUNT_KEY is not set; the AAB is kept as an artifact."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build signed AAB
+    needs: secrets
+    if: needs.secrets.outputs.sign == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versions match VERSION
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          v=$(cat VERSION)
+          for f in mobile/app.json mobile/package.json; do node -e "const j=require('./$f'); const a=j.expo ?? j; if (a.version !== '$v') { console.error('$f version ' + a.version + ' != VERSION $v'); process.exit(1) }"; done
+          if [ -n "$TAG" ] && [ "$TAG" != "v$v" ]; then echo "::error::Tag $TAG does not match VERSION $v"; exit 1; fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install and generate the Android project
+        working-directory: mobile
+        env:
+          # Same numbering as iOS: run number + 100, clear of anything made by hand.
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          npm ci
+          # Release builds bundle the JS in Gradle, where Expo reads EXPO_PUBLIC_*
+          # from .env. Same values as eas.json "production".
+          node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env
+          node -e "const f='./app.json', j=require(f); j.expo.android.versionCode=Number(process.env.VERSION_CODE)+100; require('fs').writeFileSync(f, JSON.stringify(j,null,2))"
+          npx expo prebuild --platform android --clean --no-install
+
+      - name: Build and sign
+        working-directory: mobile/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          # The injected signing properties replace the template's debug signing
+          # for release builds (the same ones Android Studio passes).
+          ./gradlew --no-daemon :app:bundleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          rm -f "$RUNNER_TEMP/upload.jks"
+          aab=app/build/outputs/bundle/release/app-release.aab
+          # The bundle must call the production API and be signed by the upload key.
+          unzip -p "$aab" base/assets/index.android.bundle | grep -a -q 'https://pitwall.guru' || { echo "::error::JS bundle lacks the production API URL"; exit 1; }
+          jarsigner -verify "$aab" > /dev/null || { echo "::error::AAB is not signed"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitwall-guru-${{ github.run_number }}-aab
+          path: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+      - name: Upload to Play internal track
+        if: needs.secrets.outputs.upload == 'true'
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_KEY }}
+        run: |
+          python3 -m pip install --quiet google-api-python-client==2.154.0 google-auth==2.36.0
+          python3 mobile/tools/play_upload.py \
+            --package dev.huelin.pitwallguru \
+            --aab mobile/android/app/build/outputs/bundle/release/app-release.aab \
+            --track internal

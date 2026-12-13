@@ -147,8 +147,8 @@ export default function ProfileScreen() {
         value={value}
         onValueChange={onChange}
         accessibilityLabel={label}
-        trackColor={{ false: c.border, true: c.primary }}
-        thumbColor="#fff"
+        trackColor={{ false: c.borderStrong, true: c.primary }}
+        ios_backgroundColor={c.borderStrong}
       />
     </View>
   )
@@ -166,49 +166,56 @@ export default function ProfileScreen() {
         {t('profile.title')}
       </Text>
 
-      <View style={[groupStyle, styles.identity]}>
-        <Avatar name={profile?.username ?? '?'} size={56} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          {editingName ? (
-            <TextInput
-              value={nameDraft}
-              onChangeText={setNameDraft}
-              autoFocus
-              maxLength={50}
-              label={t('profile.nameTitle')}
-              onSubmitEditing={saveName}
-              returnKeyType="done"
-            />
-          ) : (
-            <>
-              <Text style={[styles.name, { color: c.textPrimary }]} numberOfLines={1}>{profile?.username}</Text>
-              <Text style={[styles.email, { color: c.textMuted }]} numberOfLines={1}>{profile?.email}</Text>
-            </>
-          )}
-        </View>
-      </View>
-      <View style={styles.nameActions}>
-        {editingName ? (
-          <>
+      {editingName ? (
+        <>
+          <View style={[groupStyle, styles.identity]}>
+            <Avatar name={profile?.username ?? '?'} size={56} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <TextInput
+                value={nameDraft}
+                onChangeText={setNameDraft}
+                autoFocus
+                maxLength={50}
+                label={t('profile.nameTitle')}
+                onSubmitEditing={saveName}
+                returnKeyType="done"
+              />
+            </View>
+          </View>
+          <View style={styles.nameActions}>
             <Button label={t('common.cancel')} variant="outline" onPress={() => setEditingName(false)} disabled={savingName} style={styles.flex} />
             <Button label={t('profile.nameSave')} onPress={saveName} loading={savingName} style={styles.flex} />
-          </>
-        ) : (
-          <Button label={t('profile.nameEdit')} variant="outline" onPress={startEditName} style={styles.flex} />
-        )}
-      </View>
+          </View>
+        </>
+      ) : (
+        // Tap the card to edit the name, like a settings screen's account row.
+        <Pressable
+          onPress={startEditName}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('profile.nameTitle')}, ${profile?.username ?? ''}`}
+          accessibilityHint={t('profile.nameEdit')}
+          style={({ pressed }) => [...groupStyle, styles.identity, pressed && { backgroundColor: c.surfaceElevated }]}
+        >
+          <Avatar name={profile?.username ?? '?'} size={56} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.name, { color: c.textPrimary }]} numberOfLines={1}>{profile?.username}</Text>
+            <Text style={[styles.email, { color: c.textMuted }]} numberOfLines={1}>{profile?.email}</Text>
+          </View>
+          <Text style={[styles.edit, { color: c.textSecondary }]}>{t('profile.edit')}</Text>
+        </Pressable>
+      )}
 
-      <Text style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.appearance')}</Text>
+      <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.appearance')}</Text>
       <View style={groupStyle}>
         {switchRow(t('profile.darkMode'), scheme === 'dark', toggleScheme, true)}
       </View>
 
-      <Text style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.notifications')}</Text>
+      <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.notifications')}</Text>
       <View style={groupStyle}>
         {NOTIFICATIONS.map(([key, label], i) => switchRow(t(label), notifPrefs[key], () => toggleNotifPref(key), i === 0))}
       </View>
 
-      <Text style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.account')}</Text>
+      <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.account')}</Text>
       <View style={groupStyle}>
         <Pressable
           onPress={handleSignOut}
@@ -238,6 +245,7 @@ const styles = StyleSheet.create({
   email: { fontSize: 13, marginTop: 2 },
   nameActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   flex: { flex: 1 },
+  edit: { fontSize: 15, fontWeight: '600', paddingLeft: spacing.sm },
   sectionLabel: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', marginTop: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: 4 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.md, paddingVertical: 10 },
   rowLabel: { fontSize: 16, flexShrink: 1, paddingRight: spacing.sm },

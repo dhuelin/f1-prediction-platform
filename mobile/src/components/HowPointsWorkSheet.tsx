@@ -89,10 +89,12 @@ export default function HowPointsWorkSheet({ visible, onClose, leagues }: Props)
             </View>
             {example.rows.map(r => (
               <View key={r.driver} style={[styles.row, { borderTopColor: c.border }]}
-                accessible accessibilityLabel={t(r.actual === null ? 'howPoints.rowDnfA11y' : 'howPoints.rowA11y', { driver: r.driver, predicted: r.predicted, actual: r.actual ?? '', why: r.why, points: pts(r.points) })}>
-                <Text style={[styles.cell, { color: c.textPrimary, flex: 1.2 }]}>P{r.predicted} {r.driver}</Text>
-                <Text style={[styles.cell, { color: c.textSecondary, flex: 0.8 }]}>{r.actual === null ? t('howPoints.dnf') : `P${r.actual}`}</Text>
-                <Text style={[styles.cell, { color: c.textSecondary, flex: 1.4 }]}>{r.why}</Text>
+                accessible accessibilityLabel={r.actual === null
+                  ? t('howPoints.rowDnfA11y', { driver: r.driver, predicted: r.predicted, points: pts(r.points) })
+                  : t('howPoints.rowA11y', { driver: r.driver, predicted: r.predicted, actual: r.actual, why: t(r.why.id, r.why.values), points: pts(r.points) })}>
+                <Text style={[styles.cell, { color: c.textPrimary, flex: 1.2 }]}>{t('live.position', { position: r.predicted })} {r.driver}</Text>
+                <Text style={[styles.cell, { color: c.textSecondary, flex: 0.8 }]}>{r.actual === null ? t('howPoints.dnf') : t('live.position', { position: r.actual })}</Text>
+                <Text style={[styles.cell, { color: c.textSecondary, flex: 1.4 }]}>{t(r.why.id, r.why.values)}</Text>
                 <Text style={[styles.cell, { color: c.textPrimary, flex: 0.6, textAlign: 'right' }]}>{r.points}</Text>
               </View>
             ))}
@@ -109,7 +111,7 @@ export default function HowPointsWorkSheet({ visible, onClose, leagues }: Props)
                 {t('howPoints.betsIntro', { multiplier: Number(config.betMultiplier) })}
                 {config.maxStakePerBet != null ? ` ${t('howPoints.maxStake', { points: pts(config.maxStakePerBet) })}` : ''}
               </Text>
-              {bets.map(b => <L key={b.key} strong={`${b.label}:`} text={b.hint} />)}
+              {bets.map(b => <L key={b.key} strong={`${t(b.label)}:`} text={t(b.hint)} />)}
               {hasSafetyCarBets(config) && (
                 <Text style={[styles.small, { color: c.textMuted }]}>{t('howPoints.scVoid')}</Text>
               )}

@@ -66,6 +66,8 @@ export default function RootNavigator() {
       ref={navRef}
       linking={simVersion === 0 ? linking : undefined}
       initialState={simVersion === 0 ? undefined : savedState.current}
+      // Used once: a later remount (sign-out, sign-in) starts fresh.
+      onReady={() => { savedState.current = undefined }}
     >
       {accessToken ? <AppNavigator /> : <AuthNavigator />}
     </NavigationContainer>

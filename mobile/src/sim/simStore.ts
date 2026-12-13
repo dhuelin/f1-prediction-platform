@@ -9,6 +9,8 @@ interface SimStore {
   version: number
   markReady: () => void
   bump: () => void
+  /** Back to the start, when the app leaves the test site. */
+  reset: () => void
 }
 
 export const useSimStore = create<SimStore>((set) => ({
@@ -16,4 +18,5 @@ export const useSimStore = create<SimStore>((set) => ({
   version: 0,
   markReady: () => set((s) => (s.ready ? s : { ready: true })),
   bump: () => set((s) => ({ version: s.version + 1 })),
+  reset: () => set({ ready: false, version: 0 }),
 }))

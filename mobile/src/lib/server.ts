@@ -1,5 +1,7 @@
 import * as SecureStore from 'expo-secure-store'
 import { create } from 'zustand'
+import { resetClock } from '@/sim/clock'
+import { useSimStore } from '@/sim/simStore'
 
 /**
  * Which backend the app talks to. Normally the one the build was made for
@@ -33,6 +35,9 @@ export const useServerStore = create<ServerState>((set) => ({
   setChoice: async (choice) => {
     if (choice === 'test') await SecureStore.setItemAsync(KEY, 'test')
     else await SecureStore.deleteItemAsync(KEY)
+    // Nothing of the simulation may stay behind: real clock, deep links, fresh navigation.
+    resetClock()
+    useSimStore.getState().reset()
     set({ choice })
   },
 }))

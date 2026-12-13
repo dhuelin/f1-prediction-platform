@@ -77,7 +77,8 @@ so countdowns and locks read as on a real weekend.
   half-filled prediction is lost when someone steps.
 - **Phone app:** on the sign-in screen, tap the version line seven times and
   pick *Test season* (pick *Production* the same way to go back). Works in
-  TestFlight and store builds; store users never see it. The app then shows
+  TestFlight and store builds (one binary), so a store user who finds it could
+  switch too; the sign-in screen then says so. The app then shows
   the same simulation bar and follows the simulated clock. Locally,
   `EXPO_PUBLIC_API_BASE_URL=https://test.pitwall.guru npx expo start` in
   `mobile/` does the same without the switch (`mobile/src/lib/server.ts`).

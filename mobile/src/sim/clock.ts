@@ -18,3 +18,10 @@ export function syncClock(serverNowIso: string): void {
     installed = true
   }
 }
+
+/** Back to the real clock, when the app leaves the test site. */
+export function resetClock(): void {
+  if (installed) Date.now = realNow
+  offsetMs = 0
+  installed = false
+}

@@ -47,6 +47,9 @@ export default function Button({
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={[
         styles.base,
         { backgroundColor: bg[variant], borderColor, opacity: isDisabled ? 0.4 : 1 },

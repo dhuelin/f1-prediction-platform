@@ -14,9 +14,9 @@ import { raceLabel, standingsRows, useShareCard } from '@/share/ShareCard'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 import { useT, type MessageId } from '@/i18n'
+import { webAppUrl } from '@/lib/server'
 
 // Invite links open the web app, which works logged out (#179).
-const WEB_APP_URL = process.env.EXPO_PUBLIC_WEB_APP_URL ?? 'https://app.pitwall.guru'
 
 type RoutePropType = RouteProp<LeagueStackParamList, 'LeagueDetail'>
 
@@ -115,7 +115,7 @@ export default function LeagueDetailScreen() {
   const inviteKey = league ? (league.visibility === 'PRIVATE' ? league.inviteCode : league.id) : null
   const shareInvite = () => {
     if (!league || !inviteKey) return
-    const url = `${WEB_APP_URL}/join/${inviteKey}`
+    const url = `${webAppUrl()}/join/${inviteKey}`
     // iOS shows `url` as its own item, so leave it out of the text; Android only reads `message`.
     Share.share(
       Platform.OS === 'ios'

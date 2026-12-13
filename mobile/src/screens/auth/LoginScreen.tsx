@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import * as AppleAuthentication from 'expo-apple-authentication'
@@ -14,6 +14,8 @@ import { login, loginWithApple, loginWithGoogle } from '@/api/auth'
 import { typography, spacing } from '@/theme/tokens'
 import type { AuthStackParamList } from '@/navigation/AuthNavigator'
 import { useT } from '@/i18n'
+import Constants from 'expo-constants'
+import { useServerStore } from '@/lib/server'
 
 // Required for Google OAuth redirect handling on Android/iOS
 WebBrowser.maybeCompleteAuthSession()
@@ -34,6 +36,22 @@ export default function LoginScreen({ navigation }: Props) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const { choice: server, setChoice: setServer } = useServerStore()
+  const versionTaps = useRef(0)
+
+  // Hidden for testers: tap the version seven times to switch to the test
+  // season (test.pitwall.guru) and back. Nobody is signed in here, so no
+  // tokens of the other server are left behind.
+  const onVersionTap = () => {
+    versionTaps.current += 1
+    if (versionTaps.current < 7) return
+    versionTaps.current = 0
+    Alert.alert(t('server.title'), t('server.message'), [
+      { text: t('server.production'), onPress: () => { void setServer('build') } },
+      { text: t('server.test'), onPress: () => { void setServer('test') } },
+      { text: t('common.cancel'), style: 'cancel' },
+    ])
+  }
 
   // Google OAuth
   const [, , promptGoogleAsync] = Google.useAuthRequest({
@@ -181,6 +199,17 @@ export default function LoginScreen({ navigation }: Props) {
       <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
         {t('common.disclaimer')}
       </Text>
+
+      {server === 'test' && (
+        <Text style={[styles.version, { color: colors.warning }]}>{t('login.testServer')}</Text>
+      )}
+      <Text
+        onPress={onVersionTap}
+        suppressHighlighting
+        style={[styles.version, { color: colors.textMuted }]}
+      >
+        {t('login.version', { version: Constants.expoConfig?.version ?? '' })}
+      </Text>
     </ScreenWrapper>
   )
 }
@@ -192,6 +221,7 @@ const styles = StyleSheet.create({
   wordmark: { marginTop: 16 },
   subtitle: { fontSize: 17, marginTop: 12 },
   disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 32 },
+  version: { fontSize: 12, textAlign: 'center', marginTop: 12, paddingVertical: 4 },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',

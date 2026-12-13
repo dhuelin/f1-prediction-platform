@@ -75,6 +75,12 @@ so countdowns and locks read as on a real weekend.
 - The web app's `Date.now()` follows the simulated clock (`lib/clock.ts`).
   Every clock step reloads the page for everyone on the site, so a
   half-filled prediction is lost when someone steps.
+- **Phone app:** on the sign-in screen, tap the version line seven times and
+  pick *Test season* (pick *Production* the same way to go back). Works in
+  TestFlight and store builds; store users never see it. The app then shows
+  the same simulation bar and follows the simulated clock. Locally,
+  `EXPO_PUBLIC_API_BASE_URL=https://test.pitwall.guru npx expo start` in
+  `mobile/` does the same without the switch (`mobile/src/lib/server.ts`).
 - To play the season again, run **Deploy Test Site** with *reset season*
   ticked. It backs up and drops the test database; accounts go with it.
 - The stack is always on (about 1.25 GB next to production's 2 GB). Bots

@@ -1,19 +1,20 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import * as SecureStore from 'expo-secure-store'
 import type { RefreshTokenResponse } from './types'
+import { apiBaseUrl } from '@/lib/server'
 
 export const ACCESS_TOKEN_KEY = 'f1_access_token'
 export const REFRESH_TOKEN_KEY = 'f1_refresh_token'
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:8080'
-
 export const apiClient = axios.create({
-  baseURL: BASE_URL,
+  baseURL: apiBaseUrl(),
   headers: { 'Content-Type': 'application/json' },
   timeout: 15_000,
 })
 
 apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  // The server can be switched at run time (lib/server.ts).
+  config.baseURL = apiBaseUrl()
   const token = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY)
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`
@@ -84,7 +85,7 @@ apiClient.interceptors.response.use(
       }
 
       try {
-        const { data } = await axios.post<RefreshTokenResponse>(`${BASE_URL}/auth/refresh`, { refreshToken })
+        const { data } = await axios.post<RefreshTokenResponse>(`${apiBaseUrl()}/auth/refresh`, { refreshToken })
         await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, data.accessToken)
         await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refreshToken)
         if (req.headers) req.headers.Authorization = `Bearer ${data.accessToken}`

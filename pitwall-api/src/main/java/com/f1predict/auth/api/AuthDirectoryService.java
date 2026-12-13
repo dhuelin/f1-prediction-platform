@@ -36,4 +36,9 @@ public class AuthDirectoryService implements AuthDirectory {
         if (userId == null) return Optional.empty();
         return userRepository.findById(userId).map(User::getEmail);
     }
+
+    @Override
+    public List<UUID> allUserIds() {
+        return userRepository.findAllIds();
+    }
 }

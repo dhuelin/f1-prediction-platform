@@ -115,7 +115,7 @@ export default function LeaguesScreen() {
             <Pressable
               onPress={() => navigation.navigate('LeagueDetail', { leagueId: item.id, leagueName: item.name })}
               accessibilityRole="button"
-              accessibilityLabel={[item.name, meta, item.founding ? t('leagues.founding') : null].filter(Boolean).join(', ')}
+              accessibilityLabel={[item.name, meta, item.global ? t('leagues.global') : null, item.founding ? t('leagues.founding') : null].filter(Boolean).join(', ')}
               style={({ pressed }) => [
                 styles.row,
                 { backgroundColor: pressed ? c.surfaceElevated : c.surface, borderColor: isDark ? 'transparent' : c.border },
@@ -127,7 +127,12 @@ export default function LeaguesScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.leagueName, { color: c.textPrimary }]} numberOfLines={1}>{item.name}</Text>
                 <Text style={[styles.leagueMeta, { color: c.textMuted }]} numberOfLines={1}>{meta}</Text>
-                {item.founding && <View style={{ marginTop: 6 }}><Badge label={t('leagues.founding')} /></View>}
+                {(item.global || item.founding) && (
+                  <View style={{ marginTop: 6, flexDirection: 'row', gap: 6 }}>
+                    {item.global && <Badge label={t('leagues.global')} />}
+                    {item.founding && <Badge label={t('leagues.founding')} />}
+                  </View>
+                )}
               </View>
               <Icon name="chevronRight" color={c.textMuted} size={20} />
             </Pressable>

@@ -37,3 +37,9 @@ dependencies {
     testImplementation libs.testcontainers.postgresql
     testImplementation libs.wiremock
 }
+
+test {
+    // The global league (#316) joins every new account to it; tests that count
+    // leagues, members or configs assume it is off. GlobalLeagueTest covers it.
+    environment 'PITWALL_GLOBAL_LEAGUE', 'false'
+}

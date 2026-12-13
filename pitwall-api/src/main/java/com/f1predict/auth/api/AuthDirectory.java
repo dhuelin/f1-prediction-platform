@@ -26,4 +26,7 @@ public interface AuthDirectory {
 
     /** The account's email address (normalised, lower case), empty once it has been deleted. */
     Optional<String> email(UUID userId);
+
+    /** Every account's id, for adding all players to the global league (#316). */
+    List<UUID> allUserIds();
 }

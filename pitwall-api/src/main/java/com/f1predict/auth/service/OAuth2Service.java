@@ -15,6 +15,9 @@ public class OAuth2Service {
     private final UserRepository userRepository;
     private final OAuthAccountRepository oauthAccountRepository;
     private final AuthService authService;
+    /** Field-injected so the unit tests keep their constructor; null there. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher events;
 
     public OAuth2Service(UserRepository userRepository,
                          OAuthAccountRepository oauthAccountRepository,
@@ -57,14 +60,14 @@ public class OAuth2Service {
                             newUser.setEmail(email);
                             newUser.setUsername(generateUsername(name));
                             newUser.setEmailVerified(true);
-                            return userRepository.save(newUser);
+                            return registered(userRepository.save(newUser));
                         });
                 } else {
                     // No email — create a user without email (should not normally happen on first Apple login)
                     User newUser = new User();
                     newUser.setUsername(generateUsername(name));
                     newUser.setEmailVerified(true);
-                    user = userRepository.save(newUser);
+                    user = registered(userRepository.save(newUser));
                 }
                 OAuthAccount link = new OAuthAccount();
                 link.setUser(user);
@@ -79,5 +82,11 @@ public class OAuth2Service {
         String base = (name != null ? name : "user").toLowerCase().replaceAll("[^a-z0-9]", "");
         if (base.isEmpty()) base = "user";
         return base + "_" + (int)(Math.random() * 9999);
+    }
+
+    /** A new account: tell other domains (the global league adds it, #316). */
+    private User registered(User user) {
+        if (events != null) events.publishEvent(new com.f1predict.auth.api.UserRegisteredEvent(user.getId()));
+        return user;
     }
 }

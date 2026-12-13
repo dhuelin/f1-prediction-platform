@@ -75,6 +75,7 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
           >
             {league.name}
           </Link>
+          {league.global && <Badge variant="default" size="sm">{t('leagues.global')}</Badge>}
           {league.founding && <Badge variant="primary" size="sm">{t('leagues.founding')}</Badge>}
         </div>
         <p className="mt-0.5 text-sm text-text-muted">

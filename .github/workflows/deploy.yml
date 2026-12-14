@@ -189,7 +189,8 @@ jobs:
             cd /opt/f1predict
             value=$(cat)
             [ -n "$value" ] || { echo "empty value"; exit 1; }
-            if grep -qxF "FIREBASE_CREDENTIALS_JSON=${value}" .env; then
+            current=$(grep -m1 "^FIREBASE_CREDENTIALS_JSON=" .env | cut -d= -f2- || true)
+            if [ "$current" = "$value" ]; then
               echo "  FIREBASE_CREDENTIALS_JSON: already set"
               exit 0
             fi

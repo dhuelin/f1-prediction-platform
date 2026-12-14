@@ -28,7 +28,7 @@ export function Input({
       {label && (
         <label
           htmlFor={inputId}
-          className="text-sm font-medium text-text-primary"
+          className="text-sm font-medium text-text-secondary"
         >
           {label}
           {props.required && (
@@ -47,13 +47,13 @@ export function Input({
         <input
           id={inputId}
           className={cn(
-            'w-full rounded-md border bg-surface px-3 py-2 text-base text-text-primary',
+            'min-h-12 w-full rounded-lg border bg-surface-raised px-3.5 py-2 text-base text-text-primary',
             'placeholder:text-text-muted',
             'transition-colors duration-150',
-            'focus:outline-none focus:ring-2 focus:ring-f1-red focus:border-f1-red',
+            'focus:outline-none focus:ring-2 focus:ring-brand-fill focus:border-transparent',
             error
-              ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-              : 'border-border hover:border-border',
+              ? 'border-danger focus:ring-danger'
+              : 'border-border-strong',
             leftIcon && 'pl-10',
             rightIcon && 'pr-10',
             props.disabled && 'opacity-50 cursor-not-allowed',

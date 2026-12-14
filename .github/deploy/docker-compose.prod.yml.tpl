@@ -9,7 +9,7 @@
 #   postgres      768m
 #   pitwall-api  1280m   (the whole backend: API, F1 data pollers, live WebSocket)
 #   ──────────────────
-#   prod total   2048m   (the test stack, when started, adds ~1.2 GB)
+#   prod total   2048m   (the always-on test stack, test.pitwall.guru, adds ~1.25 GB)
 #
 # mem_limit is a CEILING, not a reservation. The limits are here so a single
 # runaway process is killed alone instead of taking the host down, and so the

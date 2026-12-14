@@ -21,7 +21,7 @@ export interface ShareCard {
 
 const SIZE = 1080;
 const RED = "#E8002D";
-const BG = "#0A0A0A";
+const BG = "#0D0F11";
 const SURFACE = "#1A1A1A";
 const TEXT = "#FFFFFF";
 const MUTED = "#9CA3AF";

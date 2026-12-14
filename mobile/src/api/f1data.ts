@@ -19,6 +19,12 @@ export async function getCurrentSeasonCalendar(): Promise<Calendar> {
   return data
 }
 
+/** A season's calendar; no races until that season's calendar is loaded. */
+export async function getSeasonCalendar(season: number): Promise<Calendar> {
+  const { data } = await apiClient.get<Calendar>(`/f1/calendar/${season}`)
+  return data
+}
+
 export async function getDrivers(): Promise<Driver[]> {
   const { data } = await apiClient.get<Driver[]>('/f1/drivers')
   return data

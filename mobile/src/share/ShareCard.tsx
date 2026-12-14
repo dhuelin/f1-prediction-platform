@@ -39,7 +39,7 @@ export function raceLabel(name: string): string {
 // The card is a fixed-size image: system font scaling must not change its layout.
 const T = (props: React.ComponentProps<typeof Text>) => <Text allowFontScaling={false} {...props} />
 
-const ShareCardView = React.forwardRef<View, { card: ShareCardData; onLayout: () => void }>(({ card, onLayout }, ref) => {
+const ShareCardView = React.forwardRef<React.ComponentRef<typeof View>, { card: ShareCardData; onLayout: () => void }>(({ card, onLayout }, ref) => {
   const rows = card.rows.slice(0, MAX_ROWS + 1)
   return (
     <View ref={ref} collapsable={false} style={styles.card} onLayout={onLayout}>
@@ -75,7 +75,7 @@ ShareCardView.displayName = 'ShareCardView'
  * layout, captures it and opens the share sheet. `sharing` is true throughout.
  */
 export function useShareCard() {
-  const ref = useRef<View>(null)
+  const ref = useRef<React.ComponentRef<typeof View>>(null)
   const [card, setCard] = useState<ShareCardData | null>(null)
   const [sharing, setSharing] = useState(false)
   const laidOut = useRef<(() => void) | null>(null)

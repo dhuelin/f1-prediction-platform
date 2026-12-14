@@ -11,6 +11,7 @@ import com.f1predict.scoring.api.ScoringDirectory;
 import com.f1predict.league.dto.*;
 import com.f1predict.league.model.League;
 import com.f1predict.league.model.LeagueMember;
+import com.f1predict.league.model.RuleSet;
 import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
@@ -47,6 +48,10 @@ public class LeagueService implements LeagueDirectory {
     @Value("${pitwall.founding-cutoff:2027-03-12T00:00:00Z}")
     private Instant foundingCutoff = Instant.parse("2027-03-12T00:00:00Z");
 
+    /** The app's clock (the sim moves it), for a new league's first season (#298). Field-injected like foundingCutoff. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private java.time.Clock clock = java.time.Clock.systemUTC();
+
     public LeagueService(LeagueRepository leagueRepository,
                          LeagueMemberRepository memberRepository,
                          ScoringConfigRepository configRepository,
@@ -70,6 +75,7 @@ public class LeagueService implements LeagueDirectory {
         if (!visibility.equals("PUBLIC") && !visibility.equals("PRIVATE")) {
             throw new IllegalArgumentException("visibility must be PUBLIC or PRIVATE");
         }
+        RuleSet ruleSet = req.rules() != null && !req.rules().isBlank() ? RuleSet.parse(req.rules()) : null;
 
         League league = new League();
         league.setName(req.name());
@@ -91,10 +97,13 @@ public class LeagueService implements LeagueDirectory {
         // Default scoring config
         ScoringConfig config = new ScoringConfig();
         config.setLeagueId(saved.getId());
-        if (req.predictionDepth() != null) {
+        config.setEffectiveFromSeason(java.time.Year.now(clock).getValue());
+        if (ruleSet != null) {
+            ruleSet.applyTo(config);
+        } else if (req.predictionDepth() != null) {
             config.setPredictionDepth(req.predictionDepth());
         }
-        if (Boolean.FALSE.equals(req.bonusBets())) {
+        if (ruleSet == null && Boolean.FALSE.equals(req.bonusBets())) {
             config.setActiveBets(
                 "{\"fastestLap\":false,\"dnfDsqDns\":false,\"scDeployed\":false,\"scCount\":false}");
         }
@@ -178,6 +187,7 @@ public class LeagueService implements LeagueDirectory {
 
     public List<LeagueResponse> listPublicLeagues() {
         return leagueRepository.findByVisibility("PUBLIC").stream()
+            .sorted(java.util.Comparator.comparing(League::isGlobal).reversed())
             .map(l -> toResponse(l, null, memberRepository.countByLeagueId(l.getId())))
             .toList();
     }
@@ -195,6 +205,7 @@ public class LeagueService implements LeagueDirectory {
             .toList();
         if (leagueIds.isEmpty()) return List.of();
         return leagueRepository.findAllById(leagueIds).stream()
+            .sorted(java.util.Comparator.comparing(League::isGlobal).reversed())
             .map(l -> toResponse(l, true, memberRepository.countByLeagueId(l.getId())))
             .toList();
     }
@@ -236,13 +247,14 @@ public class LeagueService implements LeagueDirectory {
         leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
         ScoringConfig config = configRepository
-            .findTopByLeagueIdOrderByEffectiveFromRaceDesc(leagueId)
+            .findTopByLeagueIdOrderByEffectiveFromSeasonDescEffectiveFromRaceDesc(leagueId)
             .orElseThrow(() -> new NoSuchElementException("No scoring config found"));
         return toConfigResponse(config);
     }
 
     @Transactional
-    public ScoringConfigResponse updateConfig(UUID leagueId, UUID adminUserId, UpdateScoringConfigRequest req, int nextRaceNumber) {
+    public ScoringConfigResponse updateConfig(UUID leagueId, UUID adminUserId, UpdateScoringConfigRequest req,
+                                              int season, int nextRaceNumber) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
         if (!league.getAdminUserId().equals(adminUserId)) {
@@ -254,15 +266,16 @@ public class LeagueService implements LeagueDirectory {
         }
         // Copy current config as baseline
         ScoringConfig current = configRepository
-            .findTopByLeagueIdOrderByEffectiveFromRaceDesc(leagueId)
+            .findTopByLeagueIdOrderByEffectiveFromSeasonDescEffectiveFromRaceDesc(leagueId)
             .orElse(new ScoringConfig());
 
         // A second edit before the same race replaces the first: one version per
-        // (league, race), which the table's unique key requires anyway.
+        // (league, season, race), which the table's unique key requires anyway.
         ScoringConfig config = configRepository
-            .findByLeagueIdAndEffectiveFromRace(leagueId, nextRaceNumber)
+            .findByLeagueIdAndEffectiveFromSeasonAndEffectiveFromRace(leagueId, season, nextRaceNumber)
             .orElseGet(ScoringConfig::new);
         config.setLeagueId(leagueId);
+        config.setEffectiveFromSeason(season);
         config.setEffectiveFromRace(nextRaceNumber);
 
         config.setPredictionDepth(req.predictionDepth() != null ? req.predictionDepth() : current.getPredictionDepth());
@@ -304,6 +317,11 @@ public class LeagueService implements LeagueDirectory {
     public void leaveLeague(UUID leagueId, UUID userId) {
         League league = leagueRepository.findById(leagueId)
             .orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (league.isGlobal()) {
+            // Leaving would drop the player's scores and a rejoin would reset them
+            // to the league average; the startup backfill would also add them back.
+            throw new IllegalStateException("Everyone plays in the global league; it can't be left");
+        }
         LeagueMember member = memberRepository.findByLeagueIdAndUserId(leagueId, userId)
             .orElseThrow(() -> new NoSuchElementException("Not a member of this league"));
         if (league.getAdminUserId().equals(userId)) {
@@ -349,13 +367,15 @@ public class LeagueService implements LeagueDirectory {
             inviteCode,
             league.getAdminUserId(),
             memberCount,
-            league.getCreatedAt() != null && league.getCreatedAt().isBefore(foundingCutoff)
+            !league.isGlobal() && league.getCreatedAt() != null && league.getCreatedAt().isBefore(foundingCutoff),
+            league.isGlobal()
         );
     }
 
     private ScoringConfigResponse toConfigResponse(ScoringConfig c) {
         return new ScoringConfigResponse(
             c.getId(),
+            c.getEffectiveFromSeason(),
             c.getEffectiveFromRace(),
             c.getPredictionDepth(),
             c.getExactPositionPoints(),
@@ -471,10 +491,9 @@ public class LeagueService implements LeagueDirectory {
     }
 
     @Override
-    public Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int raceNumber) {
-        return configRepository
-            .findTopByLeagueIdAndEffectiveFromRaceLessThanEqualOrderByEffectiveFromRaceDesc(leagueId, raceNumber)
-            .or(() -> configRepository.findTopByLeagueIdOrderByEffectiveFromRaceAsc(leagueId))
+    public Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int season, int raceNumber) {
+        return configRepository.findInForceAt(leagueId, season, raceNumber).stream().findFirst()
+            .or(() -> configRepository.findTopByLeagueIdOrderByEffectiveFromSeasonAscEffectiveFromRaceAsc(leagueId))
             .map(c -> new LeagueScoringConfig(
                 c.getPredictionDepth(),
                 c.getExactPositionPoints(),

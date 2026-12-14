@@ -52,7 +52,7 @@ class SeasonScoringServiceTest {
         when(leagues.leaguesOf(anyCollection())).thenReturn(Set.of(LEAGUE));
         when(leagues.getMembers(LEAGUE)).thenReturn(List.of(
             new LeagueMemberData(ME, 0), new LeagueMemberData(FRIEND, 0)));
-        when(leagues.getConfig(LEAGUE, 24)).thenReturn(config(true, 20));
+        when(leagues.getConfig(LEAGUE, 2027, 24)).thenReturn(config(true, 20));
         when(scores.findByLeagueIdAndSeason(LEAGUE, 2027)).thenReturn(new ArrayList<>());
     }
 
@@ -124,7 +124,7 @@ class SeasonScoringServiceTest {
         old.setSeason(2027);
         old.setTotalPoints(60);
         when(scores.findByLeagueIdAndSeason(LEAGUE, 2027)).thenReturn(new ArrayList<>(List.of(old)));
-        when(leagues.getConfig(LEAGUE, 24)).thenReturn(config(false, 20));
+        when(leagues.getConfig(LEAGUE, 2027, 24)).thenReturn(config(false, 20));
         when(f1.seasonFinal(2027)).thenReturn(Optional.of(FINAL));
         when(picks.getSeasonPicks(2027)).thenReturn(List.of(
             new SeasonPicks(ME, List.of("NOR", "VER", "LEC"), List.of("McLaren", "Ferrari", "Red Bull"), LOCK.minusSeconds(1))));

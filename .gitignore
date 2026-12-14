@@ -31,3 +31,5 @@ yarn-error.log*
 # Claude Code local session files (contain OAuth tokens, never commit)
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+__pycache__/
+*.pyc

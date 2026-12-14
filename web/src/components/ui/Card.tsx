@@ -25,7 +25,8 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-surface shadow-sm',
+        // Elevation by surface level: no shadow, and a border only in light mode.
+        'rounded-xl border border-card-border bg-surface',
         className,
       )}
     >

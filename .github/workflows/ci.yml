@@ -282,7 +282,7 @@ jobs:
   mobile-typecheck:
     name: Mobile TypeScript Check
     runs-on: ubuntu-latest
-    container: node:20
+    container: node:22
     steps:
       - uses: actions/checkout@v4
 

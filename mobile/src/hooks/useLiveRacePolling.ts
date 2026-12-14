@@ -44,7 +44,7 @@ export function useLiveRacePolling({
   leagueId,
   raceNumber,
   enabled = true,
-}: UseLiveRacePollingOptions): LiveRaceData {
+}: UseLiveRacePollingOptions): LiveRaceData & { refresh: () => Promise<void> } {
   const [data, setData] = useState<LiveRaceData>({
     positions: [],
     raceState: DEFAULT_RACE_STATE,
@@ -55,7 +55,7 @@ export function useLiveRacePolling({
 
   // Track last serialized positions to skip no-op updates.
   const lastPositionsRef = useRef<string>('')
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState)
+  const appStateRef = useRef<string | null | undefined>(AppState.currentState)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // The league being shown. Switching league must replace the leaderboard at
@@ -117,5 +117,5 @@ export function useLiveRacePolling({
     }
   }, [enabled, poll])
 
-  return data
+  return { ...data, refresh: poll }
 }

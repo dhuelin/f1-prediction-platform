@@ -23,3 +23,6 @@ export { ThemeToggle } from './ThemeToggle'
 
 export { ErrorState, EmptyState, Skeleton, SkeletonGroup } from './StateMessage'
 export type { ErrorStateProps, EmptyStateProps } from './StateMessage'
+
+export { Icon } from './Icon'
+export type { IconName } from './Icon'

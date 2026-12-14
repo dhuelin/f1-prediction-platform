@@ -4,16 +4,10 @@ import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { Card } from '@/components/ui/Card'
-import { ThemeToggle } from '@/components/ui/ThemeToggle'
-import { Disclaimer } from '@/components/layout/Disclaimer'
+import { AuthShell } from '@/components/layout/AuthShell'
+import { useT, type MessageId } from '@/i18n'
 
-interface FieldErrors {
-  displayName?: string
-  email?: string
-  password?: string
-  confirmPassword?: string
-}
+type FieldErrors = Partial<Record<'displayName' | 'email' | 'password' | 'confirmPassword', MessageId>>
 
 function validate(
   displayName: string,
@@ -22,18 +16,19 @@ function validate(
   confirmPassword: string,
 ): FieldErrors {
   const errors: FieldErrors = {}
-  if (!displayName.trim()) errors.displayName = 'Display name is required.'
-  if (!email) errors.email = 'Email is required.'
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address.'
-  if (!password) errors.password = 'Password is required.'
-  else if (password.length < 8) errors.password = 'Password must be at least 8 characters.'
-  if (!confirmPassword) errors.confirmPassword = 'Please confirm your password.'
-  else if (confirmPassword !== password) errors.confirmPassword = 'Passwords do not match.'
+  if (!displayName.trim()) errors.displayName = 'register.displayNameRequired'
+  if (!email) errors.email = 'register.emailRequired'
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'register.emailInvalid'
+  if (!password) errors.password = 'register.passwordRequired'
+  else if (password.length < 8) errors.password = 'register.passwordTooShort'
+  if (!confirmPassword) errors.confirmPassword = 'register.confirmRequired'
+  else if (confirmPassword !== password) errors.confirmPassword = 'register.passwordMismatch'
   return errors
 }
 
 export function RegisterPage() {
-  usePageTitle('Create account')
+  const t = useT()
+  usePageTitle(t('register.pageTitle'))
   const navigate = useNavigate()
   const location = useLocation()
   // Back to where sign-up started, e.g. an invite link (/join/…).
@@ -68,27 +63,11 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-bg px-4 py-8">
-      {/* Theme toggle — top right */}
-      <div className="absolute right-4 top-4">
-        <ThemeToggle />
-      </div>
-
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="mb-8 text-center">
-          <img src="/logo-mark.png" alt="" width={72} height={72} className="mx-auto mb-4 rounded-2xl" />
-          <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            Pitwall <span className="text-brand">Guru</span>
-          </h1>
-          <p className="mt-2 text-text-secondary">Create your account</p>
-        </div>
-
-        <Card>
+    <AuthShell title={t('register.pageTitle')} subtitle={t('register.subtitle')}>
           {/* API error banner */}
           {error && (
             <div
-              className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger"
+              className="mb-4 rounded-xl border border-danger/40 bg-brand-tint px-4 py-3 text-sm text-danger"
               role="alert"
             >
               {error}
@@ -97,74 +76,69 @@ export function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
             <Input
-              label="Display Name"
+              label={t('register.displayNameLabel')}
               type="text"
               value={displayName}
               onChange={(e) => {
                 setDisplayName(e.target.value)
                 setFieldErrors((prev) => ({ ...prev, displayName: undefined }))
               }}
-              error={fieldErrors.displayName}
-              placeholder="Max V"
+              error={fieldErrors.displayName && t(fieldErrors.displayName)}
+              placeholder={t('register.displayNamePlaceholder')}
               autoComplete="name"
               required
             />
             <Input
-              label="Email"
+              label={t('login.emailLabel')}
               type="email"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value)
                 setFieldErrors((prev) => ({ ...prev, email: undefined }))
               }}
-              error={fieldErrors.email}
-              placeholder="verstappen@redbull.com"
+              error={fieldErrors.email && t(fieldErrors.email)}
+              placeholder={t('login.emailPlaceholder')}
               autoComplete="email"
               required
             />
             <Input
-              label="Password"
+              label={t('login.passwordLabel')}
               type="password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value)
                 setFieldErrors((prev) => ({ ...prev, password: undefined }))
               }}
-              error={fieldErrors.password}
-              placeholder="••••••••"
+              error={fieldErrors.password && t(fieldErrors.password)}
+              placeholder={t('register.passwordPlaceholder')}
               autoComplete="new-password"
               required
             />
             <Input
-              label="Confirm Password"
+              label={t('register.confirmLabel')}
               type="password"
               value={confirmPassword}
               onChange={(e) => {
                 setConfirmPassword(e.target.value)
                 setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }))
               }}
-              error={fieldErrors.confirmPassword}
-              placeholder="••••••••"
+              error={fieldErrors.confirmPassword && t(fieldErrors.confirmPassword)}
+              placeholder={t('register.passwordPlaceholder')}
               autoComplete="new-password"
               required
             />
 
-            <Button type="submit" variant="primary" loading={isLoading} className="w-full mt-1">
-              Create account
+            <Button type="submit" variant="primary" size="lg" loading={isLoading} className="mt-1 w-full">
+              {t('register.submit')}
             </Button>
           </form>
-        </Card>
-
-        <p className="mt-4 text-center text-sm text-text-secondary">
-          Already have an account?{' '}
-          <Link to="/login" state={location.state} className="text-brand underline underline-offset-2">
-            Sign in
+        <p className="mt-5 text-center text-sm text-text-secondary">
+          {t('register.haveAccount')}{' '}
+          <Link to="/login" state={location.state} className="font-semibold text-brand underline underline-offset-2">
+            {t('login.submit')}
           </Link>
         </p>
-
-        <Disclaimer className="mt-8 text-center" />
-      </div>
-    </div>
+    </AuthShell>
   )
 }
 

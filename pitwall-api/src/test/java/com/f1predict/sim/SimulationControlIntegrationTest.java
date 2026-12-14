@@ -1,5 +1,7 @@
 package com.f1predict.sim;
 
+import com.f1predict.auth.model.User;
+import com.f1predict.auth.repository.UserRepository;
 import com.f1predict.f1data.client.OpenF1Client;
 import com.f1predict.f1data.model.Session;
 import com.f1predict.league.dto.CreateLeagueRequest;
@@ -40,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "pitwall.sim.start=2026-03-02T09:00:00Z",
     "pitwall.sim.admins=00000000-0000-0000-0000-00000000ad01",
+    "pitwall.sim.admin-emails=Tester@Pitwall.example",
     "pitwall.results.initial-delay-ms=86400000"
 })
 @ActiveProfiles("sim")
@@ -66,19 +69,42 @@ class SimulationControlIntegrationTest {
     @Autowired LeagueService leagueService;
     @Autowired PredictionService predictionService;
     @Autowired RaceScoreRepository raceScoreRepository;
+    @Autowired UserRepository userRepository;
 
     static final String ADMIN = "00000000-0000-0000-0000-00000000ad01";
 
     @Test
     void controls_areForAdminsOnly() throws Exception {
-        mockMvc.perform(get("/sim/state").header("X-User-Id", UUID.randomUUID().toString()))
+        mockMvc.perform(post("/sim/advance").header("X-User-Id", UUID.randomUUID().toString()))
             .andExpect(status().isForbidden());
+        // Anyone signed in may read the clock, so a tester's app can follow it.
+        mockMvc.perform(get("/sim/state").header("X-User-Id", UUID.randomUUID().toString()))
+            .andExpect(status().isOk());
         mockMvc.perform(get("/sim/state").header("X-User-Id", ADMIN))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.season").value(2026));
         // The clock only moves forward.
         mockMvc.perform(post("/sim/clock").param("at", "2020-01-01T00:00:00Z").header("X-User-Id", ADMIN))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void controls_areForAdminEmailsToo_onceTheAccountExists() throws Exception {
+        User tester = new User();
+        tester.setEmail("tester@pitwall.example");
+        tester.setUsername("simtester");
+        tester.setPasswordHash("x");
+        UUID id = userRepository.save(tester).getId();
+        mockMvc.perform(post("/sim/auto").param("seconds", "0").header("X-User-Id", id.toString()))
+            .andExpect(status().isOk());
+
+        User other = new User();
+        other.setEmail("other@pitwall.example");
+        other.setUsername("simother");
+        other.setPasswordHash("x");
+        UUID otherId = userRepository.save(other).getId();
+        mockMvc.perform(post("/sim/auto").param("seconds", "0").header("X-User-Id", otherId.toString()))
+            .andExpect(status().isForbidden());
     }
 
     @Test

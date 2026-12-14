@@ -11,7 +11,7 @@ interface Props extends TextInputProps {
   error?: string
 }
 
-const TextInput = forwardRef<RNTextInput, Props>(({ label, error, style, ...rest }, ref) => {
+const TextInput = forwardRef<React.ComponentRef<typeof RNTextInput>, Props>(({ label, error, style, ...rest }, ref) => {
   const { colors } = useTheme()
   return (
     <View style={styles.wrapper}>
@@ -20,19 +20,20 @@ const TextInput = forwardRef<RNTextInput, Props>(({ label, error, style, ...rest
         ref={ref}
         // The visible label is a separate Text; screen readers need it on the field.
         accessibilityLabel={label}
+        accessibilityHint={error}
         placeholderTextColor={colors.textMuted}
         style={[
           styles.input,
           {
             backgroundColor: colors.surfaceElevated,
-            borderColor: error ? colors.error : colors.border,
+            borderColor: error ? colors.error : colors.borderStrong,
             color: colors.textPrimary,
           },
           style,
         ]}
         {...rest}
       />
-      {error && <Text style={[styles.error, { color: colors.error }]}>{error}</Text>}
+      {error && <Text accessibilityLiveRegion="polite" style={[styles.error, { color: colors.error }]}>{error}</Text>}
     </View>
   )
 })

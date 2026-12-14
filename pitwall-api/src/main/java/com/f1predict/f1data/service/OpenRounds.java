@@ -10,7 +10,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.OptionalInt;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -33,7 +33,8 @@ public class OpenRounds {
 
     public enum State { UNKNOWN, OPEN, NONE_OPEN }
 
-    public record Result(State state, int round) {}
+    /** season is 0 unless OPEN. */
+    public record Result(State state, int season, int round) {}
 
     /**
      * UNKNOWN when no calendar is loaded at all (callers fail open), NONE_OPEN
@@ -47,15 +48,15 @@ public class OpenRounds {
                 raceRepository.findBySeason(season + 1).stream())
             .sorted(Comparator.comparingInt(Race::getSeason).thenComparingInt(Race::getRound))
             .toList();
-        if (races.isEmpty()) return new Result(State.UNKNOWN, 0);
-        OptionalInt open = races.stream()
+        if (races.isEmpty()) return new Result(State.UNKNOWN, 0, 0);
+        Optional<Race> open = races.stream()
             .filter(r -> {
                 Instant lock = Stream.of(sprintLocks.lockOf(r), r.getQualifyingDeadline(), r.getRaceDate())
                     .filter(Objects::nonNull).min(Instant::compareTo).orElse(null);
                 return lock == null || lock.isAfter(now);
             })
-            .mapToInt(Race::getRound)
             .findFirst();
-        return open.isPresent() ? new Result(State.OPEN, open.getAsInt()) : new Result(State.NONE_OPEN, 0);
+        return open.map(r -> new Result(State.OPEN, r.getSeason(), r.getRound()))
+            .orElseGet(() -> new Result(State.NONE_OPEN, 0, 0));
     }
 }

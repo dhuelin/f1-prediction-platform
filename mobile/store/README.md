@@ -74,14 +74,16 @@ season the next race card shows the next season's first race." Review account
 | Privacy policy | `https://pitwall.guru/privacy` |
 | App access | Restricted: review account `reviewer@pitwall.guru`, password only in the console |
 | Ads | No (no ads SDK in the build) |
-| Content rating (IARC) | Category "Game". Simulated gambling: Yes. Users interact (display names in leagues): Yes. Shares location: No. Digital purchases: No. Expect PEGI 12 / Teen |
+| Content rating (IARC) | Category "Game". Simulated gambling: Yes. Users interact (display names in leagues): Yes. Shares location: No. Digital purchases: No. Filed 2026-12-11 with gambling themes, racetrack-style betting and in-game currency ticked (bets mirror real race betting): PEGI 18, ESRB Teen, USK 16, Australia R18+. South Korea refused (GRAC review needed), so the app is unavailable there |
 | Target audience | 18 and over (simulated gambling; avoids the Families policy) |
 | News app / government / financial / health | No |
 | Data safety | Export the console's CSV first and fill only the response column. Collected, not shared, encrypted in transit, deletion in the app and at `https://pitwall.guru/privacy#delete`: email, name, user IDs, device IDs (push token), other user content (predictions, bets). Purpose: app functionality. No app-interaction data is linked to users (analytics keeps race-level totals only). No location, contacts, payment info or advertising ID |
 
-## Graphics (to make before submission)
+## Graphics
 
-- Icon 1024×1024 (iOS) and 512×512 (Play); feature graphic 1024×500, no alpha.
+- Done: Play icon 512×512 and feature graphic 1024×500 (no alpha) in
+  `graphics/`, uploaded to the Play listing draft.
+- Still to make: iOS icon 1024×1024 (no alpha, no rounded corners).
 - iPhone 6.9" screenshots 1320×2868 (3 to 10) and Play phone screenshots (2 to 8).
 - Screens, in this order: Predict (top 10 picked), league standings, live
   projected score, race results with points per pick, Home with next race.

@@ -1,0 +1,244 @@
+name: Deploy Test Site
+
+# test.pitwall.guru: the season-simulation test site (docs/SIMULATION.md).
+# Runs `dev` with the "sim" profile on the production server's test stack
+# (~/f1predict-test, API on 127.0.0.1:8090), and serves a web build with the
+# simulation bar from the same host. Production is not touched.
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'pitwall-api/**'
+      - 'common/**'
+      - 'web/**'
+      - 'tools/sim/bots.py'
+      - 'docker-compose.yml'
+      - '.github/deploy/docker-compose.test.yml.tpl'
+      - '.github/deploy/nginx-test.conf'
+      - '.github/workflows/deploy-test.yml'
+  workflow_dispatch:
+    inputs:
+      reset_season:
+        description: "Start the simulated season again (wipes the test database, after a backup)"
+        type: boolean
+        default: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/f1-predict
+
+concurrency:
+  group: test-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-image:
+    name: Build pitwall-api image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: pitwall-api/Dockerfile
+          push: true
+          # sha- tags only: :latest stays production's.
+          tags: ${{ env.IMAGE_PREFIX }}/pitwall-api:sha-${{ github.sha }}
+          cache-from: type=gha,scope=pitwall-api
+          cache-to: type=gha,mode=max,scope=pitwall-api
+
+  build-web:
+    name: Build test web app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - name: Build (test site, simulation bar on)
+        working-directory: web
+        env:
+          VITE_API_BASE_URL: https://test.pitwall.guru
+          VITE_SIM: 'true'
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-test
+          path: web/dist
+          retention-days: 3
+
+  deploy:
+    name: Deploy to test.pitwall.guru
+    runs-on: ubuntu-latest
+    needs: [build-image, build-web]
+    environment: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-test
+          path: web-dist
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          known_hosts: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+
+      - name: Configure SSH keepalives
+        run: |
+          cat >> ~/.ssh/config <<'EOF'
+          Host *
+            ServerAliveInterval 30
+            ServerAliveCountMax 20
+            ConnectTimeout 30
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Copy files to the server
+        env:
+          SHA: ${{ github.sha }}
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        run: |
+          sed -e "s|IMAGE_PREFIX|${IMAGE_PREFIX}|g" -e "s|IMAGE_TAG|sha-${SHA}|g" \
+            .github/deploy/docker-compose.test.yml.tpl > docker-compose.test.yml
+          ssh "$TARGET" 'mkdir -p ~/f1predict-test && rm -rf ~/f1predict-test/web-app.new'
+          scp docker-compose.yml docker-compose.test.yml infra/backup-db.sh \
+            .github/deploy/nginx-test.conf tools/sim/bots.py "$TARGET":~/f1predict-test/
+          scp -r web-dist "$TARGET":~/f1predict-test/web-app.new
+
+      - name: Start the simulation stack
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+          RESET: ${{ inputs.reset_season && 'true' || 'false' }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          # flock: never at the same time as the production deploy's restart
+          # step on this shared box (deploy.yml takes the same lock).
+          ssh "$TARGET" "RESET=$RESET GHCR_TOKEN=$GHCR_TOKEN GHCR_USER=$GHCR_USER bash -s" <<'SH'
+            set -euo pipefail
+            exec 9>/tmp/pitwall-deploy.lock && flock -w 1800 9
+            cd ~/f1predict-test
+            chmod +x backup-db.sh
+            DC="docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml"
+
+            # Secrets of the test stack, generated once and kept in .env.
+            touch .env
+            for key in JWT_SECRET SIM_ADMIN_PASSWORD SIM_BOT_PASSWORD; do
+              if ! grep -q "^${key}=.\+" .env; then
+                sed -i "/^${key}=/d" .env
+                echo "${key}=$(openssl rand -hex 24)" >> .env
+                echo "  ${key}: generated"
+              fi
+            done
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            $DC pull pitwall-api bots
+
+            $DC up -d --no-recreate postgres
+            for i in $(seq 1 24); do
+              docker exec f1predict-test-postgres-1 pg_isready -U f1predict >/dev/null 2>&1 && break
+              sleep 5
+            done
+            docker exec f1predict-test-postgres-1 pg_isready -U f1predict
+            PSQL="docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -tAc"
+
+            # A season replays once: start again from a fresh database when asked,
+            # and on the first deploy of the simulation (the old test data was a
+            # live season, which the replay cannot share a database with).
+            if [ "$RESET" = "true" ] || [ ! -f .sim-season ]; then
+              echo "  starting a fresh simulated season"
+              $DC stop pitwall-api bots 2>/dev/null || true
+              if [ "$($PSQL "SELECT 1 FROM pg_database WHERE datname = 'pitwall_db'")" = "1" ]; then
+                DATABASES=pitwall_db STACK_DIR=~/f1predict-test \
+                  POSTGRES_CONTAINER=f1predict-test-postgres-1 ./backup-db.sh
+                $PSQL "DROP DATABASE pitwall_db WITH (FORCE)"
+              fi
+              date -u +%FT%TZ > .sim-season
+            fi
+            [ "$($PSQL "SELECT 1 FROM pg_database WHERE datname = 'pitwall_db'")" = "1" ] \
+              || $PSQL "CREATE DATABASE pitwall_db"
+
+            $DC up -d --remove-orphans postgres pitwall-api
+            echo "  waiting for pitwall-api..."
+            for i in $(seq 1 60); do
+              curl -fsS http://127.0.0.1:8090/actuator/health >/dev/null 2>&1 && break
+              sleep 5
+            done
+            curl -fsS http://127.0.0.1:8090/actuator/health
+            echo
+
+            # Bots sign up and join their leagues, then predict whenever the clock moves.
+            # Recreated so a changed bots.py (bind-mounted) is picked up; setup is idempotent.
+            $DC up -d --force-recreate bots
+
+            # The web app: swap the new build in whole.
+            rm -rf web-app.old
+            [ -d web-app ] && mv web-app web-app.old
+            mv web-app.new web-app
+            rm -rf web-app.old
+            docker image prune -f >/dev/null
+            echo "  sim season started: $(cat .sim-season)"
+          SH
+
+      - name: Install nginx config for test.pitwall.guru
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        run: |
+          # Same safe way as the production step: back up, install, nginx -t,
+          # reload only on success. The deploy user cannot sudo on the current
+          # server, so there the file is installed once by hand (warning below).
+          ssh "$TARGET" '
+            set -uo pipefail
+            if ! sudo -n true 2>/dev/null; then
+              echo "::warning::nginx not updated (no sudo). Install ~/f1predict-test/nginx-test.conf by hand if it changed (replace DEPLOY_USER in its root path)."
+              exit 0
+            fi
+            SITE=/etc/nginx/sites-enabled/nginx-test.conf
+            OTHER=$(sudo grep -l "server_name[[:space:]]\+test\.pitwall\.guru" /etc/nginx/sites-enabled/* 2>/dev/null | grep -vx "$SITE" || true)
+            if [ -n "$OTHER" ]; then
+              echo "::warning::test.pitwall.guru is also defined in $OTHER; not touching nginx."
+              exit 0
+            fi
+            PREV=~/f1predict-test/nginx-test.conf.prev
+            TMP=$(mktemp)
+            sed "s|/home/DEPLOY_USER|$HOME|g" ~/f1predict-test/nginx-test.conf > "$TMP"
+            sudo cp -L "$SITE" "$PREV" 2>/dev/null || true
+            sudo install -m 644 "$TMP" "$SITE"; rm -f "$TMP"
+            if sudo nginx -t; then
+              sudo systemctl reload nginx && echo "  nginx: reloaded"
+            else
+              echo "::error::nginx -t failed; previous test config restored"
+              if [ -f "$PREV" ]; then sudo install -m 644 "$PREV" "$SITE"; else sudo rm -f "$SITE"; fi
+              exit 1
+            fi
+          ' || echo "::warning::test nginx step did not complete. Production is unaffected."
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://test.pitwall.guru/actuator/health || true)
+            echo "  test.pitwall.guru/actuator/health -> HTTP $code"
+            [ "$code" = "200" ] && break
+            sleep 10
+          done
+          if [ "$code" != "200" ]; then
+            echo "::warning::test.pitwall.guru is not answering yet (DNS record or nginx site missing?). The stack is running on the server."
+          fi

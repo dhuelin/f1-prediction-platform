@@ -10,6 +10,7 @@ import { HomePage } from '@/pages/HomePage'
 import { JoinPage } from '@/pages/JoinPage'
 import { LiveRaceDashboardPage } from '@/pages/LiveRaceDashboardPage'
 import { PredictPage } from '@/pages/PredictPage'
+import { PredictRedirect } from '@/pages/PredictRedirect'
 import { LeaguesPage } from '@/pages/LeaguesPage'
 import { LeagueDetailPage } from '@/pages/LeagueDetailPage'
 import { HistoryPage } from '@/pages/HistoryPage'
@@ -58,6 +59,15 @@ export const router = createBrowserRouter([
     element: (
       <Protected>
         <LiveRaceDashboardPage />
+      </Protected>
+    ),
+  },
+  // The Predict tab: redirects to the next race weekend.
+  {
+    path: '/predict',
+    element: (
+      <Protected>
+        <PredictRedirect />
       </Protected>
     ),
   },

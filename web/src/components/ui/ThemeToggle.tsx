@@ -55,7 +55,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
         'inline-flex h-9 w-9 items-center justify-center rounded-md',
         'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
         'transition-colors duration-150',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
         className,
       )}
     >

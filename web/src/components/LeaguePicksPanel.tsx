@@ -134,8 +134,8 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
           <div role="group" aria-label="Session" className="inline-flex rounded-md border border-border p-0.5">
             {(['RACE', 'SPRINT'] as const).map((st) => (
               <button key={st} type="button" aria-pressed={session === st} onClick={() => setSession(st)}
-                className={cn('min-h-9 rounded px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-f1-red',
-                  session === st ? 'bg-f1-red text-white' : 'text-text-secondary hover:text-text-primary')}>
+                className={cn('min-h-9 rounded px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
+                  session === st ? 'bg-brand-fill text-white' : 'text-text-secondary hover:text-text-primary')}>
                 {st === 'RACE' ? 'Grand Prix' : 'Sprint'}
               </button>
             ))}

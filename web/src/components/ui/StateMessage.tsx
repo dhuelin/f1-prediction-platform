@@ -1,3 +1,4 @@
+import { useT } from '@/i18n'
 import type { ReactNode } from 'react'
 import { Button } from './Button'
 import { cn } from '@/lib/utils'
@@ -9,13 +10,14 @@ export interface ErrorStateProps {
 }
 
 /** Shown when data could not be loaded. Never fall back to invented data. */
-export function ErrorState({ message = 'Something went wrong while loading.', onRetry, className }: ErrorStateProps) {
+export function ErrorState({ message, onRetry, className }: ErrorStateProps) {
+  const t = useT()
   return (
     <div className={cn('flex flex-col items-center gap-3 py-6 text-center', className)}>
-      <p role="alert" className="text-sm text-text-secondary">{message}</p>
+      <p role="alert" className="text-sm text-text-secondary">{message ?? t('common.loadError')}</p>
       {onRetry && (
         <Button variant="secondary" size="sm" onClick={onRetry}>
-          Retry
+          {t('common.retry')}
         </Button>
       )}
     </div>

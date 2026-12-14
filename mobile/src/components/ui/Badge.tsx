@@ -5,28 +5,25 @@ import { colors, radius, typography } from '@/theme/tokens'
 
 type BadgeVariant = 'default' | 'primary' | 'success' | 'warning' | 'error' | 'live'
 
+/** Tint fill with coloured text, as on the web. `live` is the one solid red badge. */
 export default function Badge({ label, variant = 'default' }: { label: string; variant?: BadgeVariant }) {
-  const { colors: c, isDark } = useTheme()
+  const { colors: c } = useTheme()
 
-  // Semantic variants use fixed brand/status colors that work in both themes.
-  // 'default' uses a theme-aware neutral so it reads correctly in light mode.
   const bg: Record<BadgeVariant, string> = {
-    default:  c.textMuted,
-    primary:  colors.primary,
-    success:  colors.success,
-    warning:  colors.warning,
-    error:    colors.errorLight,  // #B91C1C: white text 6.5:1
-    live:     colors.accent,
+    default:  c.surface3,
+    primary:  c.brandTint,
+    success:  c.successTint,
+    warning:  c.warningTint,
+    error:    c.brandTint,
+    live:     colors.primary,
   }
-  // Dark text on the light fills: white on green, amber or orange is under 3:1 (#182).
-  const dark = '#0A0A0A'
   const fg: Record<BadgeVariant, string> = {
-    default:  isDark ? dark : '#fff',
-    primary:  '#fff',
-    success:  dark,
-    warning:  dark,
-    error:    '#fff',
-    live:     dark,
+    default:  c.textSecondary,
+    primary:  c.brandText,
+    success:  c.success,
+    warning:  c.warning,
+    error:    c.error,
+    live:     '#fff',
   }
 
   return (
@@ -37,6 +34,6 @@ export default function Badge({ label, variant = 'default' }: { label: string; v
 }
 
 const styles = StyleSheet.create({
-  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, alignSelf: 'flex-start' },
-  text: { fontSize: typography.sizes.xs, fontWeight: '600' },
+  badge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.full, alignSelf: 'flex-start' },
+  text: { fontSize: typography.sizes.xs + 1, fontWeight: '600' },
 })

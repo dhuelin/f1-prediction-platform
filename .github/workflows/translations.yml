@@ -1,0 +1,29 @@
+name: Translations
+
+# Every translation complete, ICU placeholders and plural forms intact
+# (dhuelin/app-ci's shared check, POLICIES.md §7, driven by l10n.json).
+# English only for now, so today it checks that the catalogues parse; it
+# starts comparing as soon as l10n.json lists a language. Seconds on Linux.
+on:
+  pull_request:
+    paths:
+      - 'l10n.json'
+      - 'web/src/i18n/locales/**'
+      - 'mobile/src/i18n/locales/**'
+      - 'mobile/app.json'
+      - '.github/workflows/translations.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'l10n.json'
+      - 'web/src/i18n/locales/**'
+      - 'mobile/src/i18n/locales/**'
+      - 'mobile/app.json'
+      - '.github/workflows/translations.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  translations:
+    uses: dhuelin/app-ci/.github/workflows/translations.yml@v1

@@ -65,7 +65,7 @@ class ScoringOrchestratorTest {
         when(standingRepository.findDistinctLeagueIds()).thenReturn(List.of(leagueId));
         when(raceScoreRepository.findDistinctLeagueIdsByRaceId(anyString())).thenReturn(List.of());
         when(leagueClient.getMembers(leagueId)).thenReturn(List.of(new LeagueMemberData(userId, 0)));
-        when(leagueClient.getConfig(eq(leagueId), anyInt())).thenReturn(CONFIG);
+        when(leagueClient.getConfigForRace(eq(leagueId), anyString(), anyInt())).thenReturn(CONFIG);
         when(raceScoreRepository.findByUserIdAndLeagueIdAndRaceIdAndSessionType(
                 any(), any(), any(), any())).thenReturn(Optional.empty());
         when(raceScoreRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
@@ -78,7 +78,7 @@ class ScoringOrchestratorTest {
         ScoringConfigData noSprints = new ScoringConfigData(
             10, 10, List.of(new OffsetTier(1, 7), new OffsetTier(2, 2)), 1, new BigDecimal("2.0"),
             true, true, true, true, false, null);
-        when(leagueClient.getConfig(eq(leagueId), anyInt())).thenReturn(noSprints);
+        when(leagueClient.getConfigForRace(eq(leagueId), anyString(), anyInt())).thenReturn(noSprints);
         when(predictionClient.getPredictions("2026-05", "SPRINT")).thenReturn(List.of(
             new PredictionData(userId, "SPRINT", List.of("VER"), List.of(), null)));
 

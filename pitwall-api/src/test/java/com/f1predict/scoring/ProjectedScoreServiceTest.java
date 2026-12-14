@@ -57,7 +57,7 @@ class ProjectedScoreServiceTest {
             new ProximityScoreEngine(), raceScoreRepository, auth);
         when(leagueLookup.getMembers(leagueId)).thenReturn(List.of(
             new LeagueMemberData(me, 0), new LeagueMemberData(friend, 0)));
-        when(leagueLookup.getConfig(eq(leagueId), anyInt())).thenReturn(CONFIG);
+        when(leagueLookup.getConfigForRace(eq(leagueId), anyString(), anyInt())).thenReturn(CONFIG);
         when(f1DataClient.getLivePositions()).thenReturn(List.of(
             new LivePositionData(1, "VER", 1),
             new LivePositionData(4, "NOR", 2),

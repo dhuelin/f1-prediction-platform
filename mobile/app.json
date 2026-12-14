@@ -3,7 +3,7 @@
     "name": "Pitwall Guru",
     "slug": "pitwall-guru",
     "scheme": "pitwallguru",
-    "version": "1.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -17,6 +17,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "dev.huelin.pitwallguru",
       "usesAppleSignIn": true,
+      "associatedDomains": ["applinks:app.pitwall.guru", "webcredentials:app.pitwall.guru"],
       "buildNumber": "2",
       "entitlements": {
         "aps-environment": "production"
@@ -32,6 +33,15 @@
         "backgroundColor": "#0D0F11"
       },
       "package": "dev.huelin.pitwallguru",
+      "predictiveBackGestureEnabled": true,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "https", "host": "app.pitwall.guru", "pathPrefix": "/join/" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "versionCode": 1,
       "permissions": ["NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"]
     },
@@ -41,11 +51,10 @@
       [
         "expo-build-properties",
         {
-          "ios": { "deploymentTarget": "16.0" },
-          "android": { "compileSdkVersion": 35, "targetSdkVersion": 35 }
+          "ios": { "deploymentTarget": "16.4" }
         }
       ],
-      ["./plugins/withPodsDeploymentTarget", { "target": "16.0" }]
+      ["./plugins/withPodsDeploymentTarget", { "target": "16.4" }]
     ],
     "extra": {
       "eas": { "projectId": "YOUR_EAS_PROJECT_ID" }

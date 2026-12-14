@@ -1,0 +1,21 @@
+name: iOS nightly
+
+# Starts release-ios.yml on dev at night, only if the app changed since the
+# last dev build (dhuelin/app-ci ios-nightly.yml).
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-nightly
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  nightly:
+    uses: dhuelin/app-ci/.github/workflows/ios-nightly.yml@v1
+    with:
+      paths: mobile VERSION .github/workflows/release-ios.yml

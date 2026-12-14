@@ -60,8 +60,26 @@ public class LeagueLookup {
         return leagues.canView(leagueId, userId);
     }
 
-    public ScoringConfigData getConfig(UUID leagueId, int raceNumber) {
-        return leagues.getEffectiveConfig(leagueId, raceNumber)
+    /** Rules for a race, its season read from the race id ("2026-05"); see #298. */
+    public ScoringConfigData getConfigForRace(UUID leagueId, String raceId, int raceNumber) {
+        return getConfig(leagueId, seasonOf(raceId), raceNumber);
+    }
+
+    /** Season of a race id like "2026-05"; this year if it has none. */
+    static int seasonOf(String raceId) {
+        int dash = raceId == null ? -1 : raceId.indexOf('-');
+        if (dash > 0) {
+            try {
+                return Integer.parseInt(raceId.substring(0, dash));
+            } catch (NumberFormatException ignored) {
+                // fall through
+            }
+        }
+        return java.time.Year.now().getValue();
+    }
+
+    public ScoringConfigData getConfig(UUID leagueId, int season, int raceNumber) {
+        return leagues.getEffectiveConfig(leagueId, season, raceNumber)
             .map(this::toScoringConfig)
             .orElseGet(() -> {
                 log.warn("League {} has no scoring config — using defaults", leagueId);

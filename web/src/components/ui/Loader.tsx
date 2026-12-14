@@ -28,7 +28,7 @@ export function Loader({ size = 'md', className, label = 'Loading…' }: LoaderP
     >
       <span
         className={cn(
-          'block animate-spin rounded-full border-border border-t-f1-red',
+          'block animate-spin rounded-full border-border border-t-brand-fill',
           sizeClasses[size],
         )}
         aria-hidden="true"
@@ -47,7 +47,7 @@ export function FullScreenLoader({ label = 'Loading…' }: FullScreenLoaderProps
     >
       <div className="flex flex-col items-center gap-4">
         <span
-          className="block h-12 w-12 animate-spin rounded-full border-4 border-border border-t-f1-red"
+          className="block h-12 w-12 animate-spin rounded-full border-4 border-border border-t-brand-fill"
           aria-hidden="true"
         />
         <p className="text-sm text-text-secondary">{label}</p>

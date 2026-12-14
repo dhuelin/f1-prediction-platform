@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { ProjectedStanding, Standing } from './types'
+import type { MyRaceScore, ProjectedStanding, Standing } from './types'
 
 // Scoring is served under /scores, not /scoring — the old paths matched no
 // gateway route and returned the launch page with a 200.
@@ -15,6 +15,12 @@ export async function getLeagueStandings(leagueId: string): Promise<Standing[]> 
  */
 export async function getUserBalance(userId: string, leagueId: string): Promise<number> {
   const { data } = await apiClient.get<number>(`/scores/balance/${userId}/leagues/${leagueId}`)
+  return data
+}
+
+/** The signed-in user's points per race, league and session, newest first (#181). */
+export async function getMyRaceScores(): Promise<MyRaceScore[]> {
+  const { data } = await apiClient.get<MyRaceScore[]>('/scores/me/races')
   return data
 }
 

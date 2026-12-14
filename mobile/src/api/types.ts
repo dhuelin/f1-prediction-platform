@@ -147,12 +147,19 @@ export interface League {
   memberCount: number
   /** Created before the 2027 opener: shows the "Founding league" badge. */
   founding: boolean
+  /** The league every player is in; nobody administers it. */
+  global?: boolean
 }
 
 export interface CreateLeagueRequest {
   name: string
   visibility?: LeagueVisibility
+  /** Rule set (#291): decides every scoring rule; server default Classic. */
+  rules?: RuleSet
 }
+
+/** Ready-made league rules picked when creating a league (#291). */
+export type RuleSet = 'CLASSIC' | 'CASUAL' | 'EXPERT' | 'HIGH_STAKES'
 
 export interface JoinLeagueRequest {
   inviteCode: string | null
@@ -169,6 +176,8 @@ export interface LeagueMember {
 /** GET|PUT /leagues/{id}/config */
 export interface LeagueScoringConfig {
   id: string
+  /** Season of the round this version starts at (#298). */
+  effectiveFromSeason: number
   effectiveFromRace: number
   predictionDepth: number
   exactPositionPoints: number

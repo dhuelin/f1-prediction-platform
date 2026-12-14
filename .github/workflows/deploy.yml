@@ -141,11 +141,15 @@ jobs:
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          # Public OAuth client IDs (iOS, web), the same ones mobile/eas.json
-          # ships. The API accepts a token whose audience is any of them (#247).
+          # Public OAuth client IDs (iOS, web, Android Play signing, Android
+          # upload key). mobile/eas.json ships the first three; the upload-key
+          # one is for builds installed straight from CI. The API accepts a
+          # token whose audience is any of them (#247, #336).
           REQUIRED_IDS: >-
             382282955392-gqsh8v86eecgv8un4auvv3fhbe2tue90.apps.googleusercontent.com
             382282955392-9uokcpui9tieqfr4luv6j8d0opibuss6.apps.googleusercontent.com
+            382282955392-rsgivhb3tg7mmurlsh8u1lddqj9k7e78.apps.googleusercontent.com
+            382282955392-fqls2s5kaiqu29cskti6he2qc4qibrtk.apps.googleusercontent.com
         run: |
           # Adds missing IDs to GOOGLE_CLIENT_ID and keeps any already there
           # (e.g. Android). Backs the file up before the first change.

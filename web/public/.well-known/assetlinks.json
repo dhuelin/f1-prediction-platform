@@ -8,7 +8,9 @@
       "namespace": "android_app",
       "package_name": "dev.huelin.pitwallguru",
       "sha256_cert_fingerprints": [
-        "2B:CE:A4:A5:07:71:76:1B:9E:8F:5C:BF:16:02:8E:42:FA:A2:DD:04:1A:50:86:81:E1:58:8A:3F:54:C2:9D:1D"
+        "2B:CE:A4:A5:07:71:76:1B:9E:8F:5C:BF:16:02:8E:42:FA:A2:DD:04:1A:50:86:81:E1:58:8A:3F:54:C2:9D:1D",
+        "55:5C:9B:19:CA:44:33:3F:19:D7:92:FB:E4:46:27:E1:E4:7E:19:68:63:7C:72:7E:48:2E:8B:04:4C:34:D0:8D",
+        "5A:CA:4C:CC:7F:29:C3:12:FB:46:5C:A8:71:61:4C:1B:E9:AC:E9:D7:EB:23:37:5F:4B:A6:D1:85:B8:8A:A8:F6"
       ]
     }
   }

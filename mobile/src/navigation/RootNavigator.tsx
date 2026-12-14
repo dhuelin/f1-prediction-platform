@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react'
-import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native'
+import { NavigationContainer, NavigationContainerRef, type NavigationState } from '@react-navigation/native'
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ActivityIndicator, View } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { useAuthStore } from '@/store/authStore'
@@ -7,12 +8,27 @@ import AuthNavigator from './AuthNavigator'
 import AppNavigator from './AppNavigator'
 import { colors } from '@/theme/tokens'
 import { linking, handleNotificationResponse } from '@/notifications/push'
+import { useIsTestSeason, useServerStore } from '@/lib/server'
+import SimBar from '@/sim/SimBar'
+import { useSimStore } from '@/sim/simStore'
 
 export default function RootNavigator() {
   const { accessToken, isLoading, loadFromStorage } = useAuthStore()
   const navRef = useRef<NavigationContainerRef<any>>(null)
+  const insets = useSafeAreaInsets()
+  const testSeason = useIsTestSeason()
+  const { ready: simReady, version: simVersion } = useSimStore()
+  // Test season: a clock jump remounts the screens so they reload; keep the
+  // place the user was at.
+  const savedState = useRef<NavigationState | undefined>(undefined)
+  const lastVersion = useRef(simVersion)
+  if (lastVersion.current !== simVersion) {
+    savedState.current = navRef.current?.getRootState()
+    lastVersion.current = simVersion
+  }
 
-  useEffect(() => { loadFromStorage() }, [])
+  // The server choice (lib/server.ts) first: the stored tokens belong to it.
+  useEffect(() => { useServerStore.getState().load().then(loadFromStorage) }, [])
 
   useEffect(() => {
     // Handle notification tap while app is running or backgrounded
@@ -44,9 +60,28 @@ export default function RootNavigator() {
     )
   }
 
-  return (
-    <NavigationContainer ref={navRef} linking={linking}>
+  const navigator = (
+    <NavigationContainer
+      key={simVersion}
+      ref={navRef}
+      linking={simVersion === 0 ? linking : undefined}
+      initialState={simVersion === 0 ? undefined : savedState.current}
+      // Used once: a later remount (sign-out, sign-in) starts fresh.
+      onReady={() => { savedState.current = undefined }}
+    >
       {accessToken ? <AppNavigator /> : <AuthNavigator />}
     </NavigationContainer>
+  )
+
+  if (!(testSeason && accessToken)) return navigator
+
+  // The bar takes the top inset, so the screens below must not add it again.
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <SimBar />
+      <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
+        <View style={{ flex: 1 }}>{simReady ? navigator : null}</View>
+      </SafeAreaInsetsContext.Provider>
+    </View>
   )
 }

@@ -2,6 +2,7 @@ import 'react-native-gesture-handler'
 import React from 'react'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { StatusBar } from 'expo-status-bar'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
 import {
   useFonts, BarlowCondensed_600SemiBold, BarlowCondensed_700Bold, BarlowCondensed_700Bold_Italic,
 } from '@expo-google-fonts/barlow-condensed'
@@ -17,8 +18,10 @@ export default function App() {
   return (
     <I18nProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
-        <RootNavigator />
+        <SafeAreaProvider>
+          <StatusBar style={isDark ? 'light' : 'dark'} />
+          <RootNavigator />
+        </SafeAreaProvider>
       </GestureHandlerRootView>
     </I18nProvider>
   )

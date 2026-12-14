@@ -3,6 +3,8 @@ import { NavigationContainer, NavigationContainerRef, type NavigationState } fro
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ActivityIndicator, View } from 'react-native'
 import * as Notifications from 'expo-notifications'
+import * as Linking from 'expo-linking'
+import { inviteKeyOf, usePendingInvite } from '@/lib/pendingInvite'
 import { useAuthStore } from '@/store/authStore'
 import AuthNavigator from './AuthNavigator'
 import AppNavigator from './AppNavigator'
@@ -37,6 +39,37 @@ export default function RootNavigator() {
   useEffect(() => {
     void Promise.all([useServerStore.getState().load(), useThemeStore.getState().load()]).then(loadFromStorage)
   }, [])
+
+  // Invite links while signed out: keep the key for after sign-in.
+  useEffect(() => {
+    const keep = (url: string | null) => {
+      const key = inviteKeyOf(url)
+      if (!key) return
+      // Decide once the stored sign-in has loaded: signed in, the link opens
+      // the sheet by itself (linking config).
+      const decide = () => {
+        const auth = useAuthStore.getState()
+        if (auth.isLoading) { setTimeout(decide, 200); return }
+        if (!auth.accessToken) usePendingInvite.getState().set(key)
+      }
+      decide()
+    }
+    void Linking.getInitialURL().then(keep)
+    const sub = Linking.addEventListener('url', e => keep(e.url))
+    return () => sub.remove()
+  }, [])
+
+  // Signed in with an invite waiting: open the Join sheet for it.
+  const pendingInvite = usePendingInvite(s => s.code)
+  useEffect(() => {
+    if (!accessToken || !pendingInvite) return
+    const open = () => {
+      if (!navRef.current?.isReady()) { setTimeout(open, 200); return }
+      usePendingInvite.getState().set(null)
+      navRef.current.navigate('LeaguesTab', { screen: 'JoinLeague', params: { code: pendingInvite }, initial: false })
+    }
+    open()
+  }, [accessToken, pendingInvite])
 
   useEffect(() => {
     // Handle notification tap while app is running or backgrounded

@@ -14,6 +14,8 @@ import { login, loginWithApple, loginWithGoogle } from '@/api/auth'
 import { typography, spacing } from '@/theme/tokens'
 import type { AuthStackParamList } from '@/navigation/AuthNavigator'
 import { useT } from '@/i18n'
+import { haptics } from '@/lib/haptics'
+import { usePendingInvite } from '@/lib/pendingInvite'
 import Constants from 'expo-constants'
 import { useServerStore } from '@/lib/server'
 
@@ -26,6 +28,7 @@ export default function LoginScreen({ navigation }: Props) {
   const { colors } = useTheme()
   const t = useT()
   const { signIn, accountDeleted, dismissAccountDeleted } = useAuthStore()
+  const pendingInvite = usePendingInvite(s => s.code)
 
   // VoiceOver doesn't announce a view that mounts with an alert role.
   useEffect(() => {
@@ -36,6 +39,9 @@ export default function LoginScreen({ navigation }: Props) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  // Shown under the fields, not as a pop-up.
+  const [formError, setFormError] = useState<string | null>(null)
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const { choice: server, setChoice: setServer } = useServerStore()
   const versionTaps = useRef(0)
 
@@ -62,13 +68,22 @@ export default function LoginScreen({ navigation }: Props) {
   })
 
   const handleLogin = async () => {
-    if (!email || !password) { Alert.alert(t('common.error'), t('login.credentialsRequired')); return }
+    if (!email || !password) {
+      setFormError(t('login.credentialsRequired'))
+      AccessibilityInfo.announceForAccessibility(t('login.credentialsRequired'))
+      haptics.warning()
+      return
+    }
     setLoading(true)
+    setFormError(null)
     try {
       const resp = await login(email.trim().toLowerCase(), password)
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      Alert.alert(t('login.failedTitle'), e?.response?.data?.message ?? t('login.failedMessage'))
+      const message = e?.response?.data?.message ?? t('login.failedMessage')
+      setFormError(message)
+      AccessibilityInfo.announceForAccessibility(message)
+      haptics.error()
     } finally {
       setLoading(false)
     }
@@ -121,6 +136,12 @@ export default function LoginScreen({ navigation }: Props) {
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('login.tagline')}</Text>
       </View>
 
+      {pendingInvite && (
+        <View accessibilityLiveRegion="polite" style={[styles.invite, { backgroundColor: colors.surface3 }]}>
+          <Text style={{ color: colors.textPrimary, fontSize: typography.sizes.sm }}>{t('login.joinAfterSignIn')}</Text>
+        </View>
+      )}
+
       {accountDeleted && (
         <View
           accessibilityRole="alert"
@@ -144,20 +165,32 @@ export default function LoginScreen({ navigation }: Props) {
       <TextInput
         label={t('login.emailLabel')}
         value={email}
-        onChangeText={setEmail}
+        onChangeText={v => { setEmail(v); setFormError(null) }}
         autoCapitalize="none"
+        autoCorrect={false}
         keyboardType="email-address"
         autoComplete="email"
+        textContentType="username"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordRef.current?.focus()}
         placeholder={t('login.emailPlaceholder')}
       />
       <TextInput
+        ref={passwordRef}
         label={t('login.passwordLabel')}
         value={password}
-        onChangeText={setPassword}
+        onChangeText={v => { setPassword(v); setFormError(null) }}
         secureTextEntry
-        autoComplete="password"
+        autoComplete="current-password"
+        textContentType="password"
+        returnKeyType="go"
+        onSubmitEditing={handleLogin}
         placeholder="••••••••"
       />
+      {formError && (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.formError, { color: colors.error }]}>{formError}</Text>
+      )}
 
       <TouchableOpacity
         onPress={() => navigation.navigate('ForgotPassword')}
@@ -215,6 +248,8 @@ export default function LoginScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  invite: { borderRadius: 12, padding: spacing.md, marginBottom: spacing.md },
+  formError: { fontSize: typography.sizes.sm, marginTop: -4, marginBottom: spacing.sm },
   // In the wrapper's backdrop: the screen's top right corner, under the status bar.
   stripes: { position: 'absolute', right: 0, top: 0 },
   header: { marginBottom: 28, marginTop: 56 },

@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.huelin.pitwallguru",
+      "sha256_cert_fingerprints": [
+        "2B:CE:A4:A5:07:71:76:1B:9E:8F:5C:BF:16:02:8E:42:FA:A2:DD:04:1A:50:86:81:E1:58:8A:3F:54:C2:9D:1D"
+      ]
+    }
+  }
+]

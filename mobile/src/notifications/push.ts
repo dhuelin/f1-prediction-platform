@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
-import { Platform } from 'react-native'
+import { Alert, Platform } from 'react-native'
+import * as SecureStore from 'expo-secure-store'
 import type { LinkingOptions } from '@react-navigation/native'
 import apiClient from '@/api/client'
 import type { AppTabParamList } from '@/navigation/AppNavigator'
@@ -17,7 +18,9 @@ Notifications.setNotificationHandler({
 
 // ---- Deep link config (maps notification payloads to routes) ----
 export const linking: LinkingOptions<AppTabParamList> = {
-  prefixes: [Linking.createURL('/'), 'pitwallguru://'],
+  // Invite links on the web app open the app when it is installed
+  // (iOS universal links, Android App Links: app.json and web/public/.well-known).
+  prefixes: [Linking.createURL('/'), 'pitwallguru://', 'https://app.pitwall.guru'],
   config: {
     screens: {
       LeaguesTab: {
@@ -26,6 +29,7 @@ export const linking: LinkingOptions<AppTabParamList> = {
         screens: {
           Leagues: 'leagues',
           LeagueDetail: 'league/:leagueId',
+          JoinLeague: 'join/:code',
         },
       },
       Predict: {
@@ -59,13 +63,43 @@ async function registerDeviceToken(token: Notifications.DevicePushToken): Promis
   }
 }
 
+const PUSH_ASKED_KEY = 'push_prompt_asked'
+
+/**
+ * Asks once, right after the first saved prediction, when a reminder makes
+ * sense to the user: our own short question first, then the system prompt
+ * (which iOS shows only once). "Not now" leaves it for Profile and settings.
+ */
+export async function askForPushAfterPrediction(text: { title: string; body: string; yes: string; no: string }): Promise<void> {
+  try {
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync()
+    // Android reports 'denied' (canAskAgain) before the first prompt; iOS 'undetermined'.
+    if (status === 'granted' || !canAskAgain) return
+    if (await SecureStore.getItemAsync(PUSH_ASKED_KEY)) return
+    await SecureStore.setItemAsync(PUSH_ASKED_KEY, new Date().toISOString())
+    Alert.alert(text.title, text.body, [
+      { text: text.no, style: 'cancel' },
+      { text: text.yes, onPress: () => { void registerForPushNotifications({ ask: true }) } },
+    ])
+  } catch (e) {
+    console.warn('Push prompt failed:', e)
+  }
+}
+
+/** Whether pushes are allowed, and whether the system prompt can still be shown. */
+export async function getPushPermission(): Promise<{ granted: boolean; canAsk: boolean }> {
+  const { status, canAskAgain } = await Notifications.getPermissionsAsync()
+  return { granted: status === 'granted', canAsk: canAskAgain }
+}
+
 let tokenSubscription: Notifications.EventSubscription | null = null
 
 /**
- * Request push permission and register the device token with the backend.
- * Call this once after the user is authenticated.
+ * Registers the device token with the backend when pushes are allowed.
+ * Runs after sign-in and on every start without asking: the system prompt
+ * comes only with `ask`, after the first saved prediction (askForPushAfterPrediction).
  */
-export async function registerForPushNotifications(): Promise<void> {
+export async function registerForPushNotifications({ ask = false }: { ask?: boolean } = {}): Promise<void> {
   // Android 13+ shows the permission prompt only once a channel exists.
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
@@ -80,6 +114,7 @@ export async function registerForPushNotifications(): Promise<void> {
   let finalStatus = existingStatus
 
   if (existingStatus !== 'granted') {
+    if (!ask) return
     const { status } = await Notifications.requestPermissionsAsync()
     finalStatus = status
   }

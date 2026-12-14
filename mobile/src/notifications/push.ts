@@ -23,8 +23,16 @@ export const linking = {
           LeagueDetail: 'league/:leagueId',
         },
       },
-      Predict: 'predict',
-      Home: 'home',
+      Predict: {
+        screens: {
+          PredictHome: 'predict',
+        },
+      },
+      HomeTab: {
+        screens: {
+          Home: 'home',
+        },
+      },
     },
   },
 }

@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { useFocusEffect } from '@react-navigation/native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { SafeAreaView } from 'react-native-screens/experimental'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import { useRefreshControl } from '@/components/layout/ScreenWrapper'
+import { haptics } from '@/lib/haptics'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { getCurrentSeasonCalendar, getDriverStandings, getDrivers, getNextRace, getRaceResults } from '@/api/f1data'
@@ -119,7 +121,7 @@ export default function PredictScreen() {
     if (secs >= 3600) return t('predict.inHours', { hours: Math.floor(secs / 3600), minutes: Math.floor((secs % 3600) / 60) })
     return t('predict.inMinutes', { minutes: Math.floor(secs / 60) })
   }
-  const insets = useSafeAreaInsets()
+  const navigation = useNavigation()
   const userId = useAuthStore(s => s.user?.id)
   const { host: shareHost, share: shareCard, sharing } = useShareCard()
 
@@ -280,12 +282,13 @@ export default function PredictScreen() {
   const full = picks.length >= depth
 
   const addPick = (code: string) => {
+    haptics.select()
     dirty.current = true
     setFormError(null)
     setPicks(prev => (prev.length >= depth || prev.includes(code) ? prev : [...prev, code]))
   }
-  const removePick = (i: number) => { dirty.current = true; setPicks(prev => prev.filter((_, j) => j !== i)) }
-  const movePick = (from: number, to: number) => { dirty.current = true; setPicks(prev => {
+  const removePick = (i: number) => { haptics.select(); dirty.current = true; setPicks(prev => prev.filter((_, j) => j !== i)) }
+  const movePick = (from: number, to: number) => { haptics.tap(); dirty.current = true; setPicks(prev => {
     if (to < 0 || to >= prev.length) return prev
     const next = [...prev]
     const [m] = next.splice(from, 1)
@@ -337,6 +340,7 @@ export default function PredictScreen() {
   }, [stakeMax])
 
   const updateBets = (type: BetType, patch: Partial<BetsState>) => {
+    haptics.select()
     dirty.current = true
     setBets(b => ({ ...b, ...patch }))
     setBetErrors(e => ({ ...e, [type]: undefined }))
@@ -378,6 +382,7 @@ export default function PredictScreen() {
       dirty.current = false
       setShowSummary(true)
       setNotice(t('predict.saved'))
+      haptics.success()
     } catch (e) {
       const status = apiStatus(e)
       if (status === 409) {
@@ -390,8 +395,10 @@ export default function PredictScreen() {
         if (type) setBetErrors({ [type]: msg })
         setStep('bets')
         setFormError(t('predict.betsNotSaved', { reason: type ? t('predict.fixMarkedBet') : msg }))
+        haptics.error()
       } else {
         setFormError(apiMessage(e, t('predict.saveError')))
+        haptics.error()
       }
     } finally {
       setSaving(false)
@@ -411,42 +418,56 @@ export default function PredictScreen() {
     )
   }
 
-  if (loading) return <Loader />
+  // The bar carries the title (the country, as the redesign's big title; the
+  // race name stays in plain text below) and Share once there is a saved prediction.
+  const canShare = !!savedCodes && savedCodes.length > 0
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: !loadError && race && leagues.length > 0 ? race.country.toUpperCase() : t('nav.predict'),
+      headerRight: canShare
+        ? () => (
+          <Pressable
+            onPress={sharePrediction}
+            disabled={sharing}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t('predict.share')}
+            accessibilityState={{ busy: sharing, disabled: sharing }}
+            style={({ pressed }) => [styles.headerIcon, (pressed || sharing) && { opacity: 0.5 }]}
+          >
+            <Icon name="share" color={c.textPrimary} size={22} />
+          </Pressable>
+        )
+        : undefined,
+    })
+  })
 
-  // Country as the title; the race name stays in plain text below.
-  const header = (title: string, eyebrow?: string) => (
-    <View style={styles.header}>
-      <View style={{ flex: 1 }}>
-        {eyebrow && <Text maxFontSizeMultiplier={1.3} style={[styles.eyebrow, { color: c.textMuted }]}>{eyebrow}</Text>}
-        <Text style={[styles.headerTitle, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6} accessibilityRole="header">{title}</Text>
-      </View>
-      {isLocked && <Badge label={t('predict.locked')} variant="warning" />}
-      {savedCodes && savedCodes.length > 0 && (
-        <Pressable
-          onPress={sharePrediction}
-          disabled={sharing}
-          accessibilityRole="button"
-          accessibilityLabel={t('predict.share')}
-          accessibilityState={{ busy: sharing, disabled: sharing }}
-          style={({ pressed }) => [styles.headerIcon, { borderColor: c.borderStrong }, (pressed || sharing) && { opacity: 0.5 }]}
-        >
-          <Icon name="share" color={c.textPrimary} size={20} />
-        </Pressable>
-      )}
-    </View>
+  // Pull to refresh, except while editing: a reload would throw the edits away.
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshControl = useRefreshControl(
+    dirty.current ? undefined : () => { setRefreshing(true); void load().finally(() => setRefreshing(false)) },
+    refreshing,
   )
 
+  if (loading && !refreshing) return <Loader />
+  // Round and lock state above the content; the title is in the bar.
+  const header = (eyebrow?: string) => (eyebrow || isLocked) ? (
+    <View style={styles.header}>
+      {eyebrow && <Text maxFontSizeMultiplier={1.3} style={[styles.eyebrow, { flex: 1, color: c.textMuted }]}>{eyebrow}</Text>}
+      {isLocked && <Badge label={t('predict.locked')} variant="warning" />}
+    </View>
+  ) : null
+
   const stateScreen = (title: string, body: string, retry?: () => void) => (
-    <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-      {header(t('nav.predict'))}
-      <View style={styles.emptyState}>
+    <SafeAreaView edges={{ bottom: true, left: true, right: true }} style={[styles.container, { backgroundColor: c.background }]}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.emptyState} refreshControl={refreshControl}>
         <Card style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
           <Text style={[styles.emptyTitle, { color: c.textPrimary }]}>{title}</Text>
           <Text style={[styles.body, { color: c.textSecondary, textAlign: 'center' }]}>{body}</Text>
           {retry && <Button label={t('common.retry')} variant="outline" onPress={retry} style={{ marginTop: spacing.md }} />}
         </Card>
-      </View>
-    </View>
+      </ScrollView>
+    </SafeAreaView>
   )
 
   if (loadError) return stateScreen(t('predict.loadErrorTitle'), loadError, () => void load())
@@ -473,7 +494,6 @@ export default function PredictScreen() {
     l.config.predictionDepth, l.config.exactPositionPoints, l.config.inRangePoints, l.config.offsetTiers,
     l.config.betMultiplier, l.config.activeBets, l.config.sprintScoringEnabled, l.config.maxStakePerBet,
   ]))).size > 1
-  const title = race.country
   const eyebrow = isSprint ? t('predict.roundSprint', { round: race.round }) : t('predict.round', { round: race.round })
 
   // Selected is neutral (a stronger border and fill): red is for the primary action and Live.
@@ -485,7 +505,8 @@ export default function PredictScreen() {
       accessibilityRole="button"
       accessibilityState={{ selected: on, disabled: opts.disabled }}
       accessibilityLabel={opts.a11y ?? label}
-      style={[styles.chip, { borderColor: on ? c.textPrimary : c.border, backgroundColor: on ? c.surface3 : c.surface, opacity: opts.disabled ? 0.4 : 1 }]}
+      android_ripple={{ color: c.surface3 }}
+      style={({ pressed }) => [styles.chip, { borderColor: on ? c.textPrimary : c.border, backgroundColor: on || pressed ? c.surface3 : c.surface, opacity: opts.disabled ? 0.4 : 1 }]}
     >
       {on && opts.check && <Icon name="check" color={c.textPrimary} size={14} />}
       <Text maxFontSizeMultiplier={1.3} style={[opts.code ? styles.chipCode : styles.chipText, { color: on ? c.textPrimary : c.textSecondary }]}>{label}</Text>
@@ -576,9 +597,9 @@ export default function PredictScreen() {
   if (isLocked || closed || (showSummary && savedCodes)) {
     const codes = savedCodes ?? []
     return (
-      <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-        {header(title, eyebrow)}
-        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}>
+      <SafeAreaView edges={{ bottom: true, left: true, right: true }} style={[styles.container, { backgroundColor: c.background }]}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: spacing.lg }} refreshControl={refreshControl}>
+          {header(eyebrow)}
           {intro}
           <View style={styles.section}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>
@@ -612,7 +633,7 @@ export default function PredictScreen() {
           )}
         </ScrollView>
         {shareHost}
-      </View>
+      </SafeAreaView>
     )
   }
 
@@ -623,9 +644,9 @@ export default function PredictScreen() {
   const nextStep = hasBets && !onBets && full && !hasPrediction && !closed
 
   return (
-    <View style={[styles.container, { backgroundColor: c.background, paddingTop: insets.top }]}>
-      {header(title, eyebrow)}
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+    <SafeAreaView edges={{ bottom: true, left: true, right: true }} style={[styles.container, { backgroundColor: c.background }]}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={refreshControl}>
+        {header(eyebrow)}
         {intro}
 
         {hasBets && (
@@ -761,7 +782,7 @@ export default function PredictScreen() {
         )}
       </ScrollView>
 
-      <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + spacing.md }]}>
+      <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: spacing.md }]}>
         {formError && <Text style={[styles.small, { color: c.error, marginBottom: spacing.sm }]} accessibilityLiveRegion="assertive">{formError}</Text>}
         <Button
           label={closed
@@ -781,16 +802,15 @@ export default function PredictScreen() {
         )}
       </View>
       {shareHost}
-    </View>
+    </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   eyebrow: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
-  headerTitle: { fontFamily: typography.displayItalic, fontSize: 36, lineHeight: 40, textTransform: 'uppercase' },
-  headerIcon: { width: 44, height: 44, borderRadius: radius.md, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  headerIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   section: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
   sectionTitle: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', marginBottom: spacing.sm },
   body: { fontSize: 14, lineHeight: 20 },
@@ -812,7 +832,7 @@ const styles = StyleSheet.create({
   code: { width: 40, fontFamily: typography.display, fontSize: 15, letterSpacing: 0.8 },
   name: { flex: 1, fontSize: 15, fontWeight: '500' },
   iconBtn: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
-  chip: { flexDirection: 'row', gap: 4, minHeight: 44, minWidth: 56, paddingHorizontal: 12, borderWidth: 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', gap: 4, minHeight: 44, minWidth: 56, paddingHorizontal: 12, borderWidth: 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   chipText: { fontSize: 14, fontWeight: '600' },
   chipCode: { fontFamily: typography.display, fontSize: 16, letterSpacing: 0.8 },
   betTitle: { fontSize: 16, fontWeight: '600' },

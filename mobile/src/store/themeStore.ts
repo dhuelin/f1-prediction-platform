@@ -1,16 +1,28 @@
 import { create } from 'zustand'
-import { Appearance } from 'react-native'
+import * as SecureStore from 'expo-secure-store'
 
-type ColorScheme = 'dark' | 'light'
+/** What the user picked in Profile: follow the phone, or always light or dark. */
+export type ThemePreference = 'system' | 'light' | 'dark'
+
+const KEY = 'theme_preference'
 
 interface ThemeState {
-  scheme: ColorScheme
-  setScheme: (s: ColorScheme) => void
-  toggleScheme: () => void
+  preference: ThemePreference
+  setPreference: (p: ThemePreference) => void
+  /** Reads the saved choice; until then the app follows the system. */
+  load: () => Promise<void>
 }
 
-export const useThemeStore = create<ThemeState>((set, get) => ({
-  scheme: (Appearance.getColorScheme() ?? 'dark') as ColorScheme,
-  setScheme: (scheme) => set({ scheme }),
-  toggleScheme: () => set({ scheme: get().scheme === 'dark' ? 'light' : 'dark' }),
+export const useThemeStore = create<ThemeState>((set) => ({
+  preference: 'system',
+  setPreference: (preference) => {
+    set({ preference })
+    SecureStore.setItemAsync(KEY, preference).catch(() => { /* the choice still applies this session */ })
+  },
+  load: async () => {
+    try {
+      const saved = await SecureStore.getItemAsync(KEY)
+      if (saved === 'light' || saved === 'dark' || saved === 'system') set({ preference: saved })
+    } catch { /* keep following the system */ }
+  },
 }))

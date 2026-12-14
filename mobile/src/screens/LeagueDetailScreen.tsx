@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { Alert, FlatList, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Avatar, BackLink, Badge, Button, Card, Icon, Loader } from '@/components/ui'
+import ScreenWrapper, { useRefreshControl } from '@/components/layout/ScreenWrapper'
+import { Avatar, Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useTheme } from '@/hooks/useTheme'
 import { getConfig, getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
@@ -34,6 +34,7 @@ export default function LeagueDetailScreen() {
   // Standings carry user ids only; usernames come from the members endpoint.
   const [members, setMembers] = useState<LeagueMember[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState<MessageId | null>(null)
   const [leaving, setLeaving] = useState(false)
   const [config, setConfig] = useState<LeagueScoringConfig | null>(null)
@@ -62,10 +63,17 @@ export default function LeagueDetailScreen() {
       setLoadError(status === 403 ? 'league.private' : status === 404 ? 'league.notFound' : 'league.loadError')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }, [params.leagueId])
 
   useEffect(() => { load() }, [load])
+  const refreshControl = useRefreshControl(() => { setRefreshing(true); load() }, refreshing)
+
+  // The bar shows the league's name; a notification may open this screen with the id only.
+  useLayoutEffect(() => {
+    if (league) navigation.setOptions({ title: league.name })
+  }, [league, navigation])
 
   const retry = () => { setLoading(true); load() }
 
@@ -125,14 +133,11 @@ export default function LeagueDetailScreen() {
     ).catch(() => Alert.alert(t('league.shareInvite'), t('league.shareFailed', { url })))
   }
 
-  const back = <BackLink label={t('nav.leagues')} accessibilityLabel={t('league.backA11y')} onPress={backToLeagues} />
-
-  if (loading) return <ScreenWrapper>{back}<Loader /></ScreenWrapper>
+  if (loading) return <ScreenWrapper header><Loader /></ScreenWrapper>
 
   if (!league) {
     return (
-      <ScreenWrapper>
-        {back}
+      <ScreenWrapper header>
         <Card style={styles.state}>
           <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('league.unavailable')}</Text>
           <Text style={[styles.stateText, { color: c.textSecondary }]}>{t(loadError ?? 'league.loadError')}</Text>
@@ -179,6 +184,7 @@ export default function LeagueDetailScreen() {
       key={label}
       onPress={onPress}
       accessibilityRole="button"
+      android_ripple={{ color: c.surface3 }}
       style={({ pressed }) => [
         styles.navRow,
         !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
@@ -197,8 +203,6 @@ export default function LeagueDetailScreen() {
 
   const header = (
     <View>
-      {back}
-      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[styles.leagueName, { color: c.textPrimary }]}>{league.name}</Text>
       <View style={styles.metaRow}>
         <Text style={[styles.leagueMeta, { color: c.textSecondary }]}>
           {t('leagues.members', { count: league.memberCount })} · {t(league.visibility === 'PRIVATE' ? 'leagues.private' : 'leagues.public')}
@@ -321,9 +325,11 @@ export default function LeagueDetailScreen() {
   }
 
   return (
-    <ScreenWrapper padded={false}>
+    <ScreenWrapper padded={false} header>
       <FlatList
         data={listed}
+        contentInsetAdjustmentBehavior="automatic"
+        refreshControl={refreshControl}
         keyExtractor={s => s.userId}
         renderItem={renderStanding}
         ListHeaderComponent={header}
@@ -362,8 +368,7 @@ export default function LeagueDetailScreen() {
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: spacing.md, paddingBottom: 40 },
-  leagueName: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38, marginTop: 4 },
-  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginTop: 4 },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
   leagueMeta: { fontSize: 14 },
   eyebrow: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
 

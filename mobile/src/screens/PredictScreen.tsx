@@ -837,7 +837,6 @@ const styles = StyleSheet.create({
   pos: { width: 26, fontFamily: typography.displayBold, fontSize: 22, textAlign: 'center', fontVariant: ['tabular-nums'] },
   code: { width: 40, fontFamily: typography.display, fontSize: 15, letterSpacing: 0.8 },
   name: { flex: 1, fontSize: 15, fontWeight: '500' },
-  iconBtn: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   chip: { flexDirection: 'row', gap: 4, minHeight: 44, minWidth: 56, paddingHorizontal: 12, borderWidth: 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   chipText: { fontSize: 14, fontWeight: '600' },
   chipCode: { fontFamily: typography.display, fontSize: 16, letterSpacing: 0.8 },

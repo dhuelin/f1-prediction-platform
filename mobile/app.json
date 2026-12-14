@@ -17,7 +17,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "dev.huelin.pitwallguru",
       "usesAppleSignIn": true,
-      "associatedDomains": ["applinks:app.pitwall.guru"],
+      "associatedDomains": ["applinks:app.pitwall.guru", "webcredentials:app.pitwall.guru"],
       "buildNumber": "2",
       "entitlements": {
         "aps-environment": "production"

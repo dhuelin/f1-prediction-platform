@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Button, TextInput } from '@/components/ui'
@@ -10,43 +10,67 @@ import { useT } from '@/i18n'
 import { haptics } from '@/lib/haptics'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
+type LinkState = 'none' | 'loading' | 'ready' | 'broken'
+
 /**
  * "Join a league" as a sheet over the leagues list. An invite link
- * (https://app.pitwall.guru/join/<key>) opens it with the key filled in: the
- * code of a private league, or the id of a public one.
+ * (https://app.pitwall.guru/join/<key>) opens it with the key: the code of a
+ * private league or the id of a public one. Then the sheet names the league
+ * and needs one tap, like the web app's join page.
  */
 export default function JoinLeagueScreen() {
   const { colors: c } = useTheme()
   const t = useT()
   const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList, 'JoinLeague'>>()
   const { params } = useRoute<RouteProp<LeagueStackParamList, 'JoinLeague'>>()
-  const [code, setCode] = useState(params?.code ?? '')
+  const linkKey = params?.code
+  const [code, setCode] = useState(linkKey ?? '')
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
-  // From a link: which league it is, so the sheet can name it.
   const [preview, setPreview] = useState<InvitePreview | null>(null)
+  const [link, setLink] = useState<LinkState>(linkKey ? 'loading' : 'none')
+
+  // A link (also a second one while the sheet is open): look the league up.
   useEffect(() => {
-    if (!params?.code) return
+    if (!linkKey) return
     let cancelled = false
-    previewInvite(params.code).then(p => { if (!cancelled) setPreview(p) }).catch(() => { /* the code still works */ })
+    setCode(linkKey)
+    setPreview(null)
+    setError(undefined)
+    setLink('loading')
+    previewInvite(linkKey)
+      .then(p => { if (!cancelled) { setPreview(p); setLink('ready') } })
+      .catch(() => { if (!cancelled) { setLink('broken'); setCode('') } })
     return () => { cancelled = true }
-  }, [params?.code])
+  }, [linkKey])
+
+  const openLeague = (id: string, name: string) => {
+    navigation.goBack()
+    navigation.navigate('LeagueDetail', { leagueId: id, leagueName: name })
+  }
+
+  const showError = (message: string) => {
+    setError(message)
+    AccessibilityInfo.announceForAccessibility(message)
+  }
 
   const join = async () => {
-    if (!code.trim()) { setError(t('leagues.joinCodeRequired')); haptics.warning(); return }
+    const fromLink = link === 'ready' && preview !== null
+    if (!fromLink && !code.trim()) { showError(t('leagues.joinCodeRequired')); haptics.warning(); return }
     setBusy(true)
     setError(undefined)
     try {
-      // A public league's link carries its id, not a code.
-      const league = preview && preview.visibility === 'PUBLIC' && code === params?.code
+      const league = fromLink && preview.visibility === 'PUBLIC'
         ? await joinLeagueById(preview.leagueId, null)
-        : await joinLeague(code.trim().toUpperCase())
+        : await joinLeague((fromLink ? linkKey! : code).trim().toUpperCase())
       haptics.success()
-      navigation.goBack()
-      navigation.navigate('LeagueDetail', { leagueId: league.id, leagueName: league.name })
+      openLeague(league.id, league.name)
     } catch (e: unknown) {
-      const message = (e as { response?: { data?: { message?: unknown } } })?.response?.data?.message
-      setError(typeof message === 'string' && message ? message : t('leagues.joinCodeInvalid'))
+      const res = (e as { response?: { status?: number; data?: { message?: unknown } } })?.response
+      // Already in it: just open it.
+      if (res?.status === 409 && preview) { openLeague(preview.leagueId, preview.name); return }
+      const message = res?.data?.message
+      showError(typeof message === 'string' && message ? message : t('leagues.joinCodeInvalid'))
       haptics.error()
     } finally {
       setBusy(false)
@@ -56,29 +80,31 @@ export default function JoinLeagueScreen() {
   return (
     <View style={styles.sheet}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.textPrimary }]}>{t('leagues.joinTitle')}</Text>
-      {preview && (
-        <Text style={[styles.preview, { color: c.textSecondary }]}>
+      {link === 'loading' && <ActivityIndicator color={c.textSecondary} style={styles.preview} />}
+      {link === 'ready' && preview && (
+        <Text style={[styles.preview, styles.league, { color: c.textPrimary }]}>
           {t('leagues.joinPreview', { league: preview.name, count: preview.memberCount })}
         </Text>
       )}
-      {preview?.visibility !== 'PUBLIC' && (
-      <TextInput
-        label={t('leagues.inviteCode')}
-        value={code}
-        onChangeText={v => { setCode(v); setError(undefined) }}
-        autoCapitalize="characters"
-        autoCorrect={false}
-        autoFocus={!params?.code}
-        returnKeyType="go"
-        onSubmitEditing={join}
-        placeholder={t('leagues.inviteCodePlaceholder')}
-        error={error}
-      />
+      {link === 'broken' && <Text style={[styles.preview, { color: c.textSecondary }]}>{t('leagues.joinLinkBroken')}</Text>}
+      {(link === 'none' || link === 'broken') && (
+        <TextInput
+          label={t('leagues.inviteCode')}
+          value={code}
+          onChangeText={v => { setCode(v); setError(undefined) }}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoFocus
+          returnKeyType="go"
+          onSubmitEditing={join}
+          placeholder={t('leagues.inviteCodePlaceholder')}
+          error={error}
+        />
       )}
-      {preview?.visibility === 'PUBLIC' && error && (
-        <Text accessibilityRole="alert" style={[styles.preview, { color: c.error }]}>{error}</Text>
+      {link === 'ready' && error && (
+        <Text accessibilityLiveRegion="polite" style={[styles.preview, { color: c.error }]}>{error}</Text>
       )}
-      <Button label={t('leagues.join')} onPress={join} loading={busy} fullWidth />
+      <Button label={t('leagues.join')} onPress={join} loading={busy} disabled={link === 'loading'} fullWidth />
       <Button label={t('common.cancel')} onPress={() => navigation.goBack()} variant="ghost" fullWidth style={{ marginTop: spacing.sm }} />
     </View>
   )
@@ -88,4 +114,5 @@ const styles = StyleSheet.create({
   sheet: { padding: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.xl },
   title: { fontFamily: typography.displayBold, fontSize: 26, marginBottom: spacing.md },
   preview: { fontSize: typography.sizes.base, marginBottom: spacing.md },
+  league: { fontWeight: '600' },
 })

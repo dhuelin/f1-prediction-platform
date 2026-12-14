@@ -15,6 +15,7 @@ import { typography, spacing } from '@/theme/tokens'
 import type { AuthStackParamList } from '@/navigation/AuthNavigator'
 import { useT } from '@/i18n'
 import { haptics } from '@/lib/haptics'
+import { usePendingInvite } from '@/lib/pendingInvite'
 import Constants from 'expo-constants'
 import { useServerStore } from '@/lib/server'
 
@@ -27,6 +28,7 @@ export default function LoginScreen({ navigation }: Props) {
   const { colors } = useTheme()
   const t = useT()
   const { signIn, accountDeleted, dismissAccountDeleted } = useAuthStore()
+  const pendingInvite = usePendingInvite(s => s.code)
 
   // VoiceOver doesn't announce a view that mounts with an alert role.
   useEffect(() => {
@@ -66,14 +68,21 @@ export default function LoginScreen({ navigation }: Props) {
   })
 
   const handleLogin = async () => {
-    if (!email || !password) { setFormError(t('login.credentialsRequired')); haptics.warning(); return }
+    if (!email || !password) {
+      setFormError(t('login.credentialsRequired'))
+      AccessibilityInfo.announceForAccessibility(t('login.credentialsRequired'))
+      haptics.warning()
+      return
+    }
     setLoading(true)
     setFormError(null)
     try {
       const resp = await login(email.trim().toLowerCase(), password)
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      setFormError(e?.response?.data?.message ?? t('login.failedMessage'))
+      const message = e?.response?.data?.message ?? t('login.failedMessage')
+      setFormError(message)
+      AccessibilityInfo.announceForAccessibility(message)
       haptics.error()
     } finally {
       setLoading(false)
@@ -126,6 +135,12 @@ export default function LoginScreen({ navigation }: Props) {
         <View style={styles.wordmark}><Wordmark height={38} /></View>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('login.tagline')}</Text>
       </View>
+
+      {pendingInvite && (
+        <View accessibilityLiveRegion="polite" style={[styles.invite, { backgroundColor: colors.surface3 }]}>
+          <Text style={{ color: colors.textPrimary, fontSize: typography.sizes.sm }}>{t('login.joinAfterSignIn')}</Text>
+        </View>
+      )}
 
       {accountDeleted && (
         <View
@@ -233,6 +248,7 @@ export default function LoginScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  invite: { borderRadius: 12, padding: spacing.md, marginBottom: spacing.md },
   formError: { fontSize: typography.sizes.sm, marginTop: -4, marginBottom: spacing.sm },
   // In the wrapper's backdrop: the screen's top right corner, under the status bar.
   stripes: { position: 'absolute', right: 0, top: 0 },

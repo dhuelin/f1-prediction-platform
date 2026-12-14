@@ -2,11 +2,21 @@
   "applinks": {
     "details": [
       {
-        "appIDs": ["P46W22T3X8.dev.huelin.pitwallguru"],
+        "appIDs": [
+          "P46W22T3X8.dev.huelin.pitwallguru"
+        ],
         "components": [
-          { "/": "/join/*", "comment": "League invite links open the app" }
+          {
+            "/": "/join/*",
+            "comment": "League invite links open the app"
+          }
         ]
       }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "P46W22T3X8.dev.huelin.pitwallguru"
     ]
   }
 }

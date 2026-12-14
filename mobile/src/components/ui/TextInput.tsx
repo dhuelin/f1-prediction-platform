@@ -20,6 +20,7 @@ const TextInput = forwardRef<React.ComponentRef<typeof RNTextInput>, Props>(({ l
         ref={ref}
         // The visible label is a separate Text; screen readers need it on the field.
         accessibilityLabel={label}
+        accessibilityHint={error}
         placeholderTextColor={colors.textMuted}
         style={[
           styles.input,
@@ -32,7 +33,7 @@ const TextInput = forwardRef<React.ComponentRef<typeof RNTextInput>, Props>(({ l
         ]}
         {...rest}
       />
-      {error && <Text style={[styles.error, { color: colors.error }]}>{error}</Text>}
+      {error && <Text accessibilityLiveRegion="polite" style={[styles.error, { color: colors.error }]}>{error}</Text>}
     </View>
   )
 })

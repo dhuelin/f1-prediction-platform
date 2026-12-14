@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, TextInput } from '@/components/ui'
@@ -28,7 +28,15 @@ export default function RegisterScreen({ navigation }: Props) {
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const confirmRef = useRef<React.ComponentRef<typeof TextInput>>(null)
 
-  const fail = (e: typeof errors) => { setErrors(e); haptics.warning() }
+  // Errors are announced (iOS has no live regions) and the field gets focus.
+  const fail = (e: typeof errors) => {
+    setErrors(e)
+    haptics.warning()
+    const message = e.password ?? e.confirm ?? e.form
+    if (message) AccessibilityInfo.announceForAccessibility(message)
+    if (e.password) passwordRef.current?.focus()
+    else if (e.confirm) confirmRef.current?.focus()
+  }
 
   const handleRegister = async () => {
     if (!displayName || !email || !password || !confirm) { fail({ form: t('register.allRequired') }); return }
@@ -40,7 +48,9 @@ export default function RegisterScreen({ navigation }: Props) {
       const resp = await register(email.trim().toLowerCase(), password, displayName.trim())
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      setErrors({ form: `${t('register.failedTitle')}. ${e?.response?.data?.message ?? t('common.tryAgain')}` })
+      const form = t('register.failedWithReason', { reason: e?.response?.data?.message ?? t('common.tryAgain') })
+      setErrors({ form })
+      AccessibilityInfo.announceForAccessibility(form)
       haptics.error()
     } finally {
       setLoading(false)

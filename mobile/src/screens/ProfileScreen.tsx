@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react'
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useState } from 'react'
+import { Alert, AppState, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import { useFocusEffect } from '@react-navigation/native'
+import { getPushPermission, registerForPushNotifications } from '@/notifications/push'
 import { isAxiosError } from 'axios'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Avatar, Button, Loader, TextInput } from '@/components/ui'
@@ -69,6 +71,20 @@ export default function ProfileScreen() {
     }
     init()
   }, [user])
+
+  // The phone's own switch for this app: the preferences below only matter once it is on.
+  const [osPush, setOsPush] = useState<{ granted: boolean; canAsk: boolean } | null>(null)
+  const checkOsPush = useCallback(() => { getPushPermission().then(setOsPush).catch(() => setOsPush(null)) }, [])
+  useFocusEffect(checkOsPush)
+  useEffect(() => {
+    // Back from the Settings app.
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') checkOsPush() })
+    return () => sub.remove()
+  }, [checkOsPush])
+  const allowPush = () => {
+    if (osPush?.canAsk) void registerForPushNotifications({ ask: true }).finally(checkOsPush)
+    else void Linking.openSettings()
+  }
 
   const toggleNotifPref = async (key: keyof NotificationPrefs) => {
     const updated = { ...notifPrefs, [key]: !notifPrefs[key] }
@@ -236,6 +252,20 @@ export default function ProfileScreen() {
 
       <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.notifications')}</Text>
       <View style={groupStyle}>
+        {osPush && !osPush.granted && (
+          <Pressable
+            onPress={allowPush}
+            accessibilityRole="button"
+            accessibilityHint={t('profile.allowNotificationsHint')}
+            android_ripple={{ color: c.surface3 }}
+            style={({ pressed }) => [styles.row, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }, pressed && { backgroundColor: c.surfaceElevated }]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowLabel, { color: c.textPrimary, fontWeight: '600' }]}>{t('profile.allowNotifications')}</Text>
+              <Text style={{ color: c.textMuted, fontSize: 13, marginTop: 2 }}>{t('profile.allowNotificationsHint')}</Text>
+            </View>
+          </Pressable>
+        )}
         {NOTIFICATIONS.map(([key, label], i) => switchRow(t(label), notifPrefs[key], () => toggleNotifPref(key), i === 0))}
       </View>
 

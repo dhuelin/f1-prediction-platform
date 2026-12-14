@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native'
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native'
 import { NestedReorderableList, useIsActive, useReorderableDrag, type ReorderableListReorderEvent } from 'react-native-reorderable-list'
 import { Icon } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
@@ -26,9 +26,10 @@ export default function RankingList({ codes, nameOf, onMove, onRemove }: Props) 
       data={codes}
       keyExtractor={code => code}
       scrollEnabled={false}
+      shouldUpdateActiveItem
       // The drag starts after the long press that picks the row up, so a plain
       // swipe still scrolls the screen (and pull to refresh works on Android).
-      panActivateAfterLongPress={220}
+      panActivateAfterLongPress={320}
       onReorder={({ from, to }: ReorderableListReorderEvent) => { if (from !== to) onMove(from, to) }}
       renderItem={({ item, index }) => (
         <RankingRow code={item} index={index} count={codes.length} name={nameOf(item)} onMove={onMove} onRemove={onRemove} />
@@ -52,18 +53,30 @@ function RankingRow({ code, index, count, name, onMove, onRemove }: {
     { name: 'remove', label: t('predict.remove', { name }) },
   ]
   const onAction = (e: AccessibilityActionEvent) => {
-    if (e.nativeEvent.actionName === 'moveUp') onMove(index, index - 1)
-    if (e.nativeEvent.actionName === 'moveDown') onMove(index, index + 1)
-    if (e.nativeEvent.actionName === 'remove') onRemove(index)
+    const to = e.nativeEvent.actionName === 'moveUp' ? index - 1 : e.nativeEvent.actionName === 'moveDown' ? index + 1 : null
+    if (to !== null) {
+      onMove(index, to)
+      AccessibilityInfo.announceForAccessibility(t('predict.moved', { name, position: to + 1 }))
+    }
+    if (e.nativeEvent.actionName === 'remove') {
+      onRemove(index)
+      AccessibilityInfo.announceForAccessibility(t('predict.removed', { name }))
+    }
   }
-  const pickUp = () => { haptics.tap(); drag() }
+  // Screen readers reorder with the actions above: a long press from them
+  // carries no touch the list could follow, and would leave it stuck.
+  const pickUp = async () => {
+    if (await AccessibilityInfo.isScreenReaderEnabled()) return
+    haptics.tap()
+    drag()
+  }
 
   return (
     <Pressable
-      onLongPress={pickUp}
-      delayLongPress={200}
+      onLongPress={() => void pickUp()}
+      delayLongPress={250}
       accessible
-      accessibilityLabel={`${index + 1}. ${name} (${code})`}
+      accessibilityLabel={t('predict.rankingRow', { position: index + 1, name, code })}
       accessibilityActions={actions}
       onAccessibilityAction={onAction}
       style={[
@@ -76,7 +89,7 @@ function RankingRow({ code, index, count, name, onMove, onRemove }: {
       <Text maxFontSizeMultiplier={1.3} style={[styles.code, { color: c.textSecondary }]}>{code}</Text>
       <Text style={[styles.name, { color: c.textPrimary }]} numberOfLines={1}>{name}</Text>
       <Pressable
-        onPress={() => onRemove(index)}
+        onPress={() => { haptics.select(); onRemove(index) }}
         hitSlop={4}
         importantForAccessibility="no"
         accessibilityElementsHidden

@@ -73,7 +73,8 @@ const PUSH_ASKED_KEY = 'push_prompt_asked'
 export async function askForPushAfterPrediction(text: { title: string; body: string; yes: string; no: string }): Promise<void> {
   try {
     const { status, canAskAgain } = await Notifications.getPermissionsAsync()
-    if (status !== 'undetermined' || !canAskAgain) return
+    // Android reports 'denied' (canAskAgain) before the first prompt; iOS 'undetermined'.
+    if (status === 'granted' || !canAskAgain) return
     if (await SecureStore.getItemAsync(PUSH_ASKED_KEY)) return
     await SecureStore.setItemAsync(PUSH_ASKED_KEY, new Date().toISOString())
     Alert.alert(text.title, text.body, [
@@ -83,6 +84,12 @@ export async function askForPushAfterPrediction(text: { title: string; body: str
   } catch (e) {
     console.warn('Push prompt failed:', e)
   }
+}
+
+/** Whether pushes are allowed, and whether the system prompt can still be shown. */
+export async function getPushPermission(): Promise<{ granted: boolean; canAsk: boolean }> {
+  const { status, canAskAgain } = await Notifications.getPermissionsAsync()
+  return { granted: status === 'granted', canAsk: canAskAgain }
 }
 
 let tokenSubscription: Notifications.EventSubscription | null = null

@@ -21,9 +21,8 @@
   "register.allRequired": "All fields are required.",
   "register.passwordMismatch": "Passwords do not match.",
   "register.passwordTooShort": "Password must be at least 8 characters.",
-  "register.failedTitle": "Could not create the account",
+  "register.failedWithReason": "Couldn’t create your account. {reason}",
   "login.credentialsRequired": "Email and password are required",
-  "login.failedTitle": "Login Failed",
   "login.failedMessage": "Please check your credentials",
   "login.googleFailedTitle": "Google Sign-In Failed",
   "login.googleNoToken": "Could not retrieve ID token",
@@ -85,6 +84,7 @@
   "leagues.members": "{count, plural, one {# member} other {# members}}",
   "leagues.empty": "You’re not in any leagues yet.",
   "leagues.joinTitle": "Join a league",
+  "leagues.joinLinkBroken": "This invite link doesn’t work any more. Ask for a new one, or enter an invite code.",
   "leagues.joinPreview": "{league} · {count, plural, one {# member} other {# members}}",
   "leagues.inviteCode": "Invite code",
   "leagues.inviteCodePlaceholder": "ABC123",
@@ -277,6 +277,9 @@
   "predict.moveDown": "Move {name} down",
   "predict.remove": "Remove {name}",
   "predict.dragHint": "Hold a driver and drag to change the order.",
+  "predict.rankingRow": "P{position}, {name} ({code})",
+  "predict.moved": "{name} moved to P{position}",
+  "predict.removed": "{name} removed",
   "predict.drivers": "Drivers",
   "predict.pickedChip": "P{position} {code}",
   "predict.pickedLabel": "{name}, picked P{position}. Tap to remove.",
@@ -436,5 +439,8 @@
   "push.askTitle": "Remind you before it locks?",
   "push.askBody": "Get a reminder before qualifying locks your prediction, and a note when results are in. You can change this any time in Profile.",
   "push.askYes": "Turn on",
-  "push.askNo": "Not now"
+  "push.askNo": "Not now",
+  "profile.allowNotifications": "Allow notifications",
+  "profile.allowNotificationsHint": "Notifications are off for this app on this phone.",
+  "login.joinAfterSignIn": "Sign in or create an account to join the league from your invite."
 }

@@ -3,12 +3,12 @@ import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { BackLink, Button, Card, Loader, TextInput } from '@/components/ui'
+import { Button, Card, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useT, type MessageId } from '@/i18n'
 import { getConfig, updateConfig } from '@/api/leagues'
 import { getCurrentSeasonCalendar, getSeasonCalendar } from '@/api/f1data'
-import { spacing, typography } from '@/theme/tokens'
+import { colors, spacing, typography } from '@/theme/tokens'
 import type { LeagueScoringConfig } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
@@ -149,15 +149,12 @@ export default function LeagueSettingsScreen() {
     }
   }
 
-  const back = <BackLink label={t('common.back')} onPress={() => navigation.goBack()} />
-
-  if (loading) return <ScreenWrapper>{back}<Loader /></ScreenWrapper>
+  if (loading) return <ScreenWrapper header><Loader /></ScreenWrapper>
 
   if (loadError) {
     return (
-      <ScreenWrapper>
+      <ScreenWrapper header>
         <View style={{ gap: spacing.md }}>
-          {back}
           <Text style={{ color: c.textSecondary, fontSize: typography.sizes.base }}>{loadError}</Text>
           <Button label={t('common.retry')} variant="outline" onPress={() => void load()} />
         </View>
@@ -171,15 +168,19 @@ export default function LeagueSettingsScreen() {
         <Text style={{ color: c.textPrimary, fontSize: typography.sizes.base }}>{label}</Text>
         {hint && <Text style={{ color: c.textSecondary, fontSize: typography.sizes.sm, marginTop: 2 }}>{hint}</Text>}
       </View>
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} />
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        accessibilityLabel={label}
+        trackColor={{ false: c.borderStrong, true: colors.primary }}
+        ios_backgroundColor={c.borderStrong}
+      />
     </View>
   )
 
   return (
-    <ScreenWrapper padded={false}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {back}
-        <Text style={[styles.title, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} accessibilityRole="header">{t('rules.title')}</Text>
+    <ScreenWrapper padded={false} header list>
+      <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: spacing.md }}>
           {nextRace
             ? t('rules.intro', { league: params.leagueName, round: nextRace.round, race: nextRace.name })
@@ -231,7 +232,6 @@ export default function LeagueSettingsScreen() {
 
 const styles = StyleSheet.create({
   content: { padding: spacing.md, paddingBottom: 48 },
-  title: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38, marginTop: 4, marginBottom: spacing.xs },
   card: { marginBottom: spacing.md, gap: spacing.xs },
   section: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', marginBottom: spacing.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },

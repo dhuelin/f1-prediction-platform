@@ -44,7 +44,7 @@ export function useLiveRacePolling({
   leagueId,
   raceNumber,
   enabled = true,
-}: UseLiveRacePollingOptions): LiveRaceData {
+}: UseLiveRacePollingOptions): LiveRaceData & { refresh: () => Promise<void> } {
   const [data, setData] = useState<LiveRaceData>({
     positions: [],
     raceState: DEFAULT_RACE_STATE,
@@ -117,5 +117,5 @@ export function useLiveRacePolling({
     }
   }, [enabled, poll])
 
-  return data
+  return { ...data, refresh: poll }
 }

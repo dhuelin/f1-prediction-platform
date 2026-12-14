@@ -5,7 +5,8 @@ import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Avatar, Button, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
-import { useThemeStore } from '@/store/themeStore'
+import { useThemeStore, type ThemePreference } from '@/store/themeStore'
+import { haptics } from '@/lib/haptics'
 import { deleteAccount, getMe, updateProfile } from '@/api/auth'
 import apiClient from '@/api/client'
 import { radius, spacing, typography } from '@/theme/tokens'
@@ -35,6 +36,12 @@ async function updateNotificationPrefs(prefs: NotificationPrefs): Promise<void> 
   await apiClient.put('/notifications/preferences', prefs)
 }
 
+const THEMES: [ThemePreference, MessageId][] = [
+  ['system', 'profile.themeSystem'],
+  ['light', 'profile.themeLight'],
+  ['dark', 'profile.themeDark'],
+]
+
 export default function ProfileScreen() {
   const { colors: c, isDark } = useTheme()
   const t = useT()
@@ -43,7 +50,7 @@ export default function ProfileScreen() {
   const [nameDraft, setNameDraft] = useState('')
   const [savingName, setSavingName] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const { scheme, toggleScheme } = useThemeStore()
+  const { preference, setPreference } = useThemeStore()
   const [profile, setProfile] = useState<User | null>(user)
   const [loading, setLoading] = useState(!user)
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>({
@@ -161,10 +168,7 @@ export default function ProfileScreen() {
   ]
 
   return (
-    <ScreenWrapper scrollable padded>
-      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[styles.title, { color: c.textPrimary }]}>
-        {t('profile.title')}
-      </Text>
+    <ScreenWrapper scrollable padded header>
 
       {editingName ? (
         <>
@@ -192,6 +196,7 @@ export default function ProfileScreen() {
         <Pressable
           onPress={startEditName}
           accessibilityRole="button"
+          android_ripple={{ color: c.surface3 }}
           accessibilityLabel={`${t('profile.nameTitle')}, ${profile?.username ?? ''}`}
           accessibilityHint={t('profile.nameEdit')}
           style={({ pressed }) => [...groupStyle, styles.identity, pressed && { backgroundColor: c.surfaceElevated }]}
@@ -207,7 +212,26 @@ export default function ProfileScreen() {
 
       <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.appearance')}</Text>
       <View style={groupStyle}>
-        {switchRow(t('profile.darkMode'), scheme === 'dark', toggleScheme, true)}
+        <View style={styles.row}>
+          <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{t('profile.theme')}</Text>
+          {/* Like the system setting: follow the phone, or always light or dark. */}
+          <View accessibilityRole="radiogroup" accessibilityLabel={t('profile.theme')} style={[styles.segments, { backgroundColor: c.surface3 }]}>
+            {THEMES.map(([value, label]) => {
+              const on = preference === value
+              return (
+                <Pressable
+                  key={value}
+                  onPress={() => { if (!on) { haptics.select(); setPreference(value) } }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  style={[styles.segment, on && { backgroundColor: c.surface, borderColor: c.border }]}
+                >
+                  <Text maxFontSizeMultiplier={1.4} style={[styles.segmentText, { color: on ? c.textPrimary : c.textSecondary }]}>{t(label)}</Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        </View>
       </View>
 
       <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.notifications')}</Text>
@@ -220,6 +244,7 @@ export default function ProfileScreen() {
         <Pressable
           onPress={handleSignOut}
           accessibilityRole="button"
+          android_ripple={{ color: c.surface3 }}
           style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.surfaceElevated }]}
         >
           <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{t('profile.signOut')}</Text>
@@ -238,7 +263,6 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38, paddingTop: spacing.sm, marginBottom: spacing.md },
   group: { borderRadius: radius.lg, borderWidth: 1, overflow: 'hidden' },
   identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
   name: { fontFamily: typography.displayBold, fontSize: 24, lineHeight: 28 },
@@ -249,6 +273,9 @@ const styles = StyleSheet.create({
   sectionLabel: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', marginTop: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: 4 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.md, paddingVertical: 10 },
   rowLabel: { fontSize: 16, flexShrink: 1, paddingRight: spacing.sm },
+  segments: { flexDirection: 'row', borderRadius: radius.sm, padding: 2 },
+  segment: { minHeight: 44, minWidth: 56, paddingHorizontal: 10, borderRadius: radius.sm - 2, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  segmentText: { fontSize: 14, fontWeight: '600' },
   danger: { marginTop: spacing.xl, gap: spacing.sm },
   hint: { fontSize: 13, textAlign: 'center' },
   disclaimer: { fontSize: typography.sizes.xs, lineHeight: 16, textAlign: 'center', marginTop: spacing.xl, marginBottom: spacing.xl },

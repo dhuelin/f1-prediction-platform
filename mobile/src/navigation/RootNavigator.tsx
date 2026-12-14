@@ -7,6 +7,9 @@ import { useAuthStore } from '@/store/authStore'
 import AuthNavigator from './AuthNavigator'
 import AppNavigator from './AppNavigator'
 import { colors } from '@/theme/tokens'
+import { useTheme } from '@/hooks/useTheme'
+import { useThemeStore } from '@/store/themeStore'
+import { useNavigationTheme } from './theme'
 import { linking, handleNotificationResponse } from '@/notifications/push'
 import { useIsTestSeason, useServerStore } from '@/lib/server'
 import SimBar from '@/sim/SimBar'
@@ -18,6 +21,8 @@ export default function RootNavigator() {
   const insets = useSafeAreaInsets()
   const testSeason = useIsTestSeason()
   const { ready: simReady, version: simVersion } = useSimStore()
+  const { colors: c } = useTheme()
+  const navTheme = useNavigationTheme()
   // Test season: a clock jump remounts the screens so they reload; keep the
   // place the user was at.
   const savedState = useRef<NavigationState | undefined>(undefined)
@@ -28,7 +33,10 @@ export default function RootNavigator() {
   }
 
   // The server choice (lib/server.ts) first: the stored tokens belong to it.
-  useEffect(() => { useServerStore.getState().load().then(loadFromStorage) }, [])
+  // The saved theme loads with them, so the first screen already has it.
+  useEffect(() => {
+    void Promise.all([useServerStore.getState().load(), useThemeStore.getState().load()]).then(loadFromStorage)
+  }, [])
 
   useEffect(() => {
     // Handle notification tap while app is running or backgrounded
@@ -54,7 +62,7 @@ export default function RootNavigator() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: c.background }}>
         <ActivityIndicator color={colors.primary} size="large" />
       </View>
     )
@@ -64,6 +72,7 @@ export default function RootNavigator() {
     <NavigationContainer
       key={simVersion}
       ref={navRef}
+      theme={navTheme}
       linking={simVersion === 0 ? linking : undefined}
       initialState={simVersion === 0 ? undefined : savedState.current}
       // Used once: a later remount (sign-out, sign-in) starts fresh.
@@ -77,7 +86,7 @@ export default function RootNavigator() {
 
   // The bar takes the top inset, so the screens below must not add it again.
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: c.background }}>
       <SimBar />
       <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
         <View style={{ flex: 1 }}>{simReady ? navigator : null}</View>

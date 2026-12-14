@@ -38,7 +38,7 @@ export default function RegisterScreen({ navigation }: Props) {
   }
 
   return (
-    <ScreenWrapper scrollable padded>
+    <ScreenWrapper scrollable padded header>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{t('register.title')}</Text>
       </View>

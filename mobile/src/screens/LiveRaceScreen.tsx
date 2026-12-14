@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-screens/experimental'
+import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { useLiveRacePolling } from '@/hooks/useLiveRacePolling'
@@ -199,7 +201,7 @@ export default function LiveRaceScreen({ route }: Props) {
     return () => { cancelled = true }
   }, [raceId, route.params.rankedDriverCodes])
 
-  const { positions, raceState, projected, lastUpdatedAt, isLoading } = useLiveRacePolling({
+  const { positions, raceState, projected, lastUpdatedAt, isLoading, refresh } = useLiveRacePolling({
     raceId,
     leagueId,
     raceNumber,
@@ -210,12 +212,22 @@ export default function LiveRaceScreen({ route }: Props) {
   const isLive = positions.length > 0
   const league = leagues.find((l) => l.id === leagueId)
 
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshControl = useRefreshControl(() => { setRefreshing(true); void refresh().finally(() => setRefreshing(false)) }, refreshing)
+
   if (isLoading) {
     return <View style={[styles.center, { backgroundColor: c.background }]}><Loader /></View>
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={styles.content}>
+    // iOS places the content under the bars itself; Android keeps it above the tab bar.
+    <SafeAreaView edges={{ bottom: Platform.OS === 'android' }} style={{ backgroundColor: c.background }}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.background }}
+      contentContainerStyle={styles.content}
+      contentInsetAdjustmentBehavior="automatic"
+      refreshControl={refreshControl}
+    >
       {/* Scoreboard: stays dark in light mode, like the Home hero. */}
       <View style={styles.hero}>
         <Stripes size={150} style={styles.heroStripes} />
@@ -306,6 +318,7 @@ export default function LiveRaceScreen({ route }: Props) {
         </Text>
       )}
     </ScrollView>
+    </SafeAreaView>
   )
 }
 

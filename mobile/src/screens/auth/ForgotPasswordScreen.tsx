@@ -1,43 +1,67 @@
 import React, { useState } from 'react'
-import { Alert, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
+import { useNavigation } from '@react-navigation/native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { forgotPassword } from '@/api/auth'
+import { useT } from '@/i18n'
+import { haptics } from '@/lib/haptics'
+import { typography } from '@/theme/tokens'
 
 export default function ForgotPasswordScreen() {
   const { colors } = useTheme()
+  const t = useT()
+  const navigation = useNavigation()
   const [email, setEmail] = useState('')
+  const [error, setError] = useState<string | undefined>()
   const [loading, setLoading] = useState(false)
-  const [sent, setSent] = useState(false)
+  const [sentTo, setSentTo] = useState<string | null>(null)
 
   const handleSubmit = async () => {
-    if (!email) { Alert.alert('Error', 'Enter your email address'); return }
+    const address = email.trim().toLowerCase()
+    if (!address) { setError(t('recovery.emailRequired')); haptics.warning(); return }
     setLoading(true)
+    setError(undefined)
     try {
-      await forgotPassword(email.trim().toLowerCase())
-      setSent(true)
+      await forgotPassword(address)
+      setSentTo(address)
+      haptics.success()
     } catch {
-      Alert.alert('Error', 'Something went wrong. Please try again.')
+      setError(t('recovery.sendError'))
+      haptics.error()
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <ScreenWrapper padded>
+    <ScreenWrapper padded scrollable header>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Reset Password</Text>
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          {sent
-            ? 'Check your email for a reset link.'
-            : "We'll send you a link to reset your password."}
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{t('recovery.forgotTitle')}</Text>
+        <Text accessibilityLiveRegion="polite" style={[styles.subtitle, { color: colors.textSecondary }]}>
+          {sentTo ? t('recovery.sent', { email: sentTo }) : t('recovery.forgotIntro')}
         </Text>
       </View>
-      {!sent && (
+      {sentTo ? (
+        <Button label={t('recovery.backToSignIn')} variant="outline" onPress={() => navigation.goBack()} fullWidth />
+      ) : (
         <>
-          <TextInput label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" />
-          <Button label="Send Reset Link" onPress={handleSubmit} loading={loading} fullWidth />
+          <TextInput
+            label={t('login.emailLabel')}
+            value={email}
+            onChangeText={v => { setEmail(v); setError(undefined) }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
+            returnKeyType="send"
+            onSubmitEditing={handleSubmit}
+            placeholder={t('login.emailPlaceholder')}
+            error={error}
+          />
+          <Button label={t('recovery.sendLink')} onPress={handleSubmit} loading={loading} fullWidth />
         </>
       )}
     </ScreenWrapper>
@@ -45,7 +69,7 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { marginBottom: 32, marginTop: 24 },
-  title: { fontSize: 24, fontWeight: '700', marginBottom: 8 },
+  header: { marginBottom: 24, marginTop: 8 },
+  title: { fontFamily: typography.displayBold, fontSize: 30, lineHeight: 34, marginBottom: 8 },
   subtitle: { fontSize: 15, lineHeight: 22 },
 })

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
@@ -100,6 +100,8 @@ export default function HomeScreen() {
   const [snapshots, setSnapshots] = useState<LeagueSnapshot[]>([])
   const [leaguesFailed, setLeaguesFailed] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const loaded = useRef(false)
   const [error, setError] = useState(false)
   const [lockPassed, setLockPassed] = useState(false)
 
@@ -183,16 +185,20 @@ export default function HomeScreen() {
     } catch {
       setError(true)
     } finally {
+      loaded.current = true
       setLoading(false)
+      setRefreshing(false)
     }
   }
 
+  // The spinner only on the first visit; coming back refreshes in place.
   useFocusEffect(
     useCallback(() => {
-      setLoading(true)
+      if (!loaded.current) setLoading(true)
       load()
     }, [])
   )
+  const refresh = () => { setRefreshing(true); load() }
 
   const onLockExpired = useCallback(() => setLockPassed(true), [])
 
@@ -221,7 +227,7 @@ export default function HomeScreen() {
   const canPredict = !!nextRace && !liveRace && !lockPassed
 
   return (
-    <ScreenWrapper scrollable padded>
+    <ScreenWrapper scrollable padded onRefresh={refresh} refreshing={refreshing}>
       <View style={styles.brandRow}>
         <Emblem size={36} />
         <Wordmark height={20} />

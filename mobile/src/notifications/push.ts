@@ -1,7 +1,9 @@
 import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
 import { Platform } from 'react-native'
+import type { LinkingOptions } from '@react-navigation/native'
 import apiClient from '@/api/client'
+import type { AppTabParamList } from '@/navigation/AppNavigator'
 
 // ---- Foreground notification behaviour ----
 Notifications.setNotificationHandler({
@@ -14,17 +16,28 @@ Notifications.setNotificationHandler({
 })
 
 // ---- Deep link config (maps notification payloads to routes) ----
-export const linking = {
+export const linking: LinkingOptions<AppTabParamList> = {
   prefixes: [Linking.createURL('/'), 'pitwallguru://'],
   config: {
     screens: {
       LeaguesTab: {
+        // A league opened from a link still has the list behind it.
+        initialRouteName: 'Leagues',
         screens: {
+          Leagues: 'leagues',
           LeagueDetail: 'league/:leagueId',
         },
       },
-      Predict: 'predict',
-      Home: 'home',
+      Predict: {
+        screens: {
+          PredictHome: 'predict',
+        },
+      },
+      HomeTab: {
+        screens: {
+          Home: 'home',
+        },
+      },
     },
   },
 }
@@ -116,20 +129,22 @@ export function handleNotificationResponse(
 
   switch (data.type) {
     case 'PREDICTION_REMINDER':
-      navigate('Predict')
+      navigate('Predict', { screen: 'PredictHome' })
       break
     case 'RESULTS_PUBLISHED':
     case 'SCORE_AMENDED':
       if (data.leagueId) {
-        navigate('LeagueDetail', { leagueId: data.leagueId })
+        // Through the tab, so it works before the Leagues tab was ever opened,
+        // with the list behind the league for the back button.
+        navigate('LeaguesTab', { screen: 'LeagueDetail', params: { leagueId: data.leagueId }, initial: false })
       } else {
-        navigate('Home')
+        navigate('HomeTab', { screen: 'Home' })
       }
       break
     case 'RACE_START':
-      navigate('Home')
+      navigate('HomeTab', { screen: 'Home' })
       break
     default:
-      navigate('Home')
+      navigate('HomeTab', { screen: 'Home' })
   }
 }

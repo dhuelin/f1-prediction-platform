@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle
+  ActivityIndicator, Platform, Pressable, StyleSheet, Text, ViewStyle
 } from 'react-native'
 import { useTheme } from '@/hooks/useTheme'
 import { colors, radius, typography } from '@/theme/tokens'
@@ -50,9 +50,11 @@ export default function Button({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      style={[
+      // Android: the system ripple. iOS: a short dim while held, like UIButton.
+      android_ripple={{ color: variant === 'primary' ? 'rgba(255,255,255,0.24)' : c.surface3 }}
+      style={({ pressed }) => [
         styles.base,
-        { backgroundColor: bg[variant], borderColor, opacity: isDisabled ? 0.4 : 1 },
+        { backgroundColor: bg[variant], borderColor, opacity: isDisabled ? 0.4 : pressed && Platform.OS === 'ios' ? 0.7 : 1 },
         fullWidth && { alignSelf: 'stretch' },
         style,
       ]}
@@ -73,6 +75,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
+    overflow: 'hidden', // keeps the Android ripple inside the corners
   },
   label: {
     fontSize: typography.sizes.base,

@@ -1,9 +1,13 @@
+import { useColorScheme } from 'react-native'
 import { useThemeStore } from '@/store/themeStore'
 import { colors } from '@/theme/tokens'
 
 export function useTheme() {
-  const { scheme, toggleScheme } = useThemeStore()
-  const isDark = scheme === 'dark'
+  const preference = useThemeStore(s => s.preference)
+  // The phone's setting, live; a light or dark choice is also set as the
+  // system override (themeStore), so this agrees with the native parts.
+  const system = useColorScheme()
+  const isDark = preference === 'system' ? system !== 'light' : preference === 'dark'
 
   const c = {
     background:      isDark ? colors.background      : colors.backgroundLight,
@@ -33,5 +37,5 @@ export function useTheme() {
     bronze:          isDark ? colors.bronze           : colors.bronzeLight,
   }
 
-  return { isDark, colors: c, toggleScheme }
+  return { isDark, colors: c }
 }

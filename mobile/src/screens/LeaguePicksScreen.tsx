@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { BackLink, Button, Card, Icon, Loader } from '@/components/ui'
+import { RouteProp, useRoute } from '@react-navigation/native'
+import ScreenWrapper, { useRefreshControl } from '@/components/layout/ScreenWrapper'
+import { Button, Card, Icon, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { getCurrentSeasonCalendar, getRaceResults } from '@/api/f1data'
@@ -33,7 +32,6 @@ export default function LeaguePicksScreen() {
   const { colors: c } = useTheme()
   const t = useT()
   const { params } = useRoute<RoutePropType>()
-  const navigation = useNavigation<NativeStackNavigationProp<LeagueStackParamList>>()
   const userId = useAuthStore(s => s.user?.id)
 
   const [races, setRaces] = useState<Race[] | null>(null)
@@ -64,10 +62,12 @@ export default function LeaguePicksScreen() {
           .filter(r => Math.min(lockOf(r, 'RACE'), r.sprintWeekend ? lockOf(r, 'SPRINT') : Infinity) <= now)
           .sort((a, b) => b.round - a.round)
         setRaces(locked)
-        if (locked.length > 0) {
-          setRaceId(locked[0].id)
-          setSession(defaultSession(locked[0]))
-        }
+        // Keep the race the user picked across a refresh; start on the latest one.
+        setRaceId(prev => {
+          if (prev && locked.some(r => r.id === prev)) return prev
+          if (locked.length > 0) setSession(defaultSession(locked[0]))
+          return locked[0]?.id ?? null
+        })
       })
       .catch(() => { if (!cancelled) setRacesError(true) })
     return () => { cancelled = true }
@@ -117,7 +117,8 @@ export default function LeaguePicksScreen() {
     </Pressable>
   )
 
-  const back = <BackLink label={t('common.back')} onPress={() => navigation.goBack()} />
+  // The list shows its own loader, so the pull only starts a reload.
+  const refreshControl = useRefreshControl(() => setReload(n => n + 1), loading)
 
   const summary = (m: MemberPicks) => {
     const parts = [m.userId === userId ? t('picks.nameYou', { name: m.username }) : m.username]
@@ -198,6 +199,8 @@ export default function LeaguePicksScreen() {
         data={!loading && !error && picks ? picks.members : []}
         keyExtractor={m => m.userId}
         renderItem={renderMember}
+        contentInsetAdjustmentBehavior="automatic"
+        refreshControl={refreshControl}
         contentContainerStyle={styles.list}
         ListEmptyComponent={!loading && !error && picks
           ? <Text style={[styles.body, { color: c.textSecondary }]}>{t('picks.noMembers')}</Text>
@@ -233,10 +236,8 @@ export default function LeaguePicksScreen() {
   }
 
   return (
-    <ScreenWrapper padded={false}>
+    <ScreenWrapper padded={false} header list>
       <View style={styles.header}>
-        {back}
-        <Text style={[styles.title, { color: c.textPrimary }]} maxFontSizeMultiplier={1.3} accessibilityRole="header">{t('league.everyonesPicks')}</Text>
         <Text style={[styles.subtitle, { color: c.textSecondary }]} numberOfLines={1}>{params.leagueName}</Text>
       </View>
       {body}
@@ -245,8 +246,7 @@ export default function LeaguePicksScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: spacing.md, paddingTop: spacing.md, marginBottom: spacing.md },
-  title: { fontFamily: typography.displayBold, fontSize: 34, lineHeight: 38, marginTop: 4 },
+  header: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, marginBottom: spacing.md },
   subtitle: { fontSize: 14, marginTop: 2 },
   body: { fontSize: typography.sizes.base },
   small: { fontSize: typography.sizes.sm, marginTop: 8 },

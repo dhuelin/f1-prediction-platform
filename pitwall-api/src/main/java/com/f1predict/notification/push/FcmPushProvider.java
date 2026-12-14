@@ -2,6 +2,8 @@ package com.f1predict.notification.push;
 
 import com.google.api.core.ApiFutures;
 import com.google.api.core.ApiFutureCallback;
+import com.google.firebase.messaging.AndroidConfig;
+import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.Notification;
@@ -36,6 +38,11 @@ public class FcmPushProvider implements PushProvider {
             Message message = Message.builder()
                 .setToken(token)
                 .setNotification(notification)
+                // The channel the app creates (mobile/src/notifications/push.ts);
+                // without it Android files the push under "Miscellaneous".
+                .setAndroidConfig(AndroidConfig.builder()
+                    .setNotification(AndroidNotification.builder().setChannelId("default").build())
+                    .build())
                 .putAllData(data)
                 .build();
             ApiFutures.addCallback(messaging.sendAsync(message), new ApiFutureCallback<>() {

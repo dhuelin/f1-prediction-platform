@@ -80,9 +80,8 @@ export default function LeagueDetailScreen() {
   const isAdmin = !!league && league.adminUserId === userId
 
   const backToLeagues = () => {
-    // Opened from a notification there may be nothing behind this screen.
-    if (navigation.canGoBack()) navigation.goBack()
-    else navigation.navigate('Leagues')
+    // Back to the list (it is always below: the deep link and notifications put it there).
+    navigation.popTo('Leagues')
   }
 
   const doLeave = async () => {
@@ -325,7 +324,7 @@ export default function LeagueDetailScreen() {
   }
 
   return (
-    <ScreenWrapper padded={false} header>
+    <ScreenWrapper padded={false} header list>
       <FlatList
         data={listed}
         contentInsetAdjustmentBehavior="automatic"

@@ -4,7 +4,8 @@ import { colors } from '@/theme/tokens'
 
 export function useTheme() {
   const preference = useThemeStore(s => s.preference)
-  // Follows the phone's setting live unless the user picked light or dark.
+  // The phone's setting, live; a light or dark choice is also set as the
+  // system override (themeStore), so this agrees with the native parts.
   const system = useColorScheme()
   const isDark = preference === 'system' ? system !== 'light' : preference === 'dark'
 

@@ -179,7 +179,7 @@ export default function LeagueSettingsScreen() {
   )
 
   return (
-    <ScreenWrapper padded={false} header>
+    <ScreenWrapper padded={false} header list>
       <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: spacing.md }}>
           {nextRace

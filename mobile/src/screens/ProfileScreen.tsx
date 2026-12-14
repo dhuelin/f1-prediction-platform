@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, paddingHorizontal: spacing.md, paddingVertical: 10 },
   rowLabel: { fontSize: 16, flexShrink: 1, paddingRight: spacing.sm },
   segments: { flexDirection: 'row', borderRadius: radius.sm, padding: 2 },
-  segment: { minHeight: 36, minWidth: 56, paddingHorizontal: 10, borderRadius: radius.sm - 2, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  segment: { minHeight: 44, minWidth: 56, paddingHorizontal: 10, borderRadius: radius.sm - 2, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   segmentText: { fontSize: 14, fontWeight: '600' },
   danger: { marginTop: spacing.xl, gap: spacing.sm },
   hint: { fontSize: 13, textAlign: 'center' },

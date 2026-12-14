@@ -421,18 +421,23 @@ export default function PredictScreen() {
   // The bar carries the title (the country, as the redesign's big title; the
   // race name stays in plain text below) and Share once there is a saved prediction.
   const canShare = !!savedCodes && savedCodes.length > 0
+  const headerTitle = !loadError && race && leagues.length > 0 ? race.country.toUpperCase() : t('nav.predict')
+  // The bar button calls the latest share function without being rebuilt on every render.
+  const shareRef = useRef(sharePrediction)
+  shareRef.current = sharePrediction
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: !loadError && race && leagues.length > 0 ? race.country.toUpperCase() : t('nav.predict'),
+      title: headerTitle,
       headerRight: canShare
         ? () => (
           <Pressable
-            onPress={sharePrediction}
+            onPress={() => shareRef.current()}
             disabled={sharing}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={t('predict.share')}
             accessibilityState={{ busy: sharing, disabled: sharing }}
+            android_ripple={{ borderless: true, radius: 22 }}
             style={({ pressed }) => [styles.headerIcon, (pressed || sharing) && { opacity: 0.5 }]}
           >
             <Icon name="share" color={c.textPrimary} size={22} />
@@ -440,7 +445,7 @@ export default function PredictScreen() {
         )
         : undefined,
     })
-  })
+  }, [navigation, headerTitle, canShare, sharing, c.textPrimary, t])
 
   // Pull to refresh, except while editing: a reload would throw the edits away.
   const [refreshing, setRefreshing] = useState(false)

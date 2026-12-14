@@ -33,8 +33,10 @@ export default function RootNavigator() {
   }
 
   // The server choice (lib/server.ts) first: the stored tokens belong to it.
-  useEffect(() => { useServerStore.getState().load().then(loadFromStorage) }, [])
-  useEffect(() => { void useThemeStore.getState().load() }, [])
+  // The saved theme loads with them, so the first screen already has it.
+  useEffect(() => {
+    void Promise.all([useServerStore.getState().load(), useThemeStore.getState().load()]).then(loadFromStorage)
+  }, [])
 
   useEffect(() => {
     // Handle notification tap while app is running or backgrounded

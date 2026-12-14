@@ -2,6 +2,7 @@ import React from 'react'
 import { Platform } from 'react-native'
 import { createNativeBottomTabNavigator, type NativeBottomTabIcon } from '@react-navigation/bottom-tabs/unstable'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import type { NavigatorScreenParams } from '@react-navigation/native'
 import HomeScreen from '@/screens/HomeScreen'
 import LiveRaceScreen from '@/screens/LiveRaceScreen'
 import PredictScreen from '@/screens/PredictScreen'
@@ -17,10 +18,10 @@ import { useT } from '@/i18n'
 import { useRootScreenOptions, useSheetOptions, useStackScreenOptions } from './theme'
 
 export type AppTabParamList = {
-  HomeTab: undefined
-  Predict: undefined
-  LeaguesTab: undefined
-  Profile: undefined
+  HomeTab: NavigatorScreenParams<HomeStackParamList> | undefined
+  Predict: NavigatorScreenParams<PredictStackParamList> | undefined
+  LeaguesTab: NavigatorScreenParams<LeagueStackParamList> | undefined
+  Profile: NavigatorScreenParams<ProfileStackParamList> | undefined
 }
 
 export type HomeStackParamList = {
@@ -135,7 +136,7 @@ export default function AppNavigator() {
         tabBarActiveIndicatorColor: colors.surface3,
         // iOS keeps the system material (Liquid Glass on iOS 26); Android gets the surface colour.
         tabBarStyle: Platform.OS === 'android' ? { backgroundColor: colors.surface } : undefined,
-        tabBarMinimizeBehavior: 'onScrollDown',
+        tabBarMinimizeBehavior: 'never',
       }}
     >
       <Tab.Screen name="HomeTab" component={HomeStackNavigator} options={{ title: t('nav.home'), tabBarIcon: tabIcon('home') }} />

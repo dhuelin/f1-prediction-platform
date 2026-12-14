@@ -62,10 +62,12 @@ export default function LeaguePicksScreen() {
           .filter(r => Math.min(lockOf(r, 'RACE'), r.sprintWeekend ? lockOf(r, 'SPRINT') : Infinity) <= now)
           .sort((a, b) => b.round - a.round)
         setRaces(locked)
-        if (locked.length > 0) {
-          setRaceId(locked[0].id)
-          setSession(defaultSession(locked[0]))
-        }
+        // Keep the race the user picked across a refresh; start on the latest one.
+        setRaceId(prev => {
+          if (prev && locked.some(r => r.id === prev)) return prev
+          if (locked.length > 0) setSession(defaultSession(locked[0]))
+          return locked[0]?.id ?? null
+        })
       })
       .catch(() => { if (!cancelled) setRacesError(true) })
     return () => { cancelled = true }
@@ -116,7 +118,7 @@ export default function LeaguePicksScreen() {
   )
 
   // The list shows its own loader, so the pull only starts a reload.
-  const refreshControl = useRefreshControl(() => setReload(n => n + 1), false)
+  const refreshControl = useRefreshControl(() => setReload(n => n + 1), loading)
 
   const summary = (m: MemberPicks) => {
     const parts = [m.userId === userId ? t('picks.nameYou', { name: m.username }) : m.username]
@@ -234,7 +236,7 @@ export default function LeaguePicksScreen() {
   }
 
   return (
-    <ScreenWrapper padded={false} header>
+    <ScreenWrapper padded={false} header list>
       <View style={styles.header}>
         <Text style={[styles.subtitle, { color: c.textSecondary }]} numberOfLines={1}>{params.leagueName}</Text>
       </View>

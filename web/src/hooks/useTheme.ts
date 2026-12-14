@@ -1,6 +1,19 @@
 import { useEffect, useCallback } from 'react'
 import { useThemeStore, type ThemeMode } from '@/store/themeStore'
 
+/** Same values as the background token; the browser bar follows the app's theme. */
+const BAR_COLOR = { dark: '#0D0F11', light: '#F2F3F5' } as const
+
+/** Puts the theme on <html> and on the browser bar (theme-color). */
+function applyTheme(mode: 'dark' | 'light') {
+  const root = document.documentElement
+  root.classList.remove('dark', 'light')
+  root.classList.add(mode)
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
+    meta.content = BAR_COLOR[mode]
+  })
+}
+
 /**
  * Returns the current effective theme (resolved from 'system' if needed),
  * and helpers to toggle or set the theme.
@@ -20,9 +33,7 @@ export function useTheme() {
 
   // Apply class to <html> whenever resolved theme changes
   useEffect(() => {
-    const root = document.documentElement
-    root.classList.remove('dark', 'light')
-    root.classList.add(resolvedTheme)
+    applyTheme(resolvedTheme)
   }, [resolvedTheme])
 
   // Listen to system preference changes when in 'system' mode
@@ -30,11 +41,7 @@ export function useTheme() {
     if (theme !== 'system') return
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-    const handleChange = () => {
-      const root = document.documentElement
-      root.classList.remove('dark', 'light')
-      root.classList.add(mediaQuery.matches ? 'dark' : 'light')
-    }
+    const handleChange = () => applyTheme(mediaQuery.matches ? 'dark' : 'light')
 
     mediaQuery.addEventListener('change', handleChange)
     return () => mediaQuery.removeEventListener('change', handleChange)

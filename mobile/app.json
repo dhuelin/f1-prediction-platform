@@ -32,6 +32,7 @@
         "backgroundColor": "#0D0F11"
       },
       "package": "dev.huelin.pitwallguru",
+      "predictiveBackGestureEnabled": true,
       "versionCode": 1,
       "permissions": ["NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"]
     },

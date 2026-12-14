@@ -50,7 +50,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg">
+    // Safe areas (viewport-fit=cover): clear of the notch and rounded corners in landscape.
+    <div className="flex min-h-screen flex-col bg-bg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-text-primary"
@@ -58,7 +59,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         {t('nav.skipToContent')}
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-border bg-bg/90 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 border-b border-border bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between gap-4 px-4 md:h-16">
           <Link
             to="/"
@@ -154,7 +155,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       </footer>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden"
         aria-label={t('nav.main')}
       >
         {NAV_ITEMS.filter((item) => !item.desktopOnly).map((item) => (

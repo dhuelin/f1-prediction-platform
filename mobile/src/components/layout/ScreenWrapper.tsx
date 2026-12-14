@@ -16,6 +16,11 @@ interface Props {
   backdrop?: React.ReactNode
   /** The screen sits under a native header, which already takes the top inset. */
   header?: boolean
+  /**
+   * The child is a list (FlatList) with contentInsetAdjustmentBehavior
+   * "automatic": on iOS it scrolls under the tab bar like a scrollable screen.
+   */
+  list?: boolean
   /** Pull to refresh (scrollable screens). */
   onRefresh?: () => void
   refreshing?: boolean
@@ -37,18 +42,18 @@ export function useRefreshControl(onRefresh: (() => void) | undefined, refreshin
 }
 
 /**
- * The frame of a screen. On iOS a scrolling screen lets UIKit place the
- * content (`contentInsetAdjustmentBehavior`): it scrolls under the header and
- * the tab bar, and the large title collapses as it should. Elsewhere the safe
- * area view keeps content clear of the status bar, the tab bar and the
- * system bars (edge-to-edge on Android).
+ * The frame of a screen. The safe area view keeps content clear of the status
+ * bar (screens without a header) and, on Android, of the tab bar and system
+ * bars (edge-to-edge). On iOS a scrolling screen leaves the bottom to UIKit
+ * (`contentInsetAdjustmentBehavior`): content scrolls under the Liquid Glass
+ * tab bar and the large title collapses as it should.
  */
 export default function ScreenWrapper({
-  children, scrollable = false, style, padded = true, backdrop, header = false, onRefresh, refreshing,
+  children, scrollable = false, style, padded = true, backdrop, header = false, list = false, onRefresh, refreshing,
 }: Props) {
   const { colors } = useTheme()
   const refreshControl = useRefreshControl(onRefresh, refreshing)
-  const native = Platform.OS === 'ios' && scrollable
+  const native = Platform.OS === 'ios' && (scrollable || list)
   const inner = (
     <View style={[styles.inner, padded && styles.padded, style]}>
       {children}
@@ -56,7 +61,7 @@ export default function ScreenWrapper({
   )
   return (
     <SafeAreaView
-      edges={{ top: !header && !native, bottom: !native, left: true, right: true }}
+      edges={{ top: !header, bottom: !native, left: true, right: true }}
       style={[styles.safe, { backgroundColor: colors.background }]}
     >
       {backdrop && <View pointerEvents="none" style={StyleSheet.absoluteFill}>{backdrop}</View>}

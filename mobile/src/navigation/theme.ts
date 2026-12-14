@@ -62,7 +62,6 @@ export function useSheetOptions(): NativeStackNavigationOptions {
     presentation: 'formSheet',
     sheetAllowedDetents: 'fitToContents',
     sheetGrabberVisible: true,
-    sheetCornerRadius: 24,
     headerShown: false,
     contentStyle: { backgroundColor: c.surface },
   }

@@ -36,7 +36,7 @@ export default function LeaguesScreen() {
   if (loading) return <Loader />
 
   return (
-    <ScreenWrapper padded={false} header>
+    <ScreenWrapper padded={false} header list>
       <FlatList
         data={leagues}
         contentInsetAdjustmentBehavior="automatic"

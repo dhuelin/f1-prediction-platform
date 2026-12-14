@@ -511,6 +511,7 @@ jobs:
 
       - name: Post-deploy smoke test (functional)
         env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           PROD_BASE_URL: ${{ vars.PROD_BASE_URL }}
           SMOKE_RUN_ID: ${{ github.run_id }}
@@ -627,6 +628,29 @@ jobs:
           echo "$AN_STATUS" | grep -qE "^(200|404)$" || { echo "FAIL: analytics returned $AN_STATUS"; exit 1; }
 
           echo "All smoke tests passed ✓"
+
+          # The smoke account is a real account: with the global league every
+          # account is in the public standings, so remove it again, and the ones
+          # earlier deploys left behind. Deleting through the API erases their
+          # league rows too. Best effort: cleanup never fails a deploy.
+          echo "── 6. Remove smoke accounts ─────────────────────"
+          delete_account() {
+            curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 \
+              -X DELETE -H "Authorization: Bearer $1" "${BASE}/auth/me"
+          }
+          echo "  ${SMOKE_EMAIL} → HTTP $(delete_account "$TOKEN")"
+          OLD=$(ssh ${DEPLOY_USER}@${DEPLOY_HOST} "docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc \"SELECT email FROM users WHERE email ~ '^smoke-[0-9]+@pitwall[.]guru\$'\"" 2>/dev/null | tr -d '\r' || true)
+          for email in $OLD; do
+            LOGIN=$(curl -s -X POST "${BASE}/auth/login" -H "Content-Type: application/json" \
+              -d "{\"email\":\"${email}\",\"password\":\"SmokeTest1!\"}")
+            OLD_TOKEN=$(echo "$LOGIN" | grep -o '"accessToken":"[^"]*"' | sed 's/"accessToken":"//;s/"//')
+            if [ -n "$OLD_TOKEN" ]; then
+              echo "  ${email} → HTTP $(delete_account "$OLD_TOKEN")"
+            else
+              echo "::warning::could not sign in as ${email}; left in place"
+            fi
+            sleep 1   # /auth is rate limited in nginx
+          done
 
   # The test environment (test.pitwall.guru) is the season-simulation site and
   # deploys from dev: see deploy-test.yml.

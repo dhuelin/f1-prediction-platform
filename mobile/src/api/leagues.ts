@@ -28,6 +28,19 @@ export async function joinLeague(inviteCode: string): Promise<League> {
   return data
 }
 
+/** What an invite link (/join/<key>) points at; works for private codes and public league ids. */
+export interface InvitePreview {
+  leagueId: string
+  name: string
+  visibility: 'PUBLIC' | 'PRIVATE'
+  memberCount: number
+}
+
+export async function previewInvite(key: string): Promise<InvitePreview> {
+  const { data } = await apiClient.get<InvitePreview>(`/invites/${encodeURIComponent(key)}`)
+  return data
+}
+
 /** Join a league already known by id. Private leagues still require the code. */
 export async function joinLeagueById(leagueId: string, inviteCode: string | null): Promise<League> {
   const { data } = await apiClient.post<League>(`/leagues/${leagueId}/join`, { inviteCode })

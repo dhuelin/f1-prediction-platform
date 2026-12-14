@@ -16,7 +16,7 @@ import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 import { useT, type MessageId } from '@/i18n'
 import { webAppUrl } from '@/lib/server'
 
-// Invite links open the web app, which works logged out (#179).
+// Invite links open the app when it is installed (#329), else the web app, which works logged out (#179).
 
 type RoutePropType = RouteProp<LeagueStackParamList, 'LeagueDetail'>
 

@@ -20,7 +20,13 @@ const PATHS = {
   x: ['M6 6l12 12', 'M18 6 6 18'],
   arrowUp: ['M12 19V5', 'm6 11 6-6 6 6'],
   arrowDown: ['M12 5v14', 'm6 13 6 6 6-6'],
+  grip: [],
 } as const
+
+/** Icons drawn with dots (Lucide grip-vertical). */
+const DOTS: Partial<Record<keyof typeof PATHS, [number, number][]>> = {
+  grip: [[9, 5], [9, 12], [9, 19], [15, 5], [15, 12], [15, 19]],
+}
 
 export type IconName = keyof typeof PATHS
 
@@ -28,6 +34,7 @@ export default function Icon({ name, color, size = 24 }: { name: IconName; color
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no">
       {name === 'user' && <Circle cx={12} cy={8} r={4} stroke={color} strokeWidth={1.75} />}
+      {DOTS[name]?.map(([cx, cy]) => <Circle key={`${cx},${cy}`} cx={cx} cy={cy} r={1.25} fill={color} />)}
       {PATHS[name].map(d => (
         <Path key={d} d={d} stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
       ))}

@@ -17,6 +17,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "dev.huelin.pitwallguru",
       "usesAppleSignIn": true,
+      "associatedDomains": ["applinks:app.pitwall.guru"],
       "buildNumber": "2",
       "entitlements": {
         "aps-environment": "production"
@@ -33,6 +34,14 @@
       },
       "package": "dev.huelin.pitwallguru",
       "predictiveBackGestureEnabled": true,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "https", "host": "app.pitwall.guru", "pathPrefix": "/join/" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "versionCode": 1,
       "permissions": ["NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"]
     },

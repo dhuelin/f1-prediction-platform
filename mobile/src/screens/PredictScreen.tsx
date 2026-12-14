@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-screens/experimental'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { haptics } from '@/lib/haptics'
+import { askForPushAfterPrediction } from '@/notifications/push'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { getCurrentSeasonCalendar, getDriverStandings, getDrivers, getNextRace, getRaceResults } from '@/api/f1data'
@@ -15,6 +16,8 @@ import { radius, spacing, typography } from '@/theme/tokens'
 import { useT, type MessageId } from '@/i18n'
 import type { BetType, BonusBet, Driver, League, LeagueScoringConfig, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
+import RankingList from '@/components/RankingList'
+import { ScrollViewContainer } from 'react-native-reorderable-list'
 import { raceLabel, useShareCard } from '@/share/ShareCard'
 
 // Same model as the web predict page (#180): tap drivers in finishing order,
@@ -383,6 +386,10 @@ export default function PredictScreen() {
       setShowSummary(true)
       setNotice(t('predict.saved'))
       haptics.success()
+      // The moment a lock reminder makes sense: ask for notifications (once).
+      void askForPushAfterPrediction({
+        title: t('push.askTitle'), body: t('push.askBody'), yes: t('push.askYes'), no: t('push.askNo'),
+      })
     } catch (e) {
       const status = apiStatus(e)
       if (status === 409) {
@@ -650,7 +657,8 @@ export default function PredictScreen() {
 
   return (
     <SafeAreaView edges={{ bottom: true, left: true, right: true }} style={[styles.container, { backgroundColor: c.background }]}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={refreshControl}>
+      {/* A ScrollView that can hold the draggable ranking. */}
+      <ScrollViewContainer contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={refreshControl}>
         {header(eyebrow)}
         {intro}
 
@@ -673,24 +681,17 @@ export default function PredictScreen() {
                 <Text style={[styles.body, styles.dashed, { color: c.textSecondary, borderColor: c.borderStrong }]}>
                   {t('predict.emptyRanking')}
                 </Text>
-              ) : picks.map((code, i) => {
-                const name = driverByCode.get(code)?.name ?? code
-                return pickRow(code, i, (
-                  <>
-                    <Pressable style={[styles.iconBtn, { opacity: i === 0 ? 0.3 : 1 }]} onPress={() => movePick(i, i - 1)} disabled={i === 0}
-                      accessibilityRole="button" accessibilityLabel={t('predict.moveUp', { name })}>
-                      <Icon name="arrowUp" color={c.textSecondary} size={20} />
-                    </Pressable>
-                    <Pressable style={[styles.iconBtn, { opacity: i === picks.length - 1 ? 0.3 : 1 }]} onPress={() => movePick(i, i + 1)} disabled={i === picks.length - 1}
-                      accessibilityRole="button" accessibilityLabel={t('predict.moveDown', { name })}>
-                      <Icon name="arrowDown" color={c.textSecondary} size={20} />
-                    </Pressable>
-                    <Pressable style={styles.iconBtn} onPress={() => removePick(i)} accessibilityRole="button" accessibilityLabel={t('predict.remove', { name })}>
-                      <Icon name="x" color={c.textSecondary} size={20} />
-                    </Pressable>
-                  </>
-                ))
-              })}
+              ) : (
+                <RankingList
+                  codes={picks}
+                  nameOf={code => driverByCode.get(code)?.name ?? code}
+                  onMove={movePick}
+                  onRemove={removePick}
+                />
+              )}
+              {picks.length > 1 && (
+                <Text style={[styles.small, { color: c.textMuted }]}>{t('predict.dragHint')}</Text>
+              )}
               <Text style={[styles.small, { color: c.textMuted, marginTop: spacing.md, marginBottom: spacing.xs }]}>{t('predict.startFrom')}</Text>
               <View style={styles.wrap}>
                 {chip(t('predict.fromLastResult'), false, () => void startFrom('lastResult'), { disabled: !previousRace || startingFrom !== null })}
@@ -785,7 +786,7 @@ export default function PredictScreen() {
             })}
           </View>
         )}
-      </ScrollView>
+      </ScrollViewContainer>
 
       <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: spacing.md }]}>
         {formError && <Text style={[styles.small, { color: c.error, marginBottom: spacing.sm }]} accessibilityLiveRegion="assertive">{formError}</Text>}

@@ -85,6 +85,7 @@
   "leagues.members": "{count, plural, one {# member} other {# members}}",
   "leagues.empty": "You’re not in any leagues yet.",
   "leagues.joinTitle": "Join a league",
+  "leagues.joinPreview": "{league} · {count, plural, one {# member} other {# members}}",
   "leagues.inviteCode": "Invite code",
   "leagues.inviteCodePlaceholder": "ABC123",
   "leagues.join": "Join",
@@ -275,6 +276,7 @@
   "predict.moveUp": "Move {name} up",
   "predict.moveDown": "Move {name} down",
   "predict.remove": "Remove {name}",
+  "predict.dragHint": "Hold a driver and drag to change the order.",
   "predict.drivers": "Drivers",
   "predict.pickedChip": "P{position} {code}",
   "predict.pickedLabel": "{name}, picked P{position}. Tap to remove.",
@@ -430,5 +432,9 @@
   "recovery.sent": "If an account exists for {email}, we’ve sent a link to reset the password. It works for 15 minutes. Check your spam folder if it doesn’t arrive.",
   "recovery.emailRequired": "Enter your email address.",
   "recovery.sendError": "Couldn’t send the link. Please try again.",
-  "recovery.backToSignIn": "Back to Sign in"
+  "recovery.backToSignIn": "Back to Sign in",
+  "push.askTitle": "Remind you before it locks?",
+  "push.askBody": "Get a reminder before qualifying locks your prediction, and a note when results are in. You can change this any time in Profile.",
+  "push.askYes": "Turn on",
+  "push.askNo": "Not now"
 }

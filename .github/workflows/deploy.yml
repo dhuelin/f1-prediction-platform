@@ -167,6 +167,40 @@ jobs:
             echo "  GOOGLE_CLIENT_ID: '${current}' -> '${ids}'"
           SH
 
+      - name: Push credentials in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # Firebase Admin service account JSON (Android push, #336). Optional:
+          # without it the API logs pushes for Android instead of sending them.
+          FIREBASE_CREDENTIALS_JSON: ${{ secrets.FIREBASE_CREDENTIALS_JSON }}
+        run: |
+          if [ -z "$FIREBASE_CREDENTIALS_JSON" ]; then
+            echo "::notice::FIREBASE_CREDENTIALS_JSON is not set: Android push stays off (see docs/DEPLOYMENT.md)."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_CREDENTIALS_JSON" | jq -e '.type == "service_account" and (.private_key | length > 0)' > /dev/null \
+            || { echo "::error::FIREBASE_CREDENTIALS_JSON is not a service account key (JSON)"; exit 1; }
+          # One base64 line survives .env and compose untouched (the key holds
+          # \n escapes and quotes); the API decodes it. Sent on stdin, so it
+          # never shows in a process list or the log.
+          printf '%s' "$FIREBASE_CREDENTIALS_JSON" | base64 -w0 | ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd /opt/f1predict
+            value=$(cat)
+            [ -n "$value" ] || { echo "empty value"; exit 1; }
+            if grep -qxF "FIREBASE_CREDENTIALS_JSON=${value}" .env; then
+              echo "  FIREBASE_CREDENTIALS_JSON: already set"
+              exit 0
+            fi
+            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
+            tmp=$(mktemp .env.XXXXXX)
+            cp -p .env "$tmp"
+            { grep -v "^FIREBASE_CREDENTIALS_JSON=" .env || true; echo "FIREBASE_CREDENTIALS_JSON=${value}"; } > "$tmp"
+            mv "$tmp" .env
+            echo "  FIREBASE_CREDENTIALS_JSON: updated"
+          '
+
       - name: Pre-deploy backup of every database
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}

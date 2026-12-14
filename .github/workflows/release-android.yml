@@ -91,8 +91,18 @@ jobs:
         env:
           # Same numbering as iOS: run number + 100, clear of anything made by hand.
           VERSION_CODE: ${{ github.run_number }}
+          # Firebase config of the Android app (push notifications, #336).
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           npm ci
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > google-services.json
+            jq -e '[.client[].client_info.android_client_info.package_name] | index("dev.huelin.pitwallguru") != null' google-services.json > /dev/null \
+              || { echo "::error::GOOGLE_SERVICES_JSON_BASE64 is not the google-services.json of dev.huelin.pitwallguru"; exit 1; }
+            node -e "const f='./app.json', j=require(f); j.expo.android.googleServicesFile='./google-services.json'; require('fs').writeFileSync(f, JSON.stringify(j,null,2))"
+          else
+            echo "::notice::GOOGLE_SERVICES_JSON_BASE64 is not set: this build cannot receive push notifications (see docs/DEPLOYMENT.md)."
+          fi
           # Release builds bundle the JS in Gradle, where Expo reads EXPO_PUBLIC_*
           # from .env. Same values as eas.json "production".
           node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env

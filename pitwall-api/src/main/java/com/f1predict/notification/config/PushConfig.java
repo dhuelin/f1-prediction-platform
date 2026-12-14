@@ -63,7 +63,7 @@ public class PushConfig {
         }
         try {
             GoogleCredentials credentials = GoogleCredentials.fromStream(
-                new ByteArrayInputStream(fcmCredentialsJson.getBytes(StandardCharsets.UTF_8)));
+                new ByteArrayInputStream(credentialsBytes(fcmCredentialsJson)));
             FirebaseOptions options = FirebaseOptions.builder().setCredentials(credentials).build();
             FirebaseApp app;
             try {
@@ -76,5 +76,18 @@ public class PushConfig {
             log.error("Failed to initialise FCM client — falling back to no-op", e);
             return (tokens, payload) -> {};
         }
+    }
+
+    /**
+     * The service account key as raw JSON or as base64 of it. The server's
+     * {@code .env} carries base64: the JSON holds quotes and {@code \n}
+     * escapes that env files and compose would mangle.
+     */
+    static byte[] credentialsBytes(String value) {
+        String trimmed = value.strip();
+        if (trimmed.startsWith("{")) {
+            return trimmed.getBytes(StandardCharsets.UTF_8);
+        }
+        return java.util.Base64.getDecoder().decode(trimmed);
     }
 }

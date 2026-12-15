@@ -846,6 +846,6 @@ const styles = StyleSheet.create({
   stepBtn: { width: 44, height: 44, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   stepInput: { width: 60, height: 44, borderWidth: 1, borderRadius: radius.md, textAlign: 'center', fontFamily: typography.displayBold, fontSize: 20 },
   footer: { padding: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
-  emptyState: { flex: 1, justifyContent: 'center', padding: spacing.lg },
+  emptyState: { flexGrow: 1, justifyContent: 'center', padding: spacing.lg },
   emptyTitle: { fontSize: 16, fontWeight: '600', marginBottom: 4, textAlign: 'center' },
 })

@@ -1,8 +1,7 @@
 import { DarkTheme, DefaultTheme, type Theme } from '@react-navigation/native'
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack'
-import { Platform } from 'react-native'
 import { useTheme } from '@/hooks/useTheme'
-import { colors as tokens, typography } from '@/theme/tokens'
+import { colors as tokens } from '@/theme/tokens'
 
 /**
  * The navigation theme from the design tokens. Without it React Navigation
@@ -29,7 +28,6 @@ export function useNavigationTheme(): Theme {
 /**
  * Native header for every stack: the system back button (swipe back, long
  * press for history on iOS, predictive back on Android) and the screen title.
- * Tab roots add `rootScreenOptions` for the iOS large title.
  */
 export function useStackScreenOptions(): NativeStackNavigationOptions {
   const { colors: c } = useTheme()
@@ -42,17 +40,13 @@ export function useStackScreenOptions(): NativeStackNavigationOptions {
   }
 }
 
-/** iOS large title in the display font, collapsing into the bar on scroll. */
+/**
+ * Tab roots. No iOS large title: it needs the scroll view as the screen's
+ * first view, and ours sit inside safe-area and keyboard wrappers, which left
+ * an empty band and a missing title on iOS 27 (#344). Standard inline titles.
+ */
 export function useRootScreenOptions(): NativeStackNavigationOptions {
-  const { colors: c } = useTheme()
-  return Platform.OS === 'ios'
-    ? {
-        headerLargeTitle: true,
-        headerLargeTitleShadowVisible: false,
-        headerLargeStyle: { backgroundColor: c.background },
-        headerLargeTitleStyle: { fontFamily: typography.displayBold, color: c.textPrimary },
-      }
-    : {}
+  return {}
 }
 
 /** A sheet from the bottom: grabber and swipe to dismiss on iOS, a bottom sheet on Android. */

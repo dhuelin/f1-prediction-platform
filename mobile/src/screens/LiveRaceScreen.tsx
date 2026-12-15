@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { SafeAreaView } from 'react-native-screens/experimental'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
@@ -220,8 +220,8 @@ export default function LiveRaceScreen({ route }: Props) {
   }
 
   return (
-    // iOS places the content under the bars itself; Android keeps it above the tab bar.
-    <SafeAreaView edges={{ bottom: Platform.OS === 'android' }} style={{ backgroundColor: c.background }}>
+    // iOS leaves the bottom to the scroll view; Android keeps clear of the system bars.
+    <SafeAreaView edges={Platform.OS === 'android' ? ['bottom'] : []} style={{ backgroundColor: c.background }}>
     <ScrollView
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={styles.content}

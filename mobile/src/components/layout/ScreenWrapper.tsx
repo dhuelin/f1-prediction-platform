@@ -3,7 +3,7 @@ import {
   KeyboardAvoidingView, Platform, RefreshControl, ScrollView,
   StyleSheet, View, ViewStyle,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-screens/experimental'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useTheme } from '@/hooks/useTheme'
 import { colors as tokens } from '@/theme/tokens'
 
@@ -18,7 +18,7 @@ interface Props {
   header?: boolean
   /**
    * The child is a list (FlatList) with contentInsetAdjustmentBehavior
-   * "automatic": on iOS it scrolls under the tab bar like a scrollable screen.
+   * "automatic": on iOS UIKit handles its insets like a scrollable screen.
    */
   list?: boolean
   /** Pull to refresh (scrollable screens). */
@@ -43,10 +43,10 @@ export function useRefreshControl(onRefresh: (() => void) | undefined, refreshin
 
 /**
  * The frame of a screen. The safe area view keeps content clear of the status
- * bar (screens without a header) and, on Android, of the tab bar and system
- * bars (edge-to-edge). On iOS a scrolling screen leaves the bottom to UIKit
- * (`contentInsetAdjustmentBehavior`): content scrolls under the Liquid Glass
- * tab bar and the large title collapses as it should.
+ * bar (screens without a header) and of the system bars (edge-to-edge). It
+ * measures where it sits, so above the tab bar the bottom inset is 0. On iOS
+ * a scrolling screen leaves the bottom to UIKit (`contentInsetAdjustmentBehavior`),
+ * so the large title collapses as it should.
  */
 export default function ScreenWrapper({
   children, scrollable = false, style, padded = true, backdrop, header = false, list = false, onRefresh, refreshing,
@@ -61,7 +61,7 @@ export default function ScreenWrapper({
   )
   return (
     <SafeAreaView
-      edges={{ top: !header, bottom: !native, left: true, right: true }}
+      edges={[...(header ? [] : ['top' as const]), ...(native ? [] : ['bottom' as const]), 'left', 'right']}
       style={[styles.safe, { backgroundColor: colors.background }]}
     >
       {backdrop && <View pointerEvents="none" style={StyleSheet.absoluteFill}>{backdrop}</View>}

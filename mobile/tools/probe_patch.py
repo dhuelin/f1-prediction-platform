@@ -11,3 +11,4 @@ a="      HomeTab: {"
 assert a in s
 s=s.replace(a,"      Profile: { screens: { ProfileHome: 'profile' } },\n"+a,1)
 open(p,'w').write(s)
+# rerun

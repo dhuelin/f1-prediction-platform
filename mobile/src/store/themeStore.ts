@@ -8,7 +8,7 @@ export type ThemePreference = 'system' | 'light' | 'dark'
 const KEY = 'theme_preference'
 
 /**
- * The choice also goes to the system, so native parts (tab bar, headers,
+ * The choice also goes to the system, so native parts (headers,
  * sheets, alerts, keyboard, share sheet) match the app. useColorScheme()
  * then reports the override, which useTheme reads.
  */

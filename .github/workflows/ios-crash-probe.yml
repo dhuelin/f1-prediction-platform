@@ -14,6 +14,11 @@ jobs:
   simulator-launch:
     runs-on: xcode-27
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # signed-in: render the tab navigator without a sign-in (API calls fail, screens still mount).
+        mode: [signed-in]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +30,10 @@ jobs:
           sudo xcode-select -s "$xcode"
           cd mobile
           npm ci
+          if [ "${{ matrix.mode }}" = signed-in ]; then
+            sed -i '' 's/{accessToken ? <AppNavigator \/> : <AuthNavigator \/>}/{<AppNavigator \/>}/' src/navigation/RootNavigator.tsx
+            grep -n 'AppNavigator />' src/navigation/RootNavigator.tsx
+          fi
           node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env
           npx expo prebuild --platform ios --clean --no-install
           cd ios
@@ -53,5 +62,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: simulator-launch
+          name: simulator-launch-${{ matrix.mode }}
           path: out

@@ -1,6 +1,5 @@
 import React from 'react'
-import { Platform } from 'react-native'
-import { createNativeBottomTabNavigator, type NativeBottomTabIcon } from '@react-navigation/bottom-tabs/unstable'
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import type { NavigatorScreenParams } from '@react-navigation/native'
 import HomeScreen from '@/screens/HomeScreen'
@@ -14,6 +13,7 @@ import JoinLeagueScreen from '@/screens/JoinLeagueScreen'
 import CreateLeagueScreen from '@/screens/CreateLeagueScreen'
 import ProfileScreen from '@/screens/ProfileScreen'
 import { useTheme } from '@/hooks/useTheme'
+import Icon, { type IconName } from '@/components/ui/Icon'
 import { useT } from '@/i18n'
 import { useRootScreenOptions, useSheetOptions, useStackScreenOptions } from './theme'
 
@@ -51,7 +51,9 @@ export type ProfileStackParamList = {
   ProfileHome: undefined
 }
 
-const Tab = createNativeBottomTabNavigator<AppTabParamList>()
+// The JS tab bar: the native one (bottom-tabs/unstable, react-native-screens
+// 4.31) crashes at launch on iOS 27 inside UIKit's setTabs (#342).
+const Tab = createBottomTabNavigator<AppTabParamList>()
 const HomeStack = createNativeStackNavigator<HomeStackParamList>()
 const PredictStack = createNativeStackNavigator<PredictStackParamList>()
 const LeagueStack = createNativeStackNavigator<LeagueStackParamList>()
@@ -105,44 +107,28 @@ function ProfileStackNavigator() {
   )
 }
 
-// SF Symbols on iOS; on Android the app's own Lucide icons as images (tinted by the bar).
-const TAB_ICONS = {
-  home: { sf: 'house', sfOn: 'house.fill', image: require('../../assets/tabs/tab-home.png') },
-  predict: { sf: 'flag.checkered', sfOn: 'flag.checkered', image: require('../../assets/tabs/tab-flag.png') },
-  leagues: { sf: 'trophy', sfOn: 'trophy.fill', image: require('../../assets/tabs/tab-trophy.png') },
-  profile: { sf: 'person.crop.circle', sfOn: 'person.crop.circle.fill', image: require('../../assets/tabs/tab-user.png') },
-} as const
+const tabIcon = (name: IconName) =>
+  ({ color, size }: { color: string; size: number }) => <Icon name={name} color={color} size={size} />
 
-const tabIcon = (key: keyof typeof TAB_ICONS) => ({ focused }: { focused: boolean }): NativeBottomTabIcon => {
-  const icon = TAB_ICONS[key]
-  return Platform.OS === 'ios'
-    ? { type: 'sfSymbol', name: focused ? icon.sfOn : icon.sf }
-    : { type: 'image', source: icon.image }
-}
-
-/**
- * The system tab bar: Liquid Glass on iOS 26, the Material 3 navigation bar
- * on Android. Each tab is a native stack with its own header.
- */
+/** The bottom tab bar; each tab is a native stack with its own header. */
 export default function AppNavigator() {
   const { colors } = useTheme()
   const t = useT()
   return (
     <Tab.Navigator
       screenOptions={{
+        headerShown: false,
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
         // The active tab is primary text, not red: red is for the main action and Live.
         tabBarActiveTintColor: colors.textPrimary,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarActiveIndicatorColor: colors.surface3,
-        // iOS keeps the system material (Liquid Glass on iOS 26); Android gets the surface colour.
-        tabBarStyle: Platform.OS === 'android' ? { backgroundColor: colors.surface } : undefined,
-        tabBarMinimizeBehavior: 'never',
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
       }}
     >
       <Tab.Screen name="HomeTab" component={HomeStackNavigator} options={{ title: t('nav.home'), tabBarIcon: tabIcon('home') }} />
-      <Tab.Screen name="Predict" component={PredictStackNavigator} options={{ title: t('nav.predict'), tabBarIcon: tabIcon('predict') }} />
-      <Tab.Screen name="LeaguesTab" component={LeaguesStackNavigator} options={{ title: t('nav.leagues'), tabBarIcon: tabIcon('leagues') }} />
-      <Tab.Screen name="Profile" component={ProfileStackNavigator} options={{ title: t('nav.profile'), tabBarIcon: tabIcon('profile') }} />
+      <Tab.Screen name="Predict" component={PredictStackNavigator} options={{ title: t('nav.predict'), tabBarIcon: tabIcon('flag') }} />
+      <Tab.Screen name="LeaguesTab" component={LeaguesStackNavigator} options={{ title: t('nav.leagues'), tabBarIcon: tabIcon('trophy') }} />
+      <Tab.Screen name="Profile" component={ProfileStackNavigator} options={{ title: t('nav.profile'), tabBarIcon: tabIcon('user') }} />
     </Tab.Navigator>
   )
 }

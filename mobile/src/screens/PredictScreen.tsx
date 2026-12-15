@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { SafeAreaView } from 'react-native-screens/experimental'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { haptics } from '@/lib/haptics'
@@ -471,7 +471,7 @@ export default function PredictScreen() {
   ) : null
 
   const stateScreen = (title: string, body: string, retry?: () => void) => (
-    <SafeAreaView edges={{ bottom: true, left: true, right: true }} style={[styles.container, { backgroundColor: c.background }]}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.container, { backgroundColor: c.background }]}>
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.emptyState} refreshControl={refreshControl}>
         <Card style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
           <Text style={[styles.emptyTitle, { color: c.textPrimary }]}>{title}</Text>
@@ -609,7 +609,7 @@ export default function PredictScreen() {
   if (isLocked || closed || (showSummary && savedCodes)) {
     const codes = savedCodes ?? []
     return (
-      <SafeAreaView edges={{ bottom: true, left: true, right: true }} style={[styles.container, { backgroundColor: c.background }]}>
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.container, { backgroundColor: c.background }]}>
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: spacing.lg }} refreshControl={refreshControl}>
           {header(eyebrow)}
           {intro}
@@ -656,7 +656,7 @@ export default function PredictScreen() {
   const nextStep = hasBets && !onBets && full && !hasPrediction && !closed
 
   return (
-    <SafeAreaView edges={{ bottom: true, left: true, right: true }} style={[styles.container, { backgroundColor: c.background }]}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.container, { backgroundColor: c.background }]}>
       {/* A ScrollView that can hold the draggable ranking. */}
       <ScrollViewContainer contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={refreshControl}>
         {header(eyebrow)}

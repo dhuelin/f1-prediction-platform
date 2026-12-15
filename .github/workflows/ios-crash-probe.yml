@@ -31,10 +31,7 @@ jobs:
           sudo xcode-select -s "$xcode"
           cd mobile
           npm ci
-          if [ "${{ matrix.mode }}" = signed-in ]; then
-            sed -i '' 's/{accessToken ? <AppNavigator \/> : <AuthNavigator \/>}/{<AppNavigator \/>}/' src/navigation/RootNavigator.tsx
-            grep -n 'AppNavigator />' src/navigation/RootNavigator.tsx
-          fi
+          python3 tools/probe_patch.py
           node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env
           npx expo prebuild --platform ios --clean --no-install
           cd ios
@@ -51,8 +48,13 @@ jobs:
           xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$app"
           (xcrun simctl launch --console-pty "$udid" dev.huelin.pitwallguru > out/console.txt 2>&1 &)
-          sleep 45
-          xcrun simctl io "$udid" screenshot out/screen.png || true
+          xcrun simctl ui "$udid" appearance dark
+          sleep 40
+          xcrun simctl io "$udid" screenshot out/home.png || true
+          for t in leagues predict profile; do
+            xcrun simctl openurl "$udid" "pitwallguru://$t"; sleep 12
+            xcrun simctl io "$udid" screenshot out/$t.png || true
+          done
           xcrun simctl spawn "$udid" launchctl list | grep -i pitwall > out/running.txt || echo "NOT RUNNING" > out/running.txt
           cat out/running.txt
           xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "PitwallGuru" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "exception")' > out/log.txt || true

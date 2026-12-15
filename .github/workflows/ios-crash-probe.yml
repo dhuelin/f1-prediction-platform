@@ -1,0 +1,57 @@
+name: iOS crash probe
+
+# Temporary diagnostics for the iOS crash in build 107 (not for merge):
+# builds the app for the simulator (no signing, no secrets) and launches it
+# to catch a crash at start.
+on:
+  push:
+    branches: [bugfix/ios-crash-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  simulator-launch:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Release for the simulator
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app | grep -v -i -E 'beta|rc' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          cd mobile
+          npm ci
+          node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env
+          npx expo prebuild --platform ios --clean --no-install
+          cd ios
+          LANG=en_US.UTF-8 pod install
+          set -o pipefail
+          xcodebuild -workspace PitwallGuru.xcworkspace -scheme PitwallGuru -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build | tail -30
+      - name: Launch and collect
+        run: |
+          mkdir -p out
+          app=$(ls -d mobile/ios/build/Build/Products/Release-iphonesimulator/PitwallGuru.app)
+          udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d, reverse=True) for x in d[k] if x['name'].startswith('iPhone')][0])")
+          xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          (xcrun simctl launch --console-pty "$udid" dev.huelin.pitwallguru > out/console.txt 2>&1 &)
+          sleep 45
+          xcrun simctl io "$udid" screenshot out/screen.png || true
+          xcrun simctl spawn "$udid" launchctl list | grep -i pitwall > out/running.txt || echo "NOT RUNNING" > out/running.txt
+          cat out/running.txt
+          xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "PitwallGuru" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "exception")' > out/log.txt || true
+          tail -80 out/log.txt
+          cp ~/Library/Logs/DiagnosticReports/*PitwallGuru* out/ 2>/dev/null || true
+          ls out; head -150 out/*.ips 2>/dev/null || true
+          tail -60 out/console.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-launch
+          path: out

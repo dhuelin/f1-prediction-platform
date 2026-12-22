@@ -47,6 +47,13 @@ export const linking: LinkingOptions<AppTabParamList> = {
   },
 }
 
+let registration: { ok: boolean; at: Date } | null = null
+
+/** The outcome of the last registration since the app started, for debug mode. */
+export function lastPushRegistration() {
+  return registration
+}
+
 /**
  * Sends a native device token to the backend. pitwall-api pushes straight to
  * APNs and FCM, which only accept native tokens: an Expo push token
@@ -59,7 +66,9 @@ async function registerDeviceToken(token: Notifications.DevicePushToken): Promis
       token: String(token.data),
       platform: token.type === 'ios' ? 'APNS' : 'FCM',
     })
+    registration = { ok: true, at: new Date() }
   } catch (e) {
+    registration = { ok: false, at: new Date() }
     console.warn('Failed to register push token:', e)
   }
 }
@@ -163,6 +172,7 @@ export async function registerForPushNotifications({ ask = false }: { ask?: bool
 export async function unregisterPushNotifications(signal?: AbortSignal): Promise<void> {
   tokenSubscription?.remove()
   tokenSubscription = null
+  registration = null
   try {
     const { status } = await Notifications.getPermissionsAsync()
     if (status !== 'granted') return

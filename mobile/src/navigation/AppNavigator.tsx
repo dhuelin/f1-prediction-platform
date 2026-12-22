@@ -12,6 +12,7 @@ import LeaguePicksScreen from '@/screens/LeaguePicksScreen'
 import JoinLeagueScreen from '@/screens/JoinLeagueScreen'
 import CreateLeagueScreen from '@/screens/CreateLeagueScreen'
 import ProfileScreen from '@/screens/ProfileScreen'
+import DebugScreen from '@/screens/DebugScreen'
 import { useTheme } from '@/hooks/useTheme'
 import Icon, { type IconName } from '@/components/ui/Icon'
 import { useT } from '@/i18n'
@@ -49,6 +50,7 @@ export type LeagueStackParamList = {
 
 export type ProfileStackParamList = {
   ProfileHome: undefined
+  Debug: undefined
 }
 
 // The JS tab bar: the native one (bottom-tabs/unstable, react-native-screens
@@ -103,6 +105,7 @@ function ProfileStackNavigator() {
   return (
     <ProfileStack.Navigator screenOptions={useStackScreenOptions()}>
       <ProfileStack.Screen name="ProfileHome" component={ProfileScreen} options={{ ...root, title: t('profile.title') }} />
+      <ProfileStack.Screen name="Debug" component={DebugScreen} options={{ title: t('debug.title') }} />
     </ProfileStack.Navigator>
   )
 }

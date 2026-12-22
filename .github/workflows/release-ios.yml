@@ -46,6 +46,8 @@ jobs:
         # Release builds bundle the JS during the archive, where Expo reads
         # EXPO_PUBLIC_* from .env. Same values as eas.json "production".
         node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env
+        # Shown in the app's debug mode (#350).
+        echo "EXPO_PUBLIC_COMMIT=$(git rev-parse --short HEAD)" >> .env
         npx expo prebuild --platform ios --clean --no-install
         # Let xcodebuild's CURRENT_PROJECT_VERSION set the build number.
         plutil -replace CFBundleVersion -string '$(CURRENT_PROJECT_VERSION)' ios/PitwallGuru/Info.plist

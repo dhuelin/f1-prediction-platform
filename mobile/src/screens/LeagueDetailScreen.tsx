@@ -158,6 +158,25 @@ export default function LeagueDetailScreen() {
   const listed = showPodium ? standings.slice(3) : standings
   const medal: Record<number, string> = { 1: c.gold, 2: c.silver, 3: c.bronze }
 
+  /** "+12 last round"; lost bets can make a round negative. Null without a score in it (#353). */
+  const roundText = (points: number | null | undefined) =>
+    points == null ? null : t(points < 0 ? 'league.roundLoss' : 'league.roundGain', { points: Math.abs(points) })
+  const roundA11y = (s: Standing) => [
+    s.lastRoundPoints == null ? null : t('league.roundGainA11y', { points: s.lastRoundPoints }),
+    s.rankChange ? t(s.rankChange > 0 ? 'league.placesUp' : 'league.placesDown', { places: Math.abs(s.rankChange) }) : null,
+  ]
+  /** Places gained or lost in the last scored round; the row's label says it in words. */
+  const placesMoved = (change: number | null | undefined) => {
+    if (!change) return null
+    const color = change > 0 ? c.success : c.textMuted
+    return (
+      <View style={styles.moved}>
+        <Icon name={change > 0 ? 'arrowUp' : 'arrowDown'} color={color} size={12} />
+        <Text maxFontSizeMultiplier={1.2} style={[styles.movedText, { color }]}>{Math.abs(change)}</Text>
+      </View>
+    )
+  }
+
   const shareStandings = () => {
     if (standings.length === 0) return
     void shareCard(async () => {
@@ -263,6 +282,7 @@ export default function LeagueDetailScreen() {
                 accessible
                 accessibilityLabel={[
                   t('league.rankA11y', { rank: s.rank }), name, me ? t('league.you') : null, t('common.points', { count: s.totalPoints }),
+                  ...roundA11y(s),
                 ].filter(Boolean).join(', ')}
                 style={styles.podiumCol}
               >
@@ -270,6 +290,10 @@ export default function LeagueDetailScreen() {
                 <Text numberOfLines={1} style={[styles.podiumName, { color: c.textPrimary }]}>{name}</Text>
                 {me && <Text style={[styles.you, { color: c.textMuted }]}>{t('league.you')}</Text>}
                 <Text maxFontSizeMultiplier={1.3} style={[styles.podiumPoints, { color: c.textPrimary }]}>{s.totalPoints}</Text>
+                {roundText(s.lastRoundPoints) && (
+                  <Text maxFontSizeMultiplier={1.3} style={[styles.podiumRound, { color: c.textMuted }]}>{roundText(s.lastRoundPoints)}</Text>
+                )}
+                {placesMoved(s.rankChange)}
                 <View style={[styles.step, { height: PODIUM_STEP[Math.min(s.rank, 3) - 1], backgroundColor: c.surface3 }]}>
                   <Text maxFontSizeMultiplier={1.2} style={[styles.stepRank, { color: medal[s.rank] ?? c.textMuted }]}>{s.rank}</Text>
                 </View>
@@ -293,6 +317,7 @@ export default function LeagueDetailScreen() {
         accessibilityLabel={[
           t('league.rankA11y', { rank: item.rank }), username, me ? t('league.you') : null,
           t('common.points', { count: item.totalPoints }),
+          ...roundA11y(item),
           gap > 0 ? t('league.gapBehind', { points: gap }) : null,
           item.seasonPoints > 0 ? t('league.seasonPoints', { points: item.seasonPoints }) : null,
         ].filter(Boolean).join(', ')}
@@ -306,12 +331,18 @@ export default function LeagueDetailScreen() {
       >
         {/* Own row: a neutral bar and a tint; the avatar keeps its "you" ring. */}
         {me && <View style={[styles.meBar, { backgroundColor: c.textPrimary }]} />}
-        <Text maxFontSizeMultiplier={1.2} style={[styles.rank, { color: medal[item.rank] ?? c.textSecondary }]}>{item.rank}</Text>
+        <View style={styles.rankCol}>
+          <Text maxFontSizeMultiplier={1.2} style={[styles.rank, { color: medal[item.rank] ?? c.textSecondary }]}>{item.rank}</Text>
+          {placesMoved(item.rankChange)}
+        </View>
         <Avatar name={username} size={32} me={me} />
         <View style={styles.rowInfo}>
           <Text numberOfLines={1} style={[styles.name, { color: c.textPrimary }]}>
             {username}{me && <Text style={[styles.you, { color: c.textMuted }]}>{`  ${t('league.you')}`}</Text>}
           </Text>
+          {roundText(item.lastRoundPoints) && (
+            <Text numberOfLines={1} style={[styles.sub, { color: c.textMuted }]}>{roundText(item.lastRoundPoints)}</Text>
+          )}
           {item.seasonPoints > 0 && (
             <Text numberOfLines={1} style={[styles.sub, { color: c.textMuted }]}>{t('league.seasonPoints', { points: item.seasonPoints })}</Text>
           )}
@@ -392,6 +423,7 @@ const styles = StyleSheet.create({
   },
   podiumCol: { flex: 1, alignItems: 'center' },
   podiumName: { fontSize: 14, fontWeight: '600', marginTop: 8, maxWidth: '100%' },
+  podiumRound: { fontSize: 13, textAlign: 'center' },
   podiumPoints: { fontFamily: typography.displayBold, fontSize: 22, fontVariant: ['tabular-nums'] },
   step: { alignSelf: 'stretch', marginTop: 8, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, alignItems: 'center', paddingTop: 4 },
   stepRank: { fontFamily: typography.displayBold, fontSize: 30, lineHeight: 34 },
@@ -401,7 +433,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md, paddingVertical: 8, borderLeftWidth: 1, borderRightWidth: 1,
   },
   meBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
-  rank: { width: 28, textAlign: 'center', fontFamily: typography.displayBold, fontSize: 22, fontVariant: ['tabular-nums'] },
+  rankCol: { width: 28, alignItems: 'center' },
+  moved: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  movedText: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  rank: { fontFamily: typography.displayBold, fontSize: 22, fontVariant: ['tabular-nums'] },
   rowInfo: { flex: 1 },
   name: { fontSize: 15, fontWeight: '500' },
   you: { fontSize: 13, fontWeight: '400' },

@@ -15,9 +15,16 @@ apps and the website at pitwall.guru.
 - **Device:** a push notification token, only if you allow notifications.
 - **Game statistics:** race-level totals, such as how many predictions were
   made for a race. These are not linked to you.
-- **Crash reports:** when the app or the website breaks, it sends us a report:
-  what went wrong and where in our code, the app version, the device model and
-  system or browser, and the last requests the app made to our server, without
+- **App usage:** on which days you used Pitwall Guru, and whether on the web,
+  iPhone or Android. We use it to see how many people play and come back (our
+  legitimate interest in improving the app), keep it for 90 days, and never use
+  it for ads. We also count how many people use a feature on a day, such as
+  saving picks; those totals are not linked to you. This is counted on our own
+  server when the app talks to it. Nothing extra is stored on your device. To
+  object, email us at the address below.
+- **Crash reports:** when the web, iPhone or Android app breaks, it sends us a
+  report: what went wrong and where in our code, the app version, the device
+  model and system or browser, and the last requests the app made to our server, without
   the ids in them. The phone apps add a random number for the installation, so
   we can count how many phones a problem affects. Reports hold no name, email
   address or picks and are not linked to your account. We use them only to fix
@@ -48,8 +55,8 @@ hosted by Hetzner.
 <a id="delete"></a>
 ## Deleting your data
 Delete your account in the app on iPhone, Android or the web (Profile → Delete
-account). This removes your account, predictions, bets, scores and device
-tokens right away; copies in our server backups are removed within 30 days. If
+account). This removes your account, predictions, bets, scores, usage
+days and device tokens right away; copies in our server backups are removed within 30 days. If
 you no longer have the app, email privacy@pitwall.guru from your account's
 address and we delete it within 30 days.
 

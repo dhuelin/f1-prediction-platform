@@ -44,7 +44,18 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
   the owner sets them with
   `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`
   (signed in; the session is re-scored). Only user ids in `PITWALL_ADMINS`
-  (server `.env`, comma-separated) may call it.
+  (server `.env`, comma-separated) may call it. The deploy adds the ids of
+  the repository variable `PITWALL_ADMINS` to the server's list; to remove one, edit both.
+- Usage numbers (#351): `https://app.pitwall.guru/admin/usage`, for the same
+  `PITWALL_ADMINS` accounts. Opened with another account, the page shows the
+  id to add. Counted by `pitwall-api` from the apps' own requests, so there is
+  no analytics account or key. Clients are told apart by User-Agent
+  (`analytics/usage/Platform.java`); anything else, such as the smoke test's
+  curl, is not counted. If someone objects by email to being counted (the
+  privacy policy offers it), run on `pitwall_db`, with their id from `users`:
+  `INSERT INTO usage_opt_outs VALUES ('<id>');` and
+  `DELETE FROM usage_active_users WHERE user_id = '<id>';`. It takes effect
+  the next day at the latest.
 
 ## Web
 
@@ -120,7 +131,8 @@ DSN sends nothing, and neither do local builds or the test season.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
 - [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play sign-in details (review account and password, owner only), target audience, then submit the data safety draft. Fill them once the issues in the "Before submission" table of `mobile/store/README.md` have shipped in mobile (#180, #181, #208, #220, #221).
 - [ ] **Store graphics**: App Store icon 1024x1024 and phone screenshots for both stores (Play icon and feature graphic are done).
-- [ ] **Race admin**: put your user id (`GET /auth/me`) in `PITWALL_ADMINS` in the server `.env`, so you can rule a race half points or cancelled.
+- [ ] **Owner account**: open `https://app.pitwall.guru/admin/usage`, copy the id it shows into the repository variable `PITWALL_ADMINS` (GitHub → Settings → Secrets and variables → Actions → Variables) and deploy. Then you can see usage and rule a race half points or cancelled.
+- [ ] **Usage in the store forms** (#351): before the release with usage analytics ships, publish the updated privacy policy (`dhuelin/pitwall-launch`) and add App interactions to the Play data safety draft; App Store privacy answers as in `mobile/store/README.md`.
 - [ ] **Mailboxes**: `pitwall.guru` has no MX records yet. Turn on Cloudflare Email Routing for `support@`, `privacy@` and `reviewer@pitwall.guru` (forward to the owner's inbox). Apple's support URL and Play's deletion page both rely on them.
 - [ ] **Pages**: `pitwall.guru/privacy` and `/support` come from `dhuelin/pitwall-launch` (PR #26). Deploy workflow ran 2026-12-10, so they are live on `pitwall.huelin.dev`. Still needed: a production deploy here (it syncs `gh-pages` into `/opt/f1predict/web-static`). Check that `https://pitwall.guru/privacy#delete` returns 200 before entering the URLs in the consoles.
 - [ ] **Backup retention**: the privacy policy promises deleted accounts leave backups within 30 days. Local dumps keep 7 days; if R2 off-box backups are enabled, give the bucket a 30-day lifecycle rule.

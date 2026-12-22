@@ -25,7 +25,7 @@ WebBrowser.maybeCompleteAuthSession()
 type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'> }
 
 export default function LoginScreen({ navigation }: Props) {
-  const { colors } = useTheme()
+  const { colors, isDark } = useTheme()
   const t = useT()
   const { signIn, accountDeleted, dismissAccountDeleted } = useAuthStore()
   const pendingInvite = usePendingInvite(s => s.code)
@@ -187,9 +187,12 @@ export default function LoginScreen({ navigation }: Props) {
       <Button label={t('login.submit')} onPress={handleLogin} loading={loading} fullWidth />
 
       {Platform.OS === 'ios' && (
+        // Apple's white style on dark backgrounds: black on near-black disappears. The key
+        // rebuilds the native button when the theme changes.
         <AppleAuthentication.AppleAuthenticationButton
+          key={isDark ? 'white' : 'black'}
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle[isDark ? 'WHITE' : 'BLACK']}
           cornerRadius={8}
           style={{ height: 48, marginTop: spacing.md }}
           onPress={handleAppleLogin}

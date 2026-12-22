@@ -57,3 +57,13 @@ export async function getDriverStandings(): Promise<DriverStandings> {
   const { data } = await apiClient.get<DriverStandings>('/f1/standings/drivers')
   return data
 }
+
+/**
+ * Drivers in championship order, so the likely picks come first (#354). Drivers
+ * without a position keep the given order, after the others.
+ */
+export function byChampionship<T extends { code: string }>(drivers: T[], standings: DriverStandings | null): T[] {
+  const place = new Map((standings?.drivers ?? []).map((d) => [d.driverCode, d.position]))
+  const of = (d: T) => place.get(d.code) ?? Number.MAX_SAFE_INTEGER
+  return [...drivers].sort((a, b) => of(a) - of(b))
+}

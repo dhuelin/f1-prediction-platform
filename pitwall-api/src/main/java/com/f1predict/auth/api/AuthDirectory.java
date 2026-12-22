@@ -1,7 +1,9 @@
 package com.f1predict.auth.api;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,4 +31,10 @@ public interface AuthDirectory {
 
     /** Every account's id, for adding all players to the global league (#316). */
     List<UUID> allUserIds();
+
+    /** How many accounts exist. */
+    long countUsers();
+
+    /** Accounts created at or after the given time, by id, with their sign-up time (usage analytics, #351). */
+    Map<UUID, Instant> signUpsSince(Instant since);
 }

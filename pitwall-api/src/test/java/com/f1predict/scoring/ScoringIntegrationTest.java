@@ -100,6 +100,25 @@ class ScoringIntegrationTest {
     }
 
     @Test
+    void getStandings_carriesLastRoundPointsAndPlacesGained() throws Exception {
+        standingRepository.saveAll(List.of(
+            standing(userId1, leagueId, 30, 1),
+            standing(userId2, leagueId, 25, 2)));
+        raceScoreRepository.saveAll(List.of(
+            score(userId1, leagueId, "2026-01", "RACE", 10, 0),
+            score(userId2, leagueId, "2026-01", "RACE", 20, 0),
+            score(userId1, leagueId, "2026-02", "RACE", 15, 5),
+            score(userId2, leagueId, "2026-02", "RACE", 5, 0)));
+
+        mockMvc.perform(get("/scores/leagues/" + leagueId + "/standings").header("X-User-Id", userId1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].lastRoundPoints").value(20))
+            .andExpect(jsonPath("$[0].rankChange").value(1))
+            .andExpect(jsonPath("$[1].lastRoundPoints").value(5))
+            .andExpect(jsonPath("$[1].rankChange").value(-1));
+    }
+
+    @Test
     void getAveragePoints_computedFromStandings() throws Exception {
         standingRepository.saveAll(List.of(
             standing(userId1, leagueId, 100, 1),

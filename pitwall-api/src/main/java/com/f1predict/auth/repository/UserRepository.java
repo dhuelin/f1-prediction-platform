@@ -4,6 +4,8 @@ import com.f1predict.auth.model.Emails;
 import com.f1predict.auth.model.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,5 +30,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByUsername(String username);
 
     @org.springframework.data.jpa.repository.Query("select u.id from User u")
-    java.util.List<UUID> findAllIds();
+    List<UUID> findAllIds();
+
+    List<User> findByCreatedAtGreaterThanEqual(Instant since);
 }

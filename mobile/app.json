@@ -46,7 +46,7 @@
       "permissions": ["NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"]
     },
     "plugins": [
-      "expo-notifications",
+      ["expo-notifications", { "defaultChannel": "default" }],
       "expo-secure-store",
       [
         "expo-build-properties",

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Client } from '@stomp/stompjs'
 import { ACCESS_TOKEN_KEY } from '@/api/client'
+import { record } from '@/debug/log'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
 // Convert http(s):// to ws(s)://
@@ -57,6 +58,7 @@ export function useWebSocket<T>(
       brokerURL: `${WS_BASE}/ws?token=${token}`,
       reconnectDelay: 5_000,
       onConnect: () => {
+        record('info', 'Live connection open')
         setConnected(true)
         setError(null)
         client.subscribe(topic, (frame) => {
@@ -70,11 +72,14 @@ export function useWebSocket<T>(
         })
       },
       onDisconnect: () => setConnected(false),
+      onWebSocketClose: (event) => record('info', `Live connection closed (${event.code})`),
       onStompError: (frame) => {
+        record('error', `Live connection refused: ${frame.headers?.message ?? 'STOMP error'}`)
         setConnected(false)
         setError(frame.headers?.message ?? 'STOMP error')
       },
       onWebSocketError: (event) => {
+        record('error', 'Live connection failed')
         setConnected(false)
         setError((event as ErrorEvent).message ?? 'WebSocket error')
       },

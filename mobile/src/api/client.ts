@@ -2,6 +2,7 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import * as SecureStore from 'expo-secure-store'
 import type { RefreshTokenResponse } from './types'
 import { apiBaseUrl } from '@/lib/server'
+import { recordRequests } from '@/debug/log'
 
 export const ACCESS_TOKEN_KEY = 'f1_access_token'
 export const REFRESH_TOKEN_KEY = 'f1_refresh_token'
@@ -11,6 +12,11 @@ export const apiClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
   timeout: 15_000,
 })
+
+// Debug mode's activity log. Before the interceptors below, so it sees the 401
+// that starts a token refresh; the refresh itself goes through plain axios.
+recordRequests(apiClient)
+recordRequests(axios)
 
 apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   // The server can be switched at run time (lib/server.ts).

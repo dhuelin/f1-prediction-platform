@@ -42,6 +42,15 @@ export const useServerStore = create<ServerState>((set) => ({
   },
 }))
 
+/** The saved choice, for code that runs before `load()`. */
+export function savedServerIsTest(): boolean {
+  try {
+    return SecureStore.getItem(KEY) === 'test'
+  } catch {
+    return false
+  }
+}
+
 export function apiBaseUrl(): string {
   return useServerStore.getState().choice === 'test' ? TEST_SERVER : BUILD_API
 }

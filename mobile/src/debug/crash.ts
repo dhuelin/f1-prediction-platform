@@ -1,6 +1,6 @@
 import { captureException, init, reactNativeErrorHandlersIntegration, type ErrorEvent } from '@sentry/react-native'
 import { isAxiosError } from 'axios'
-import { apiBaseUrl, TEST_SERVER } from '@/lib/server'
+import { apiBaseUrl, savedServerIsTest, TEST_SERVER } from '@/lib/server'
 import { recentActivity, scrub } from './log'
 
 /**
@@ -9,12 +9,17 @@ import { recentActivity, scrub } from './log'
  * latest API requests. Nothing about the player: `cleanEvent` keeps only the
  * fields it knows, plus Sentry's random id of this installation, which counts
  * how many phones a crash affects. Native crashes are sent by Sentry's native
- * code, which `cleanEvent` never sees: they hold no text from the app.
+ * code, which `cleanEvent` never sees; its breadcrumbs are off for that reason.
  * No usage tracking, replay or tracing. Off without EXPO_PUBLIC_SENTRY_DSN and
  * in development. web/src/debug/crash.ts is the counterpart on the web.
  */
 const DSN = __DEV__ ? undefined : process.env.EXPO_PUBLIC_SENTRY_DSN
-export const crashReportsOn = !!DSN
+let started = false
+
+/** False on the test season: it runs on a simulated clock and breaks on purpose. */
+export function crashReportsOn(): boolean {
+  return started && apiBaseUrl() !== TEST_SERVER
+}
 
 /** An error that repeats in a loop must not use up the monthly quota. */
 const MAX_PER_RUN = 10
@@ -73,8 +78,10 @@ function noAnswer(error: unknown): boolean {
   return isAxiosError(error) && !error.response
 }
 
+/** Again after leaving the test season, where the app does not start them. */
 export function startCrashReports() {
-  if (!DSN) return
+  if (!DSN || started || savedServerIsTest()) return
+  started = true
   init({
     dsn: DSN,
     environment: 'production',
@@ -98,8 +105,7 @@ export function startCrashReports() {
     enableAppComponentBreadcrumbs: false,
     sendClientReports: false,
     beforeSend: (event, hint) => {
-      // The test season runs on a simulated clock and breaks on purpose.
-      if (apiBaseUrl() === TEST_SERVER || noAnswer(hint.originalException) || sent >= MAX_PER_RUN) return null
+      if (!crashReportsOn() || noAnswer(hint.originalException) || sent >= MAX_PER_RUN) return null
       sent += 1
       return cleanEvent(event)
     },
@@ -108,5 +114,5 @@ export function startCrashReports() {
 
 /** For errors that never reach the global handler. */
 export function reportCrash(error: unknown) {
-  if (crashReportsOn) captureException(error)
+  if (crashReportsOn()) captureException(error)
 }

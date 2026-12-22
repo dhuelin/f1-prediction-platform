@@ -484,5 +484,7 @@
   "debug.crashReportsOn": "Sent automatically",
   "debug.crashReportsOff": "Off in this build",
   "debug.crashTest": "Send a test crash report",
-  "debug.crashTestSent": "Test crash report sent."
+  "debug.crashTestSent": "Test crash report sent.",
+  "crash.title": "Something went wrong",
+  "crash.body": "The app ran into a problem. If a retry doesn’t help, close the app and open it again."
 }

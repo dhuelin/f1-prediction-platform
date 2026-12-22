@@ -22,9 +22,11 @@ import com.f1predict.auth.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -139,7 +141,7 @@ public class AuthService {
         User user = new User();
         user.setEmail(request.email());
         user.setUsername(request.username());
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setPasswordHash(encodePassword(request.password()));
         User saved = userRepository.save(user);
         events.publishEvent(new com.f1predict.auth.api.UserRegisteredEvent(saved.getId()));
 
@@ -263,7 +265,7 @@ public class AuthService {
         token.setUsed(true);
         passwordResetTokenRepository.save(token);
         User user = token.getUser();
-        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setPasswordHash(encodePassword(request.newPassword()));
         userRepository.save(user);
         // A reset usually means the old password leaked: end every existing session.
         refreshTokenRepository.deleteAllByUserId(user.getId());
@@ -308,6 +310,14 @@ public class AuthService {
         token.setExpiresAt(Instant.now().plusSeconds(86_400)); // 24h
         emailVerificationTokenRepository.save(token);
         return rawToken;
+    }
+
+    /** BCrypt reads 72 bytes; refuse more instead of silently ignoring the rest. */
+    private String encodePassword(String password) {
+        if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password is too long: use at most 72 characters.");
+        }
+        return passwordEncoder.encode(password);
     }
 
     private String hashToken(String raw) {

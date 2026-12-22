@@ -430,7 +430,8 @@ class AuthControllerIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
         }
         mockMvc.perform(post("/auth/login").header("X-Real-IP", "203.0.113.9")
-            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isTooManyRequests());
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.message").value("Too many attempts. Try again in a minute."));
         // The account's owner, at another address, can still sign in.
         mockMvc.perform(post("/auth/login").header("X-Real-IP", "198.51.100.7")
             .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
@@ -440,6 +441,7 @@ class AuthControllerIntegrationTest {
     void register_withPasswordOver72Bytes_returns400() throws Exception {
         mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
             .content("{\"email\":\"long@example.com\",\"username\":\"longpass\",\"password\":\"" + "a".repeat(73) + "\"}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").isNotEmpty());
     }
 }

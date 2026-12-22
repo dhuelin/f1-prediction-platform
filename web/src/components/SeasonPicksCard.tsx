@@ -5,18 +5,17 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
 import { errorMessage } from '@/lib/errors'
+import { useT, type MessageId } from '@/i18n'
 import * as predictionsApi from '@/api/predictions'
 import type { SeasonPicks } from '@/api/types'
 
-const PLACES = ['Champion', '2nd', '3rd'] as const
+const PLACES: MessageId[] = ['season.champion', 'season.second', 'season.third']
 const EMPTY = ['', '', ''] as const
 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; message: string }
   | { state: 'ready'; data: SeasonPicks }
-
-const formatLock = formatDateTime
 
 /** Puts value in place i; if it was in another place, that place is cleared (it moved). */
 function putAt(values: string[], i: number, value: string): string[] {
@@ -28,6 +27,7 @@ function putAt(values: string[], i: number, value: string): string[] {
  * opener's qualifying and scored in every league after the last race.
  */
 export function SeasonPicksCard() {
+  const t = useT()
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [reload, setReload] = useState(0)
   const [drivers, setDrivers] = useState<string[]>([...EMPTY])
@@ -55,32 +55,32 @@ export function SeasonPicksCard() {
     try {
       const data = await predictionsApi.saveSeasonPicks(season, drivers, teams)
       setLoad({ state: 'ready', data })
-      setStatus({ kind: 'saved', text: 'Season picks saved' })
+      setStatus({ kind: 'saved', text: t('season.saved') })
     } catch (e) {
       const locked = (e as { response?: { status?: number } }).response?.status === 409
       setStatus({
         kind: 'error',
-        text: errorMessage(e, { 409: 'Season picks are locked: the opener’s qualifying has started.' }),
+        text: errorMessage(e, { 409: t('season.lockedError') }),
       })
       if (locked) setReload((n) => n + 1)
     } finally {
       setSaving(false)
     }
-  }, [drivers, teams])
+  }, [drivers, teams, t])
 
   const header = (
     <div className="flex items-center justify-between">
       <span className="font-semibold text-text-primary">
-        Season picks{load.state === 'ready' ? ` ${load.data.season}` : ''}
+        {load.state === 'ready' ? t('season.titleYear', { season: load.data.season }) : t('season.title')}
       </span>
-      {load.state === 'ready' && load.data.locked && <Badge variant="locked">Locked</Badge>}
+      {load.state === 'ready' && load.data.locked && <Badge variant="locked">{t('home.locked')}</Badge>}
     </div>
   )
 
   if (load.state === 'loading') {
     return (
       <Card header={header}>
-        <SkeletonGroup label="Loading season picks…" className="space-y-2">
+        <SkeletonGroup label={t('season.loading')} className="space-y-2">
           <Skeleton className="h-4 w-64" />
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-full" />
@@ -91,7 +91,7 @@ export function SeasonPicksCard() {
   if (load.state === 'error') {
     return (
       <Card header={header}>
-        <ErrorState message={`Couldn’t load your season picks. ${load.message}`} onRetry={() => setReload((n) => n + 1)} />
+        <ErrorState message={t('season.loadError', { reason: load.message })} onRetry={() => setReload((n) => n + 1)} />
       </Card>
     )
   }
@@ -103,12 +103,12 @@ export function SeasonPicksCard() {
     return (
       <Card header={header}>
         {data.drivers.length === 0 ? (
-          <EmptyState title="No season picks" description={`Season picks for ${data.season} locked at the opener’s qualifying.`} />
+          <p className="text-[13px] text-text-secondary">{t('season.noneLocked')}</p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
-            <PickList title="Drivers’ championship" picks={data.drivers.map((c) => nameOf.get(c) ?? c)} />
-            <PickList title="Constructors’ championship" picks={data.constructors} />
-            <p className="text-xs text-text-muted sm:col-span-2">Scored in your leagues after the last race of the season.</p>
+            <PickList title={t('season.drivers')} picks={data.drivers.map((c) => nameOf.get(c) ?? c)} />
+            <PickList title={t('season.constructors')} picks={data.constructors} />
+            <p className="text-[13px] text-text-muted sm:col-span-2">{t('season.scoredLater')}</p>
           </div>
         )}
       </Card>
@@ -118,7 +118,7 @@ export function SeasonPicksCard() {
   if (data.driverOptions.length === 0) {
     return (
       <Card header={header}>
-        <EmptyState title="Line-up not known yet" description="Season picks open once the drivers for the season are known." />
+        <EmptyState title={t('season.noLineupTitle')} description={t('season.noLineupBody')} />
       </Card>
     )
   }
@@ -129,17 +129,15 @@ export function SeasonPicksCard() {
   return (
     <Card header={header}>
       <p className="text-sm text-text-secondary">
-        Pick the top 3 of both championships. After the last race, each pick in its exact place scores
-        points in your leagues (20 by default, each league sets its own), half if they finish in the top 3
-        in another place.
+        {t('season.intro')}
       </p>
       {data.lineupSeason < data.season && (
-        <p className="mt-1 text-xs text-text-muted">
-          The choices are the {data.lineupSeason} line-up until the {data.season} one is published.
+        <p className="mt-1 text-[13px] text-text-muted">
+          {t('season.oldLineup', { from: data.lineupSeason, season: data.season })}
         </p>
       )}
-      <p className="mt-1 text-xs text-text-muted">
-        {data.lockedAt ? `Locks at the opener’s qualifying, ${formatLock(data.lockedAt)}.` : 'Locks at the opener’s qualifying.'}
+      <p className="mt-1 text-[13px] text-text-muted">
+        {data.lockedAt ? t('season.locksAt', { when: formatDateTime(data.lockedAt) }) : t('season.locks')}
       </p>
 
       <form
@@ -147,37 +145,37 @@ export function SeasonPicksCard() {
         onSubmit={(e) => { e.preventDefault(); void save(data.season) }}
       >
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-medium text-text-primary">Drivers’ championship</legend>
+          <legend className="mb-1 text-sm font-medium text-text-primary">{t('season.drivers')}</legend>
           {PLACES.map((place, i) => (
             <PickSelect
               key={place}
-              label={place}
+              label={t(place)}
               value={drivers[i]}
-              onChange={(v) => { setStatus(null); setDrivers((d) => putAt(d, i, v)) }}
-              options={data.driverOptions.map((d) => ({ value: d.code, label: `${d.name} (${d.team})` }))}
+              onChange={(v) => { setStatus(null); setDrivers((x) => putAt(x, i, v)) }}
+              options={data.driverOptions.map((d) => ({ value: d.code, label: t('season.driverOption', { name: d.name, team: d.team }) }))}
             />
           ))}
         </fieldset>
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-medium text-text-primary">Constructors’ championship</legend>
+          <legend className="mb-1 text-sm font-medium text-text-primary">{t('season.constructors')}</legend>
           {PLACES.map((place, i) => (
             <PickSelect
               key={place}
-              label={place}
+              label={t(place)}
               value={teams[i]}
-              onChange={(v) => { setStatus(null); setTeams((t) => putAt(t, i, v)) }}
-              options={data.constructorOptions.map((t) => ({ value: t, label: t }))}
+              onChange={(v) => { setStatus(null); setTeams((x) => putAt(x, i, v)) }}
+              options={data.constructorOptions.map((team) => ({ value: team, label: team }))}
             />
           ))}
         </fieldset>
 
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-          <Button type="submit" size="sm" loading={saving} disabled={!complete || unchanged || saving}>
-            {data.drivers.length === 0 ? 'Save season picks' : 'Update season picks'}
+          <Button type="submit" size="md" variant="secondary" loading={saving} disabled={!complete || unchanged || saving}>
+            {data.drivers.length === 0 ? t('season.save') : t('season.update')}
           </Button>
           <p aria-live="polite" className="text-sm">
             {status && (
-              <span className={status.kind === 'saved' ? 'text-success' : 'text-brand'}>{status.text}</span>
+              <span className={status.kind === 'saved' ? 'text-success' : 'text-danger'}>{status.text}</span>
             )}
           </p>
         </div>
@@ -192,15 +190,16 @@ function PickSelect({ label, value, onChange, options }: {
   onChange: (value: string) => void
   options: { value: string; label: string }[]
 }) {
+  const t = useT()
   return (
     <label className="flex items-center gap-2 text-sm text-text-secondary">
       <span className="w-20 shrink-0">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-w-0 flex-1 rounded-md border border-border bg-surface px-2 py-1.5 text-text-primary"
+        className="min-h-11 min-w-0 flex-1 rounded-lg border border-border-strong bg-surface px-3 text-[15px] text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill"
       >
-        <option value="">Choose…</option>
+        <option value="">{t('season.choose')}</option>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>
@@ -208,12 +207,13 @@ function PickSelect({ label, value, onChange, options }: {
 }
 
 function PickList({ title, picks }: { title: string; picks: string[] }) {
+  const t = useT()
   return (
     <div>
       <p className="mb-1 text-sm font-medium text-text-primary">{title}</p>
       <ol className="space-y-1 text-sm text-text-secondary">
         {picks.map((p, i) => (
-          <li key={i}><span className="inline-block w-20 text-text-muted">{PLACES[i]}</span>{p}</li>
+          <li key={i}><span className="inline-block w-20 text-text-muted">{t(PLACES[i])}</span>{p}</li>
         ))}
       </ol>
     </div>

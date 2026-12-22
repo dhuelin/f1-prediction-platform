@@ -31,6 +31,7 @@ translation glossary ([LOCALISATION.md](LOCALISATION.md)).
 | **Cancelled** | A race that scores nothing | Abandoned, void |
 | **Season picks** | Top 3 of both championships, made before the opener | Pre-season predictions, futures |
 | **Projected** | Live points while a race runs, not final | Estimated, provisional |
+| **Debug mode** | The hidden page with app, server and activity details, for finding problems (seven taps on the version line) | Developer mode, diagnostics |
 | **Live** | A session that is running now | In progress, ongoing |
 
 ## Dates and times

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Client } from '@stomp/stompjs'
 import { ACCESS_TOKEN_KEY } from '@/api/client'
+import { record } from '@/debug/log'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
 // Convert http(s):// to ws(s)://
@@ -53,10 +54,21 @@ export function useWebSocket<T>(
       return
     }
 
+    // For debug mode: one entry per change, not one per retry (every 5 s).
+    let logged = ''
+    const log = (kind: 'info' | 'error', message: string) => {
+      if (message === logged) return
+      logged = message
+      record(kind, message)
+    }
+    let open = false
+
     const client = new Client({
       brokerURL: `${WS_BASE}/ws?token=${token}`,
       reconnectDelay: 5_000,
       onConnect: () => {
+        open = true
+        log('info', 'Live connection open')
         setConnected(true)
         setError(null)
         client.subscribe(topic, (frame) => {
@@ -70,11 +82,18 @@ export function useWebSocket<T>(
         })
       },
       onDisconnect: () => setConnected(false),
+      onWebSocketClose: (event) => {
+        // A close without an open is a failed attempt, already logged as such.
+        if (open) log('info', `Live connection closed (${event.code})`)
+        open = false
+      },
       onStompError: (frame) => {
+        log('error', `Live connection refused: ${frame.headers?.message ?? 'STOMP error'}`)
         setConnected(false)
         setError(frame.headers?.message ?? 'STOMP error')
       },
       onWebSocketError: (event) => {
+        log('error', 'Live connection failed')
         setConnected(false)
         setError((event as ErrorEvent).message ?? 'WebSocket error')
       },

@@ -16,6 +16,7 @@ import { LeagueDetailPage } from '@/pages/LeagueDetailPage'
 import { HistoryPage } from '@/pages/HistoryPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { UsagePage } from '@/pages/UsagePage'
+import { DebugPage } from '@/pages/DebugPage'
 
 function Protected({ children }: { children: React.ReactNode }) {
   return (
@@ -43,6 +44,8 @@ export const router = createBrowserRouter([
   { path: '/forgot-password', element: <Public><ForgotPasswordPage /></Public> },
   { path: '/reset-password', element: <Public><ResetPasswordPage /></Public> },
   { path: '/verify-email', element: <Public><VerifyEmailPage /></Public> },
+  // Debug mode works signed out: sign-in problems need it most (#350).
+  { path: '/debug', element: <Public><DebugPage /></Public> },
   // Invite links work logged out (#179).
   { path: '/join/:key', element: <Public><JoinPage /></Public> },
 

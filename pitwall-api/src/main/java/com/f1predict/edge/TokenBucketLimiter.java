@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * there is nothing to share the counts with, so memory is enough; a restart
  * resets every bucket to full, which only ever errs towards letting a user in.
  */
-final class TokenBucketLimiter {
+public final class TokenBucketLimiter {
 
     private final double refillPerSecond;
     private final double capacity;
@@ -30,7 +30,7 @@ final class TokenBucketLimiter {
      * @param capacity        the most tokens a bucket holds (the burst)
      * @param cost            tokens one request takes
      */
-    TokenBucketLimiter(double refillPerSecond, double capacity, double cost, Clock clock) {
+    public TokenBucketLimiter(double refillPerSecond, double capacity, double cost, Clock clock) {
         this.refillPerSecond = refillPerSecond;
         this.capacity = capacity;
         this.cost = cost;
@@ -38,7 +38,7 @@ final class TokenBucketLimiter {
     }
 
     /** True if the request may go ahead; takes its tokens if so. */
-    boolean tryAcquire(String key) {
+    public boolean tryAcquire(String key) {
         long now = clock.millis();
         boolean[] allowed = new boolean[1];
         // compute() runs under the map's lock for this key, so an eviction
@@ -62,7 +62,7 @@ final class TokenBucketLimiter {
     }
 
     /** Drops buckets that have refilled completely: they hold no state worth keeping. */
-    void evictFull() {
+    public void evictFull() {
         long now = clock.millis();
         for (String key : buckets.keySet()) {
             buckets.computeIfPresent(key, (k, b) -> {

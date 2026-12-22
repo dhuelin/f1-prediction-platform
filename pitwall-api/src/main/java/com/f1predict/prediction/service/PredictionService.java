@@ -247,6 +247,9 @@ public class PredictionService implements PredictionDirectory {
     }
 
     private List<PredictionEntry> buildEntries(List<String> driverCodes, Prediction prediction) {
+        if (Set.copyOf(driverCodes).size() != driverCodes.size()) {
+            throw new IllegalArgumentException("Each driver can be picked once");
+        }
         return IntStream.range(0, driverCodes.size())
             .mapToObj(i -> {
                 PredictionEntry entry = new PredictionEntry();

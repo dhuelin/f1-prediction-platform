@@ -280,10 +280,10 @@ public class LeagueService implements LeagueDirectory {
 
         config.setPredictionDepth(req.predictionDepth() != null ? req.predictionDepth() : current.getPredictionDepth());
         config.setExactPositionPoints(req.exactPositionPoints() != null ? req.exactPositionPoints() : current.getExactPositionPoints());
-        config.setOffsetTiers(req.offsetTiers() != null ? req.offsetTiers() : current.getOffsetTiers());
+        config.setOffsetTiers(req.offsetTiers() != null ? RulesJson.offsetTiers(req.offsetTiers()) : current.getOffsetTiers());
         config.setInRangePoints(req.inRangePoints() != null ? req.inRangePoints() : current.getInRangePoints());
         config.setBetMultiplier(req.betMultiplier() != null ? req.betMultiplier() : current.getBetMultiplier());
-        config.setActiveBets(req.activeBets() != null ? req.activeBets() : current.getActiveBets());
+        config.setActiveBets(req.activeBets() != null ? RulesJson.activeBets(req.activeBets()) : current.getActiveBets());
         config.setSprintScoringEnabled(req.sprintScoringEnabled() != null ? req.sprintScoringEnabled() : current.isSprintScoringEnabled());
         config.setMaxStakePerBet(req.maxStakePerBet());
         config.setSeasonPicksEnabled(req.seasonPicksEnabled() != null ? req.seasonPicksEnabled() : current.isSeasonPicksEnabled());

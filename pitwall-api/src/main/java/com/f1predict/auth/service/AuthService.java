@@ -38,6 +38,8 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    /** Hash of a random string: what a sign-in without a matching account is checked against. */
+    private final String noPasswordHash;
     private final JwtService jwtService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
@@ -78,6 +80,7 @@ public class AuthService {
         this.mailer = mailer;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.noPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
         this.jwtService = jwtService;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
@@ -155,9 +158,12 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.email())
-            .orElseThrow(InvalidCredentialsException::new);
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        User user = userRepository.findByEmail(request.email()).orElse(null);
+        // Hash even when there is no such account, or one without a password (Google,
+        // Apple), so the response time doesn't tell which emails are registered.
+        String hash = user != null && user.getPasswordHash() != null ? user.getPasswordHash() : noPasswordHash;
+        boolean matches = passwordEncoder.matches(request.password(), hash);
+        if (!matches || user == null || user.getPasswordHash() == null) {
             throw new InvalidCredentialsException();
         }
         refreshTokenRepository.deleteAllByUserId(user.getId());  // invalidate prior sessions

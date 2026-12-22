@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install SSH key
-        uses: shimataro/ssh-key-action@v2
+        uses: shimataro/ssh-key-action@87a8f067114a8ce263df83e9ed5c849953548bc3 # v2.8.1
         with:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           known_hosts: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
@@ -300,13 +300,21 @@ jobs:
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
             set -e
             # Sync BEFORE docker compose up so the web-static volume has content on first boot
-            if [ -d /opt/f1predict/web-static/.git ]; then
-              git -C /opt/f1predict/web-static fetch --quiet origin gh-pages
-              git -C /opt/f1predict/web-static reset --hard origin/gh-pages
+            # The git data lives beside the site root, not in it: nginx serves
+            # everything under web-static, .git included.
+            SITE=/opt/f1predict/web-static
+            GITDIR=/opt/f1predict/web-static.git
+            if [ -d "$SITE/.git" ] && [ ! -e "$GITDIR" ]; then
+              mv "$SITE/.git" "$GITDIR"
+            fi
+            if [ -d "$GITDIR" ]; then
+              git --git-dir="$GITDIR" --work-tree="$SITE" fetch --quiet origin gh-pages
+              git --git-dir="$GITDIR" --work-tree="$SITE" reset --hard origin/gh-pages
             else
               git clone --quiet --single-branch --branch gh-pages \
-                https://github.com/dhuelin/pitwall-launch.git \
-                /opt/f1predict/web-static
+                --separate-git-dir="$GITDIR" \
+                https://github.com/dhuelin/pitwall-launch.git "$SITE"
+              rm -f "$SITE/.git"
             fi
             echo "  launch page: synced ($(ls /opt/f1predict/web-static | wc -l) files)"
           '

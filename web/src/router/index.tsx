@@ -16,6 +16,7 @@ import { LeagueDetailPage } from '@/pages/LeagueDetailPage'
 import { HistoryPage } from '@/pages/HistoryPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { DebugPage } from '@/pages/DebugPage'
+import { CrashPage } from '@/pages/CrashPage'
 
 function Protected({ children }: { children: React.ReactNode }) {
   return (
@@ -30,7 +31,10 @@ function Public({ children }: { children: React.ReactNode }) {
   return <main>{children}</main>
 }
 
-export const router = createBrowserRouter([
+export const router = createBrowserRouter([{
+  // Any page that crashes while rendering ends here instead of on a blank page (#359).
+  errorElement: <CrashPage />,
+  children: [
   // --- Public routes ---
   {
     path: '/login',
@@ -120,6 +124,7 @@ export const router = createBrowserRouter([
     path: '*',
     element: <Navigate to="/" replace />,
   },
-])
+  ],
+}])
 
 export default router

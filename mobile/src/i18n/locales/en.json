@@ -442,7 +442,7 @@
   "profile.allowNotificationsHint": "Notifications are off for this app on this phone.",
   "login.joinAfterSignIn": "Sign in or create an account to join the league from your invite.",
   "debug.title": "Debug mode",
-  "debug.intro": "For finding out what went wrong. Everything here stays on this device until you share it. Passwords, sign-in tokens, email addresses and invite codes are never recorded.",
+  "debug.intro": "For finding out what went wrong. This page stays on this device until you share it. Passwords, sign-in tokens, email addresses and invite codes are never recorded.",
   "debug.app": "App",
   "debug.version": "Version",
   "debug.commit": "Commit",
@@ -479,5 +479,10 @@
   "debug.yes": "Yes",
   "debug.no": "No",
   "debug.unknown": "Unknown",
-  "debug.lastError": "Last error before the app was opened ({time})"
+  "debug.lastError": "Last error before the app was opened ({time})",
+  "debug.crashReports": "Crash reports",
+  "debug.crashReportsOn": "Sent automatically",
+  "debug.crashReportsOff": "Off in this build",
+  "debug.crashTest": "Send a test crash report",
+  "debug.crashTestSent": "Test crash report sent."
 }

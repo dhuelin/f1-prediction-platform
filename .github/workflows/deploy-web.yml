@@ -49,7 +49,14 @@ jobs:
           # reset during the TLS handshake. It answers on plain HTTP only. Pointing
           # the app at https://api.pitwall.guru therefore breaks every API call.
           VITE_API_BASE_URL: https://pitwall.guru
+          # Lets the build upload source maps to Sentry (#359). Without it, crash
+          # reports still arrive but show minified code.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm run build
+
+      # They are for Sentry only, also when the upload failed.
+      - name: Remove source maps
+        run: find web/dist -name '*.map' -delete
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

@@ -420,7 +420,7 @@
   "predict.leaguesDiffer": "Your leagues score these picks differently",
   "predict.leagueRule": "{name}: you rank the top {depth}. {bets, select, off {No bonus bets.} other {Won bonus bets pay {multiplier, number}× the stake.}} {sprints, select, off {Sprints don’t count.} other {Sprints count.}} The “How points work” example scores {example, plural, one {# pt} other {# pts}} here.",
   "debug.title": "Debug mode",
-  "debug.intro": "For finding out what went wrong. Everything here stays in this browser until you copy it. Passwords, sign-in tokens, email addresses and invite codes are never recorded.",
+  "debug.intro": "For finding out what went wrong. This page stays in this browser until you copy it. Passwords, sign-in tokens, email addresses and invite codes are never recorded.",
   "debug.app": "App",
   "debug.version": "Version",
   "debug.commit": "Commit",
@@ -449,5 +449,14 @@
   "debug.check": "Check again",
   "debug.versionCommit": "Version {version} ({commit})",
   "debug.versionOnly": "Version {version}",
-  "debug.back": "Back to the app"
+  "debug.back": "Back to the app",
+  "debug.crashReports": "Crash reports",
+  "debug.crashReportsOn": "Sent automatically",
+  "debug.crashReportsOff": "Off in this build",
+  "debug.crashTest": "Send a test crash report",
+  "debug.crashTestSent": "Test crash report sent.",
+  "crash.title": "Something went wrong",
+  "crash.body": "The page ran into a problem. Reload it, or go back to the start.",
+  "crash.reload": "Reload",
+  "crash.home": "Go to Home"
 }

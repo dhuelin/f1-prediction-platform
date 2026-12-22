@@ -2,7 +2,7 @@
 
 <!-- Published at https://pitwall.guru/privacy from dhuelin/pitwall-launch (src/pages/privacy.astro). Change both together. -->
 
-*Last updated: 2026-12-10*
+*Last updated: 2026-12-22*
 
 Pitwall Guru is run by Denis Huelin. This policy covers the iOS and Android
 apps and the website at pitwall.guru.
@@ -15,6 +15,14 @@ apps and the website at pitwall.guru.
 - **Device:** a push notification token, only if you allow notifications.
 - **Game statistics:** race-level totals, such as how many predictions were
   made for a race. These are not linked to you.
+- **Crash reports:** when the app or the website breaks, it sends us a report:
+  what went wrong and where in our code, the app version, the device model and
+  system or browser, and the last requests the app made to our server, without
+  the ids in them. The phone apps add a random number for the installation, so
+  we can count how many phones a problem affects. Reports hold no name, email
+  address or picks and are not linked to your account. We use them only to fix
+  problems (our legitimate interest in a working app). They are deleted after
+  90 days at the latest.
 - **Waitlist:** if you join the waitlist on the website, your email address. It
   is stored by Formspree (a US service) and used only to tell you when the app
   is available; we delete the list after launch, or sooner if you email us.
@@ -33,7 +41,9 @@ standings; private leagues are visible only to their members.
 ## Sharing
 We never sell your data. Push notifications go through Apple (APNs) and
 Google (Firebase Cloud Messaging), which receive only your device token and
-the message. Our server is hosted by Hetzner.
+the message. Crash reports are processed for us by Sentry (Functional
+Software, Inc., a US company), which stores them in the EU. Our server is
+hosted by Hetzner.
 
 <a id="delete"></a>
 ## Deleting your data

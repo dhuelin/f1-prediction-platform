@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { sentryVitePlugin } from '@sentry/vite-plugin'
 import path from 'path'
 import { execSync } from 'child_process'
 import { existsSync, readFileSync } from 'fs'
@@ -19,9 +20,24 @@ function appCommit(): string {
   }
 }
 
+// Source maps go to Sentry, so crash reports show our code instead of the
+// minified one (#359). Only in the production deploy, which has the token; a
+// failed upload is a warning. deploy-web.yml deletes the maps before deploying.
+const uploadSourceMaps = !!process.env.SENTRY_AUTH_TOKEN
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    uploadSourceMaps && sentryVitePlugin({
+      org: process.env.SENTRY_ORG,
+      project: 'pitwall-web',
+      telemetry: false,
+      release: { create: false, inject: false, setCommits: false },
+      errorHandler: (error) => console.warn(`::warning::Source maps were not uploaded to Sentry: ${error.message}`),
+    }),
+  ],
+  build: { sourcemap: uploadSourceMaps ? 'hidden' : false },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion()),
     __APP_COMMIT__: JSON.stringify(appCommit()),

@@ -68,6 +68,11 @@ export function clearLog() {
   changed()
 }
 
+/** What led up to a crash (#359): requests and connection changes. Messages stay here, they may hold anything. */
+export function recentActivity(): LogEntry[] {
+  return entries.filter(e => e.kind === 'request' || e.kind === 'info').slice(-20)
+}
+
 /** The entries, oldest first. */
 export function useLog(): LogEntry[] {
   return useSyncExternalStore(

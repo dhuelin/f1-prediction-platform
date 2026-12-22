@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store'
+import { reportCrash, startCrashReports } from './crash'
 import { describe, record, type LogEntry } from './log'
 
 /**
@@ -43,6 +44,8 @@ function recordError(args: unknown[]) {
   keep(record('error', message, { detail }))
 }
 
+startCrashReports()
+
 const { warn, error } = console
 console.warn = (...args: unknown[]) => {
   const { message, detail } = describe(args)
@@ -75,6 +78,7 @@ if (!__DEV__) {
   (globalThis as { HermesInternal?: Hermes }).HermesInternal?.enablePromiseRejectionTracker?.({
     allRejections: true,
     onUnhandled: (_id, reason) => {
+      reportCrash(reason)
       const { message, detail } = describe([reason])
       record('error', `Unhandled promise: ${message}`, { detail })
     },

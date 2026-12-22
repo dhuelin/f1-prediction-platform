@@ -1,3 +1,4 @@
+import { startCrashReports } from './crash'
 import { describe, record } from './log'
 
 /**
@@ -5,6 +6,8 @@ import { describe, record } from './log'
  * main.tsx, so it also sees what goes wrong while the app starts. Everything
  * still reaches the browser console.
  */
+startCrashReports()
+
 const { warn, error } = console
 console.warn = (...args: unknown[]) => {
   const { message, detail } = describe(args)

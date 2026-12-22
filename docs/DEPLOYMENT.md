@@ -60,6 +60,25 @@ own host (planned `app.pitwall.guru`). The mobile app builds links from
 `https://pitwall.guru/` and `https://pitwall.huelin.dev/` every 5 minutes
 and alerts on Telegram.
 
+## Crash reports
+
+Sentry, free plan (5,000 errors a month, one user), EU region (#359). Both apps
+report uncaught errors; the code is `debug/crash.ts` in `web/src` and
+`mobile/src`, which also decides what may leave the device. A build without a
+DSN sends nothing, and neither do local builds or the test season.
+
+- Projects `pitwall-web` and `pitwall-mobile`. A DSN is not a secret: it goes
+  into `VITE_SENTRY_DSN` in `deploy-web.yml` and `EXPO_PUBLIC_SENTRY_DSN` under
+  `production` in `mobile/eas.json`.
+- Secret `SENTRY_AUTH_TOKEN` (an organization token): the release builds upload
+  source maps with it, so reports show our code. Without it, or when the upload
+  fails, builds still pass and reports show minified code.
+- In Sentry, once: Settings → Security & Privacy → turn on "Prevent Storing of
+  IP Addresses"; Settings → Legal & Compliance → accept the data processing
+  addendum.
+- Check a build: debug mode (seven taps on the version line) → "Send a test
+  crash report".
+
 ## App identity and store accounts
 
 | Item | Value |
@@ -93,6 +112,7 @@ and alerts on Telegram.
 
 ### Still to do before the first store build
 
+- [ ] **Crash reports** (#359, see "Crash reports" below): Sentry account and DSNs, the secret `SENTRY_AUTH_TOKEN`, the updated privacy policy on `pitwall.guru/privacy` (`dhuelin/pitwall-launch`) before the release that turns them on, and the crash data answers in both store forms (`mobile/store/README.md`).
 - [ ] **APNs key**: Apple Developer → Keys → create a key with Apple Push Notifications service (and Sign in with Apple if a server-side Apple flow is added). Download the `.p8` once and store it as a secret. Set `APNS_KEY_ID`, `APNS_TEAM_ID=P46W22T3X8` and the key on the server.
 - [ ] **Invite links open the app (iOS)** (#329): the app now has the Associated Domains entitlement (`applinks:app.pitwall.guru`). Automatic signing adds the capability to the App ID; if a TestFlight build fails on provisioning, enable Associated Domains on `dev.huelin.pitwallguru` in Apple Developer → Identifiers. Check `https://app.pitwall.guru/.well-known/apple-app-site-association` serves JSON.
 - [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).

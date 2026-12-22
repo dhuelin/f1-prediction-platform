@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button, LinkButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Toast } from '@/components/ui/Toast'
+import { crashReportsOn, reportCrash } from '@/debug/crash'
 import { useDebugStore } from '@/debug/debugStore'
 import { clearLog, saveLog, useLog, type LogEntry } from '@/debug/log'
 import { useToast } from '@/hooks/useToast'
@@ -83,6 +84,7 @@ export function DebugPage() {
     [t('debug.commit'), __APP_COMMIT__ || t('debug.localBuild')],
     [t('debug.browser'), navigator.userAgent],
     [t('debug.account'), user?.id ?? t('debug.signedOut')],
+    [t('debug.crashReports'), t(crashReportsOn ? 'debug.crashReportsOn' : 'debug.crashReportsOff')],
   ]
   const serverRows: [string, string][] = [[t('debug.address'), API_BASE]]
 
@@ -107,6 +109,11 @@ export function DebugPage() {
     } catch {
       setManualCopy(report)
     }
+  }
+
+  function sendTestCrash() {
+    reportCrash(new Error('Test crash report from debug mode'))
+    showToast(t('debug.crashTestSent'), 'success')
   }
 
   function turnOff() {
@@ -200,6 +207,7 @@ export function DebugPage() {
 
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={clearLog} disabled={log.length === 0}>{t('debug.clear')}</Button>
+        {crashReportsOn && <Button variant="outline" onClick={sendTestCrash}>{t('debug.crashTest')}</Button>}
         <Button variant="outline" onClick={turnOff}>{t('debug.turnOff')}</Button>
       </div>
 

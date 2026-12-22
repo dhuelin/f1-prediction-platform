@@ -40,6 +40,7 @@ jobs:
         v=$(cat VERSION)
         for f in mobile/app.json mobile/package.json; do node -e "const j=require('./$f'); const a=j.expo ?? j; if (a.version !== '$v') { console.error('$f version ' + a.version + ' != VERSION $v'); process.exit(1) }"; done
         if [ -n "$TAG" ] && [ "$TAG" != "v$v" ]; then echo "::error::Tag $TAG does not match VERSION $v"; exit 1; fi
+      env-secret-1: SENTRY_AUTH_TOKEN
       prepare: |
         cd mobile
         npm ci
@@ -49,6 +50,14 @@ jobs:
         # Shown in the app's debug mode (#350).
         echo "EXPO_PUBLIC_COMMIT=$(git rev-parse --short HEAD)" >> .env
         npx expo prebuild --platform ios --clean --no-install
+        # Source maps and debug symbols go to Sentry during the archive (#359).
+        # A failed upload must not fail the build; without the token there is none.
+        if [ -n "${SENTRY_AUTH_TOKEN:-}" ]; then
+          printf '\nauth.token=%s\n' "$SENTRY_AUTH_TOKEN" >> ios/sentry.properties
+          echo 'export SENTRY_ALLOW_FAILURE=true' >> ios/.xcode.env.local
+        else
+          echo 'export SENTRY_DISABLE_AUTO_UPLOAD=true' >> ios/.xcode.env.local
+        fi
         # Let xcodebuild's CURRENT_PROJECT_VERSION set the build number.
         plutil -replace CFBundleVersion -string '$(CURRENT_PROJECT_VERSION)' ios/PitwallGuru/Info.plist
         cd ios

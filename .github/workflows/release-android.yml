@@ -119,7 +119,11 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
           DRY_RUN: ${{ inputs.dry-run || false }}
+          # Source maps go to Sentry (#359); a failed upload must not fail the build.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ALLOW_FAILURE: 'true'
         run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ "$DRY_RUN" = "true" ]; then export SENTRY_DISABLE_AUTO_UPLOAD=true; fi
           if [ "$DRY_RUN" = "true" ]; then
             STORE_PASSWORD=dryrun-pass KEY_PASSWORD=dryrun-pass KEY_ALIAS=dryrun
             keytool -genkeypair -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \

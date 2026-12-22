@@ -54,6 +54,7 @@
           "ios": { "deploymentTarget": "16.4" }
         }
       ],
+      ["@sentry/react-native", { "url": "https://sentry.io/", "project": "pitwall-mobile" }],
       ["./plugins/withPodsDeploymentTarget", { "target": "16.4" }]
     ],
     "extra": {

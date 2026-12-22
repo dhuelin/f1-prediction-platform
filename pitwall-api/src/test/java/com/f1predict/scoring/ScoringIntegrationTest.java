@@ -166,6 +166,47 @@ class ScoringIntegrationTest {
             .andExpect(jsonPath("$[?(@.leagueId == '" + league2 + "')].topNPoints").value(20));
     }
 
+    @Test
+    void lastRound_isTheLatestScoredRace_and204BeforeAny() throws Exception {
+        org.mockito.Mockito.when(leagueLookup.leaguesOf(java.util.Set.of(userId1))).thenReturn(java.util.Set.of(leagueId));
+        mockMvc.perform(get("/scores/me/last-round").header("X-User-Id", userId1))
+            .andExpect(status().isNoContent());
+
+        raceScoreRepository.saveAll(List.of(
+            score(userId1, leagueId, "2026-01", "RACE", 25, 10),
+            score(userId1, leagueId, "2026-02", "RACE", 15, 5),
+            score(userId2, leagueId, "2026-02", "RACE", 30, 0)));
+
+        mockMvc.perform(get("/scores/me/last-round").header("X-User-Id", userId1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.raceId").value("2026-02"))
+            .andExpect(jsonPath("$.leagues[0].points").value(20))
+            .andExpect(jsonPath("$.leagues[0].rank").value(2))
+            .andExpect(jsonPath("$.leagues[0].average").value(25))
+            .andExpect(jsonPath("$.leagues[0].best").value(30));
+    }
+
+    @Test
+    void lastRound_waitsForTheGrandPrix_andSkipsACancelledWeekend() throws Exception {
+        org.mockito.Mockito.when(leagueLookup.leaguesOf(java.util.Set.of(userId1))).thenReturn(java.util.Set.of(leagueId));
+        RaceScore cancelled = score(userId1, leagueId, "2026-03", "RACE", 0, 0);
+        cancelled.setCancelled(true);
+        raceScoreRepository.saveAll(List.of(
+            score(userId1, leagueId, "2026-02", "RACE", 15, 5),
+            cancelled,
+            score(userId1, leagueId, "2026-04", "SPRINT", 8, 0)));
+        mockMvc.perform(get("/scores/me/last-round").header("X-User-Id", userId1))
+            .andExpect(jsonPath("$.raceId").value("2026-02"));
+
+        // The sprint was scored, then the Grand Prix was cancelled: the weekend is over.
+        RaceScore noRace = score(userId1, leagueId, "2026-04", "RACE", 0, 0);
+        noRace.setCancelled(true);
+        raceScoreRepository.save(noRace);
+        mockMvc.perform(get("/scores/me/last-round").header("X-User-Id", userId1))
+            .andExpect(jsonPath("$.raceId").value("2026-04"))
+            .andExpect(jsonPath("$.leagues[0].points").value(8));
+    }
+
     // --- helpers ---
 
     private RaceScore score(UUID userId, UUID leagueId, String raceId, String session, int topN, int bonus) {

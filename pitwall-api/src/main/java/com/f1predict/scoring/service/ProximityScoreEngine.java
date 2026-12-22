@@ -50,21 +50,19 @@ public class ProximityScoreEngine {
                 continue;
             }
 
-            if (actualPos.equals(predictedPos)) {
-                total += config.exactPositionPoints();
-            } else {
-                int offset = Math.abs(actualPos - predictedPos);
-                Integer tierPoints = getTierPoints(offset, config.offsetTiers());
-                if (tierPoints != null) {
-                    total += tierPoints;
-                } else if (actualPos <= depth) {
-                    // Driver finished within the predicted range but outside proximity tiers
-                    total += config.inRangePoints();
-                }
-                // else: driver finished outside top-N range → 0 points
-            }
+            total += pointsFor(predictedPos, actualPos, config);
         }
         return total;
+    }
+
+    /** Points for one pick: a driver put in predictedPos who finished in actualPos (both 1-based). */
+    public int pointsFor(int predictedPos, int actualPos, ScoringConfigData config) {
+        if (predictedPos > config.predictionDepth()) return 0;
+        if (actualPos == predictedPos) return config.exactPositionPoints();
+        Integer tierPoints = getTierPoints(Math.abs(actualPos - predictedPos), config.offsetTiers());
+        if (tierPoints != null) return tierPoints;
+        // Finished within the predicted range but outside the tiers; outside it, nothing.
+        return actualPos <= config.predictionDepth() ? config.inRangePoints() : 0;
     }
 
     private Integer getTierPoints(int offset, List<OffsetTier> tiers) {

@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { MyRaceScore, ProjectedStanding } from './types'
+import type { MyRaceScore, ProjectedStanding, RoundReport } from './types'
 
 /**
  * A user's total points balance in a league.
@@ -39,4 +39,15 @@ export async function getProjectedScores(
 export async function getMyRaceScores(): Promise<MyRaceScore[]> {
   const { data } = await apiClient.get<MyRaceScore[]>('/scores/me/races')
   return data
+}
+
+/**
+ * The last scored round in the signed-in user's leagues; null before the first
+ * one (204), and from a server that doesn't have this endpoint yet (404).
+ */
+export async function getLastRound(): Promise<RoundReport | null> {
+  const { data, status } = await apiClient.get<RoundReport | ''>('/scores/me/last-round', {
+    validateStatus: (s) => (s >= 200 && s < 300) || s === 404,
+  })
+  return status === 200 && typeof data === 'object' ? data : null
 }

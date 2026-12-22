@@ -13,8 +13,10 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { colors, radius, spacing, typography } from '@/theme/tokens'
 import { maybeAskForRating } from '@/review/ratingPrompt'
+import RaceReportCard from '@/components/RaceReportCard'
 import SeasonPicksCard from '@/components/SeasonPicksCard'
-import type { League, Prediction, Race } from '@/api/types'
+import { getLastRound } from '@/api/scoring'
+import type { League, Prediction, Race, RoundReport } from '@/api/types'
 import { useT } from '@/i18n'
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'Home'>
@@ -97,6 +99,11 @@ export default function HomeScreen() {
   const [prediction, setPrediction] = useState<Prediction | null>(null)
   const [predictionStatus, setPredictionStatus] = useState<PredictionStatus>('none')
   const [snapshots, setSnapshots] = useState<LeagueSnapshot[]>([])
+  /** All of them, for the race report; the list below shows three. */
+  const [leagues, setLeagues] = useState<League[]>([])
+  const [report, setReport] = useState<RoundReport | null>(null)
+  const [reportFailed, setReportFailed] = useState(false)
+  const [races, setRaces] = useState<Race[]>([])
   const [leaguesFailed, setLeaguesFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -107,16 +114,22 @@ export default function HomeScreen() {
   const load = async () => {
     try {
       setLeaguesFailed(false)
-      const [race, leagues, calendar] = await Promise.all([
+      const [race, myLeagues, calendar, lastRound] = await Promise.all([
         getNextRace(),
         getMyLeagues().catch(() => { setLeaguesFailed(true); return [] as League[] }),
         getCurrentSeasonCalendar().catch(() => null),
+        getLastRound().then((r) => ({ failed: false, report: r })).catch(() => ({ failed: true, report: null })),
       ])
       // getNextRace() answers null on any failure, so offline looks like "no race":
       // with the calendar gone too, treat it as a load error.
       if (!race && !calendar) throw new Error('offline')
       setNextRace(race)
       setLockPassed(race ? new Date(race.qualifyingDateTime).getTime() <= Date.now() : false)
+      setRaces(calendar?.races ?? [])
+      setReport(lastRound.report)
+      setLeagues(myLeagues)
+      // Without the calendar the report can't name its race.
+      setReportFailed(lastRound.failed || (lastRound.report !== null && calendar === null))
       setLiveRace(calendar?.races.find((r) => r.status === 'live') ?? null)
 
       if (!race) {
@@ -136,7 +149,7 @@ export default function HomeScreen() {
       }
 
       const snaps = await Promise.all(
-        leagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
+        myLeagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
           const blank = { league, rank: null, points: 0 as number | null, members: league.memberCount, tied: false, gapToLeader: 0, leadBy: 0, lastRound: null }
           try {
             const [standings, members] = await Promise.all([
@@ -312,6 +325,16 @@ export default function HomeScreen() {
             )}
           </View>
         </View>
+      )}
+
+      {!error && (
+        <RaceReportCard
+          report={report}
+          failed={reportFailed}
+          races={races}
+          leagues={leagues}
+          onRetry={() => { setLoading(true); load() }}
+        />
       )}
 
       <View style={{ marginTop: spacing.md }}>

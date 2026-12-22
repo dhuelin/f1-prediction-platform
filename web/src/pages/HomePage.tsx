@@ -14,8 +14,8 @@ import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui
 import { errorMessage } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
-import * as scoringApi from '@/api/scoring'
 import * as leaguesApi from '@/api/leagues'
+import { RaceReportCard } from '@/components/RaceReportCard'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
 import type { Race, Prediction, League } from '@/api/types'
 
@@ -299,8 +299,8 @@ export function HomePage() {
 
   /** Upcoming and live races, soonest first; empty = off-season. */
   const [upcoming, setUpcoming] = useState<Loadable<Race[]>>({ state: 'loading' })
-  /** The latest round with points or, without any, the latest finished race: for "Last round". */
-  const [lastRace, setLastRace] = useState<Race | null>(null)
+  /** The whole season, for the race report. */
+  const [races, setRaces] = useState<Race[]>([])
   const [raceReload, setRaceReload] = useState(0)
   const [prediction, setPrediction] = useState<Prediction | null>(null)
   const [predictionStatus, setPredictionStatus] = useState<PredictionStatus>('loading')
@@ -315,23 +315,18 @@ export function HomePage() {
   const handleLockExpired = useCallback(() => setLockPassed(true), [])
   const canPredict = nextRace !== null && !lockPassed && isBeforeLock(nextRace)
 
-  // Calendar: next race, the strip, and the last finished round.
+  // Calendar: next race, the strip, and the race report's round.
   useEffect(() => {
     let cancelled = false
     setUpcoming({ state: 'loading' })
 
-    Promise.all([
-      f1Api.getCalendar(),
-      // Points arrive before the calendar calls a race finished (a sprint: a day before).
-      scoringApi.getMyRaceScores().catch(() => []),
-    ])
-      .then(([calendar, scores]) => {
+    f1Api.getCalendar()
+      .then((calendar) => {
         if (cancelled) return
-        const scored = new Set(scores.filter((s) => !s.cancelled).map((s) => s.raceId))
         const byDate = [...calendar.races].sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
         setLockPassed(false)
         setUpcoming({ state: 'ready', data: byDate.filter((r) => r.status === 'upcoming' || r.status === 'live') })
-        setLastRace(byDate.filter((r) => r.status === 'finished' || scored.has(r.id)).pop() ?? null)
+        setRaces(byDate)
       })
       .catch((err: unknown) => {
         if (!cancelled) setUpcoming({ state: 'error', message: errorMessage(err) })
@@ -445,6 +440,12 @@ export function HomePage() {
               onRetryPrediction={() => setPredictionReload((n) => n + 1)}
             />
           )}
+          {upcoming.state !== 'error' && leagues.state !== 'error' && (
+            <RaceReportCard
+              races={upcoming.state === 'ready' ? races : null}
+              leagues={leagues.state === 'ready' ? leagues.data : null}
+            />
+          )}
           <SeasonPicksCard />
         </div>
 
@@ -482,23 +483,6 @@ export function HomePage() {
               ))
             )}
           </Card>
-
-          {lastRace && (
-            <>
-              <Overline className="px-1 pt-3">{t('home.lastRound')}</Overline>
-              <Card noPadding className="overflow-hidden">
-                <Link to="/history" className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-raised lg:px-5">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-text-primary">
-                      {t('home.roundCountry', { round: lastRace.round, country: lastRace.country })}
-                    </span>
-                    <span className="block truncate text-[13px] text-text-muted">{t('home.lastRoundBody')}</span>
-                  </span>
-                  <Icon name="chevronRight" size={18} className="text-text-muted" />
-                </Link>
-              </Card>
-            </>
-          )}
         </div>
       </div>
 

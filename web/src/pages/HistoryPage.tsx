@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { formatDate } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Card } from '@/components/ui/Card'
@@ -267,6 +268,8 @@ export function HistoryPage() {
   const t = useT()
   usePageTitle(t('history.title'))
   const userId = useAuthStore((s) => s.user?.id)
+  // ?race=2026-05 opens that round: the race report links here.
+  const [searchParams] = useSearchParams()
 
   const [details, setDetails] = useState<RaceDetail[]>([])
   /** Null when they couldn't be loaded. */
@@ -274,7 +277,7 @@ export function HistoryPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
-  const [openRaceId, setOpenRaceId] = useState<string | null>(null)
+  const [openRaceId, setOpenRaceId] = useState<string | null>(searchParams.get('race'))
   const [driverNames, setDriverNames] = useState<Map<string, string>>(new Map())
   const [scoresState, setScoresState] = useState<ScoresState>('ok')
 

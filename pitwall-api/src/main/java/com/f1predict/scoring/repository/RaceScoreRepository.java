@@ -3,6 +3,7 @@ package com.f1predict.scoring.repository;
 import com.f1predict.scoring.model.RaceScore;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,4 +24,20 @@ public interface RaceScoreRepository extends JpaRepository<RaceScore, UUID> {
 
     @Query("SELECT DISTINCT rs.leagueId FROM RaceScore rs WHERE rs.raceId = :raceId")
     List<UUID> findDistinctLeagueIdsByRaceId(String raceId);
+
+    /**
+     * The last weekend these leagues have finished scoring; null without one. Its Grand
+     * Prix must be in: on a sprint Saturday the round is only half scored. A cancelled
+     * Grand Prix counts when the sprint was scored. Race ids are "2026-07" (season,
+     * two-digit round), so the highest is the latest.
+     */
+    @Query("""
+        SELECT MAX(gp.raceId) FROM RaceScore gp
+        WHERE gp.leagueId IN :leagueIds AND gp.sessionType = 'RACE'
+          AND EXISTS (SELECT 1 FROM RaceScore s
+                      WHERE s.leagueId IN :leagueIds AND s.raceId = gp.raceId AND s.cancelled = false)
+        """)
+    String findLastFinishedRaceId(Collection<UUID> leagueIds);
+
+    List<RaceScore> findByLeagueIdInAndRaceIdAndCancelledFalse(Collection<UUID> leagueIds, String raceId);
 }

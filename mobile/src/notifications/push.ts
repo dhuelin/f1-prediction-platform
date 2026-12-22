@@ -4,6 +4,7 @@ import { Alert, Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import type { LinkingOptions } from '@react-navigation/native'
 import apiClient from '@/api/client'
+import en from '@/i18n/locales/en.json'
 import type { AppTabParamList } from '@/navigation/AppNavigator'
 
 // ---- Foreground notification behaviour ----
@@ -95,20 +96,39 @@ export async function getPushPermission(): Promise<{ granted: boolean; canAsk: b
 let tokenSubscription: Notifications.EventSubscription | null = null
 
 /**
+ * Android: one channel per kind of notification, named like the Profile
+ * switches, so each can be muted or changed in the system settings. The ids
+ * match pitwall-api's FcmPushProvider; `default` stays as the fallback for
+ * anything else. The names come straight from the catalogue: this runs
+ * outside React, and they are plain texts without placeholders.
+ */
+const ANDROID_CHANNELS = [
+  { id: 'default', name: 'Pitwall Guru' },
+  { id: 'prediction_reminder', name: en['profile.notifyReminder'] },
+  { id: 'race_start', name: en['profile.notifyRaceStart'] },
+  { id: 'results', name: en['profile.notifyResults'] },
+  { id: 'score_amended', name: en['profile.notifyAmended'] },
+] as const
+
+async function ensureAndroidChannels(): Promise<void> {
+  await Promise.all(ANDROID_CHANNELS.map(ch =>
+    Notifications.setNotificationChannelAsync(ch.id, {
+      name: ch.name,
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#E10600',
+    }),
+  ))
+}
+
+/**
  * Registers the device token with the backend when pushes are allowed.
  * Runs after sign-in and on every start without asking: the system prompt
  * comes only with `ask`, after the first saved prediction (askForPushAfterPrediction).
  */
 export async function registerForPushNotifications({ ask = false }: { ask?: boolean } = {}): Promise<void> {
   // Android 13+ shows the permission prompt only once a channel exists.
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Pitwall Guru',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#E10600',
-    })
-  }
+  if (Platform.OS === 'android') await ensureAndroidChannels()
 
   const { status: existingStatus } = await Notifications.getPermissionsAsync()
   let finalStatus = existingStatus

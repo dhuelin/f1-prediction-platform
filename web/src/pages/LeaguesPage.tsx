@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { Icon } from '@/components/ui/Icon'
+import { Segmented } from '@/components/ui/Segmented'
 import { Loader } from '@/components/ui/Loader'
 import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
 import { errorMessage, httpStatus } from '@/lib/errors'
@@ -17,39 +18,6 @@ import * as scoringApi from '@/api/scoring'
 import type { League, RuleSet } from '@/api/types'
 import { useT, type MessageId } from '@/i18n'
 import { cn } from '@/lib/utils'
-
-// ---------------------------------------------------------------------------
-// Tab component
-// ---------------------------------------------------------------------------
-function Tabs({
-  tabs,
-  active,
-  onChange,
-}: {
-  tabs: string[]
-  active: number
-  onChange: (i: number) => void
-}) {
-  return (
-    <div className="flex gap-1 rounded-lg border border-border bg-surface p-1 w-fit">
-      {tabs.map((tab, i) => (
-        <button
-          key={tab}
-          type="button"
-          onClick={() => onChange(i)}
-          className={cn(
-            'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
-            active === i
-              ? 'bg-brand-fill text-white'
-              : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised',
-          )}
-        >
-          {tab}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // League card
@@ -71,12 +39,12 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
         <div className="flex items-center gap-2 flex-wrap">
           <Link
             to={`/leagues/${league.id}`}
-            className="font-semibold text-text-primary hover:text-brand transition-colors truncate"
+            className="font-semibold text-text-primary hover:underline underline-offset-4 truncate"
           >
             {league.name}
           </Link>
           {league.global && <Badge variant="default" size="sm">{t('leagues.global')}</Badge>}
-          {league.founding && <Badge variant="primary" size="sm">{t('leagues.founding')}</Badge>}
+          {league.founding && <Badge variant="default" size="sm">{t('leagues.founding')}</Badge>}
         </div>
         <p className="mt-0.5 text-sm text-text-muted">
           {t(league.visibility === 'PRIVATE' ? 'leagues.membersPrivate' : 'leagues.members', { count: league.memberCount })}
@@ -85,7 +53,7 @@ function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCard
 
       <div className="flex items-center gap-3 ml-4 flex-shrink-0">
         {isMyLeague && balance !== null && (
-          <span className="text-sm font-semibold text-brand">{t('leagues.pts', { points: balance })}</span>
+          <span className="text-sm font-semibold tabular-nums text-text-primary">{t('leagues.pts', { points: balance })}</span>
         )}
         {!isMyLeague && onJoin && (
           <Button
@@ -122,7 +90,7 @@ export function LeaguesPage() {
   const navigate = useNavigate()
   const { user } = useAuthStore()
 
-  const [activeTab, setActiveTab] = useState(0)
+  const [activeTab, setActiveTab] = useState<'mine' | 'browse'>('mine')
   const [myLeagues, setMyLeagues] = useState<League[]>([])
   const [publicLeagues, setPublicLeagues] = useState<League[]>([])
   const [balances, setBalances] = useState<Map<string, number>>(new Map())
@@ -214,7 +182,7 @@ export function LeaguesPage() {
       await leaguesApi.joinByCode(code)
       setJoinModalOpen(false)
       setJoinCode('')
-      setActiveTab(0)
+      setActiveTab('mine')
       void fetchLeagues()
     } catch (err: unknown) {
       setJoinError(errorMessage(err, {
@@ -289,10 +257,10 @@ export function LeaguesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
+    <div className="mx-auto max-w-5xl px-4 py-4 lg:py-8">
       {/* Header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-text-primary">{t('leagues.pageTitle')}</h1>
+        <h1 className="font-display text-[28px] font-semibold leading-tight text-text-primary lg:text-[32px]">{t('leagues.pageTitle')}</h1>
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={() => setJoinModalOpen(true)}>
             {t('leagues.joinByCode')}
@@ -305,11 +273,16 @@ export function LeaguesPage() {
 
       {/* Tabs */}
       <div className="mb-5">
-        <Tabs tabs={[t('leagues.tabMine'), t('leagues.tabBrowse')]} active={activeTab} onChange={(i) => { setActiveTab(i); setActionError(null) }} />
+        <Segmented
+          label={t('leagues.pageTitle')}
+          options={[{ value: 'mine', label: t('leagues.tabMine') }, { value: 'browse', label: t('leagues.tabBrowse') }]}
+          value={activeTab}
+          onChange={(tab) => { setActiveTab(tab); setActionError(null) }}
+        />
       </div>
 
       {actionError && (
-        <div role="alert" className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-danger">
+        <div role="alert" className="mb-4 rounded-md border border-danger/40 bg-brand-tint px-4 py-3 text-sm text-danger">
           {actionError}
         </div>
       )}
@@ -318,15 +291,15 @@ export function LeaguesPage() {
         <div className="flex justify-center py-12">
           <Loader size="lg" label={t('leagues.loading')} />
         </div>
-      ) : activeTab === 0 && mineError ? (
+      ) : activeTab === 'mine' && mineError ? (
         <Card>
           <ErrorState message={t('leagues.mineError', { reason: mineError })} onRetry={() => void fetchLeagues()} />
         </Card>
-      ) : activeTab === 1 && browseError ? (
+      ) : activeTab === 'browse' && browseError ? (
         <Card>
           <ErrorState message={t('leagues.browseError', { reason: browseError })} onRetry={() => void fetchLeagues()} />
         </Card>
-      ) : activeTab === 0 ? (
+      ) : activeTab === 'mine' ? (
         /* My Leagues */
         <div className="space-y-3">
           {myLeagues.length === 0 ? (
@@ -335,7 +308,7 @@ export function LeaguesPage() {
                 title={t('leagues.mineEmptyTitle')}
                 description={t('leagues.mineEmptyBody')}
                 action={
-                  <Button variant="primary" size="sm" onClick={() => setActiveTab(1)}>
+                  <Button variant="secondary" size="sm" onClick={() => setActiveTab('browse')}>
                     {t('leagues.browse')}
                   </Button>
                 }
@@ -395,7 +368,7 @@ export function LeaguesPage() {
       >
         <div className="space-y-4">
           {joinError && (
-            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-danger" role="alert">
+            <div className="rounded-md border border-danger/40 bg-brand-tint px-4 py-2 text-sm text-danger" role="alert">
               {joinError}
             </div>
           )}
@@ -426,7 +399,7 @@ export function LeaguesPage() {
       >
         <div className="space-y-4" ref={wizardRef}>
           {createError && (
-            <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-danger" role="alert">
+            <div className="rounded-md border border-danger/40 bg-brand-tint px-4 py-2 text-sm text-danger" role="alert">
               {createError}
             </div>
           )}
@@ -475,7 +448,7 @@ export function LeaguesPage() {
                       key={r.id}
                       className={cn(
                         'relative cursor-pointer rounded-md border px-3 py-2 pr-8 text-sm focus-within:ring-2 focus-within:ring-brand-fill',
-                        createRules === r.id ? 'border-2 border-brand-fill bg-brand-fill/5 text-text-primary' : 'border-border text-text-secondary',
+                        createRules === r.id ? 'border-text-primary bg-surface-3 text-text-primary ring-1 ring-text-primary' : 'border-border text-text-secondary',
                       )}
                     >
                       <input
@@ -486,7 +459,7 @@ export function LeaguesPage() {
                         onChange={() => setCreateRules(r.id)}
                       />
                       {createRules === r.id && (
-                        <span className="absolute right-2 top-2 text-brand" aria-hidden="true">
+                        <span className="absolute right-2 top-2 text-text-primary" aria-hidden="true">
                           <Icon name="check" size={18} />
                         </span>
                       )}

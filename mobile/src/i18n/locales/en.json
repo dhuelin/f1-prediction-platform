@@ -442,5 +442,10 @@
   "push.askNo": "Not now",
   "profile.allowNotifications": "Allow notifications",
   "profile.allowNotificationsHint": "Notifications are off for this app on this phone.",
-  "login.joinAfterSignIn": "Sign in or create an account to join the league from your invite."
+  "login.joinAfterSignIn": "Sign in or create an account to join the league from your invite.",
+  "league.roundGain": "+{points} last round",
+  "league.roundLoss": "−{points} last round",
+  "league.roundGainA11y": "{points, plural, one {# point} other {# points}} in the last round",
+  "league.placesUp": "{places, plural, one {Up # place} other {Up # places}}",
+  "league.placesDown": "{places, plural, one {Down # place} other {Down # places}}"
 }

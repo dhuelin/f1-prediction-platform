@@ -25,6 +25,7 @@ translation glossary ([LOCALISATION.md](LOCALISATION.md)).
 | **Admin** | The member who manages a league's rules and members | Owner, host |
 | **Member** | A player in a league | Participant |
 | **Standings** | The league table, by points | Leaderboard, ranking |
+| **Last round** | The latest scored round: a player's points in it ("+12 last round") and the places it moved them (arrow and number) | Previous race, form, delta |
 | **Points** / **pts** | What a player scores; "pts" next to a number | Score (as a unit) |
 | **Catch-up points** | Points a late joiner starts with | Bonus points, handicap |
 | **Half points** | A race stopped early | Partial points |
@@ -112,6 +113,8 @@ the same values. On the web they are RGB channels, so opacity modifiers work
 - One page has one `<main>` (the app layout's). Pages start with a `<div>`.
 - Tabs use `role="tablist"`/`role="tab"` with `aria-selected` and keep the
   active tab in the URL (`?tab=members`).
+- One choice out of a few uses `Segmented`; the chosen part is neutral
+  (`surface-3`), as is a switch that is on. Red stays with the main action.
 - Notices use the shared `Toast` with `useToast` (bottom-centre on phones). It
   stays mounted so screen readers announce each message.
 - No flag emoji: they don't render on Windows.

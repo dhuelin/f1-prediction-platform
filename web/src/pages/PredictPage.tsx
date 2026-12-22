@@ -319,9 +319,11 @@ export function PredictPage() {
       setBetErrors({})
       setFormError(null)
       try {
-        const [driverList, calendar] = await Promise.all([
+        const [driverList, calendar, championship] = await Promise.all([
           f1Api.getDrivers(),
           f1Api.getCalendar(),
+          // Only sets the order of the list; without it the list still works.
+          f1Api.getDriverStandings().catch(() => null),
         ])
         if (cancelled) return
 
@@ -331,7 +333,7 @@ export function PredictPage() {
           return
         }
         setRace(r)
-        setDrivers(driverList)
+        setDrivers(f1Api.byChampionship(driverList, championship))
         const st: SessionType = r.sprintWeekend ? requestedSession : 'RACE'
         const earlier = calendar.races
           .filter((x) => x.round < r.round && x.status === 'finished')

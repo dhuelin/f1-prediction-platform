@@ -315,3 +315,23 @@ export interface MemberPicks {
   /** null until scored. */
   points: { topNPoints: number; bonusPoints: number; totalPoints: number } | null
 }
+
+/** GET /scores/me/last-round (#355): the last scored round next to the player's leagues. */
+export interface RoundReport {
+  raceId: string
+  leagues: LeagueRound[]
+  /** The pick that earned most; null without a scoring pick. */
+  bestPick: { sessionType: SessionType; driverCode: string; predictedPosition: number; finishPosition: number } | null
+}
+
+/** One league's round, race and sprint summed. */
+export interface LeagueRound {
+  leagueId: string
+  /** The player's points and place in this round alone; null without a score. */
+  points: number | null
+  rank: number | null
+  /** Players with a score in this round. */
+  players: number
+  average: number
+  best: number
+}

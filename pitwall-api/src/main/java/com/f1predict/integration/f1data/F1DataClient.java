@@ -1,6 +1,7 @@
 package com.f1predict.integration.f1data;
 
 import com.f1predict.f1data.model.Race;
+import com.f1predict.f1data.model.RaceResult;
 import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.client.F1Feed;
 import com.f1predict.f1data.model.Driver;
@@ -109,6 +110,20 @@ public class F1DataClient {
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for ruling, scoring in full. raceId={}", raceId, e);
             return Session.Ruling.NORMAL;
+        }
+    }
+
+    /** Codes of the classified drivers in finishing order; empty without a result or when F1 data cannot be read. */
+    public List<String> classifiedDrivers(String raceId, String sessionType) {
+        try {
+            return raceResultRepository.findByRaceIdAndSessionType(raceId, Session.SessionType.valueOf(sessionType)).stream()
+                .filter(r -> r.getStatus() == RaceResult.DriverStatus.CLASSIFIED && r.getFinishPosition() != null)
+                .sorted(Comparator.comparingInt(RaceResult::getFinishPosition))
+                .map(RaceResult::getDriverCode)
+                .toList();
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for the result. raceId={}", raceId, e);
+            return List.of();
         }
     }
 

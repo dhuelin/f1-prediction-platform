@@ -1,6 +1,7 @@
 import React from 'react'
 import { Emblem, Stripes, Wordmark } from '@/components/brand/Brand'
 import { Disclaimer } from '@/components/layout/Disclaimer'
+import { VersionLine } from '@/debug/VersionLine'
 
 export interface AuthShellProps {
   /** The page name: the heading, visually hidden when there is a subtitle. */
@@ -34,6 +35,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
         )}
         {children}
         <Disclaimer className="mt-auto pt-10 text-center md:mt-0" />
+        <VersionLine />
       </main>
     </div>
   )

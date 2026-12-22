@@ -7,6 +7,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { cn } from '@/lib/utils'
 import { Emblem, Wordmark } from '@/components/brand/Brand'
 import { Disclaimer } from '@/components/layout/Disclaimer'
+import { VersionLine } from '@/debug/VersionLine'
 import { useT, type MessageId } from '@/i18n'
 import { SIM_ENABLED } from '@/api/sim'
 import { SimBar } from '@/components/sim/SimBar'
@@ -156,6 +157,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       {/* pb leaves room for the phone tab bar. */}
       <footer className="border-t border-border px-4 pb-24 pt-4 text-center md:pb-4">
         <Disclaimer className="mx-auto max-w-3xl" />
+        <VersionLine />
       </footer>
 
       <nav

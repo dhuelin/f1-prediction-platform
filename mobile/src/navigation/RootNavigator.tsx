@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { useThemeStore } from '@/store/themeStore'
 import { useNavigationTheme } from './theme'
 import { linking, handleNotificationResponse } from '@/notifications/push'
+import { useDebugStore } from '@/debug/debugStore'
 import { useIsTestSeason, useServerStore } from '@/lib/server'
 import SimBar from '@/sim/SimBar'
 import { useSimStore } from '@/sim/simStore'
@@ -37,7 +38,7 @@ export default function RootNavigator() {
   // The server choice (lib/server.ts) first: the stored tokens belong to it.
   // The saved theme loads with them, so the first screen already has it.
   useEffect(() => {
-    void Promise.all([useServerStore.getState().load(), useThemeStore.getState().load()]).then(loadFromStorage)
+    void Promise.all([useServerStore.getState().load(), useThemeStore.getState().load(), useDebugStore.getState().load()]).then(loadFromStorage)
   }, [])
 
   // Invite links while signed out: keep the key for after sign-in.

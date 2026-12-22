@@ -7,8 +7,8 @@ import { useSimStore } from '@/sim/simStore'
  * Which backend the app talks to. Normally the one the build was made for
  * (EXPO_PUBLIC_API_BASE_URL, production in TestFlight and the stores). The
  * owner can switch a build to the season-simulation test site
- * (test.pitwall.guru, docs/SIMULATION.md) with the hidden switch on the
- * sign-in screen; a local `expo start` with EXPO_PUBLIC_API_BASE_URL set to
+ * (test.pitwall.guru, docs/SIMULATION.md) in debug mode (seven taps on
+ * the version line); a local `expo start` with EXPO_PUBLIC_API_BASE_URL set to
  * the test site gets the same behaviour.
  */
 export const TEST_SERVER = 'https://test.pitwall.guru'

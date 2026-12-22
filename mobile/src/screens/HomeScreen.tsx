@@ -99,6 +99,8 @@ export default function HomeScreen() {
   const [prediction, setPrediction] = useState<Prediction | null>(null)
   const [predictionStatus, setPredictionStatus] = useState<PredictionStatus>('none')
   const [snapshots, setSnapshots] = useState<LeagueSnapshot[]>([])
+  /** All of them, for the race report; the list below shows three. */
+  const [leagues, setLeagues] = useState<League[]>([])
   const [report, setReport] = useState<RoundReport | null>(null)
   const [reportFailed, setReportFailed] = useState(false)
   const [races, setRaces] = useState<Race[]>([])
@@ -112,7 +114,7 @@ export default function HomeScreen() {
   const load = async () => {
     try {
       setLeaguesFailed(false)
-      const [race, leagues, calendar, lastRound] = await Promise.all([
+      const [race, myLeagues, calendar, lastRound] = await Promise.all([
         getNextRace(),
         getMyLeagues().catch(() => { setLeaguesFailed(true); return [] as League[] }),
         getCurrentSeasonCalendar().catch(() => null),
@@ -125,7 +127,9 @@ export default function HomeScreen() {
       setLockPassed(race ? new Date(race.qualifyingDateTime).getTime() <= Date.now() : false)
       setRaces(calendar?.races ?? [])
       setReport(lastRound.report)
-      setReportFailed(lastRound.failed)
+      setLeagues(myLeagues)
+      // Without the calendar the report can't name its race.
+      setReportFailed(lastRound.failed || (lastRound.report !== null && calendar === null))
       setLiveRace(calendar?.races.find((r) => r.status === 'live') ?? null)
 
       if (!race) {
@@ -145,7 +149,7 @@ export default function HomeScreen() {
       }
 
       const snaps = await Promise.all(
-        leagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
+        myLeagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
           const blank = { league, rank: null, points: 0 as number | null, members: league.memberCount, tied: false, gapToLeader: 0, leadBy: 0, lastRound: null }
           try {
             const [standings, members] = await Promise.all([
@@ -328,7 +332,7 @@ export default function HomeScreen() {
           report={report}
           failed={reportFailed}
           races={races}
-          leagues={snapshots.map((s) => s.league)}
+          leagues={leagues}
           onRetry={() => { setLoading(true); load() }}
         />
       )}

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -46,12 +47,12 @@ class RoundReportServiceTest {
         when(leagues.leaguesOf(Set.of(me))).thenReturn(Set.of(league));
         when(leagues.getConfigForRace(any(), eq(RACE), anyInt())).thenReturn(new ScoringConfigData(
             3, 10, List.of(new OffsetTier(1, 7)), 1, new BigDecimal("2.0"), true, true, true, true, true, null));
-        when(scores.findLastScoredRaceId(Set.of(league))).thenReturn(RACE);
+        when(scores.findLastFinishedRaceId(Set.of(league))).thenReturn(RACE);
     }
 
     @Test
     void nothingScored_isEmpty() {
-        when(scores.findLastScoredRaceId(Set.of(league))).thenReturn(null);
+        when(scores.findLastFinishedRaceId(Set.of(league))).thenReturn(null);
         assertThat(service.lastRound(me)).isEmpty();
     }
 
@@ -59,14 +60,14 @@ class RoundReportServiceTest {
     void sprintAndRaceAreSummed_andTiesShareTheRank() {
         given(score(me, "RACE", 10), score(me, "SPRINT", 5), score(ben, "RACE", 15), score(cat, "RACE", 20));
         assertThat(service.lastRound(me).orElseThrow().leagues())
-            .containsExactly(new LeagueRound(league, 15, 2, 3, 17, 20));
+            .containsExactly(new LeagueRound(league, 15, 2, true, 3, 17, 20));
     }
 
     @Test
     void withoutAPrediction_showsTheLeagueOnly() {
         given(score(ben, "RACE", 15), score(cat, "RACE", 20));
         var report = service.lastRound(me).orElseThrow();
-        assertThat(report.leagues()).containsExactly(new LeagueRound(league, null, null, 2, 18, 20));
+        assertThat(report.leagues()).containsExactly(new LeagueRound(league, null, null, false, 2, 18, 20));
         assertThat(report.bestPick()).isNull();
     }
 
@@ -74,7 +75,7 @@ class RoundReportServiceTest {
     void allNegative_keepsTheRealBest() {
         given(score(me, "RACE", -5), score(ben, "RACE", -2));
         assertThat(service.lastRound(me).orElseThrow().leagues())
-            .containsExactly(new LeagueRound(league, -5, 2, 2, -3, -2));
+            .containsExactly(new LeagueRound(league, -5, 2, false, 2, -3, -2));
     }
 
     @Test
@@ -95,13 +96,39 @@ class RoundReportServiceTest {
         assertThat(service.lastRound(me).orElseThrow().bestPick()).isNull();
     }
 
+    @Test
+    void bestPick_countsInTheDeepestLeagueThatScoredIt() {
+        UUID deep = UUID.randomUUID();
+        when(leagues.leaguesOf(Set.of(me))).thenReturn(Set.of(league, deep));
+        when(leagues.getConfigForRace(eq(deep), eq(RACE), anyInt())).thenReturn(new ScoringConfigData(
+            10, 10, List.of(new OffsetTier(1, 7)), 1, new BigDecimal("2.0"), true, true, true, true, true, null));
+        when(scores.findLastFinishedRaceId(Set.of(league, deep))).thenReturn(RACE);
+        RaceScore inDeep = score(me, "RACE", 10);
+        inDeep.setLeagueId(deep);
+        when(scores.findByLeagueIdInAndRaceIdAndCancelledFalse(Set.of(league, deep), RACE))
+            .thenReturn(List.of(score(me, "RACE", 0), inDeep));
+        picks("RACE", "NOR", "VER", "PIA", "HAM");
+        when(f1.classifiedDrivers(RACE, "RACE")).thenReturn(List.of("RUS", "LEC", "SAI", "HAM"));
+        var report = service.lastRound(me).orElseThrow();
+        assertThat(report.leagues()).hasSize(2);
+        assertThat(report.bestPick()).isEqualTo(new BestPick("RACE", "HAM", 4, 4));
+    }
+
+    @Test
+    void unreadableResult_leavesTheBestPickOut() {
+        given(score(me, "RACE", 17));
+        picks("RACE", "NOR", "VER", "PIA");
+        when(f1.classifiedDrivers(RACE, "RACE")).thenReturn(List.of());
+        assertThat(service.lastRound(me).orElseThrow().bestPick()).isNull();
+    }
+
     private void given(RaceScore... rows) {
         when(scores.findByLeagueIdInAndRaceIdAndCancelledFalse(Set.of(league), RACE)).thenReturn(List.of(rows));
     }
 
     private void picks(String session, String... codes) {
-        when(predictions.getPredictions(RACE, session))
-            .thenReturn(List.of(new PredictionData(me, session, List.of(codes), List.of(), null)));
+        when(predictions.findPrediction(me, RACE, session))
+            .thenReturn(Optional.of(new PredictionData(me, session, List.of(codes), List.of(), null)));
     }
 
     private RaceScore score(UUID user, String session, int points) {

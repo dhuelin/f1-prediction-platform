@@ -320,7 +320,7 @@ export interface MemberPicks {
 export interface RoundReport {
   raceId: string
   leagues: LeagueRound[]
-  /** The pick that earned most; null without a scoring pick. */
+  /** The pick that earned most; null without a scoring pick or a readable result. */
   bestPick: { sessionType: SessionType; driverCode: string; predictedPosition: number; finishPosition: number } | null
 }
 
@@ -330,6 +330,8 @@ export interface LeagueRound {
   /** The player's points and place in this round alone; null without a score. */
   points: number | null
   rank: number | null
+  /** Another player has the same points. */
+  tied: boolean
   /** Players with a score in this round. */
   players: number
   average: number

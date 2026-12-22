@@ -440,8 +440,11 @@ export function HomePage() {
               onRetryPrediction={() => setPredictionReload((n) => n + 1)}
             />
           )}
-          {upcoming.state === 'ready' && leagues.state === 'ready' && leagues.data.length > 0 && (
-            <RaceReportCard races={races} leagues={leagues.data} />
+          {upcoming.state !== 'error' && leagues.state !== 'error' && (
+            <RaceReportCard
+              races={upcoming.state === 'ready' ? races : null}
+              leagues={leagues.state === 'ready' ? leagues.data : null}
+            />
           )}
           <SeasonPicksCard />
         </div>

@@ -44,11 +44,11 @@ public class RoundReportService {
         this.proximityEngine = proximityEngine;
     }
 
-    /** Empty until a round has been scored in one of the player's leagues. */
+    /** Empty until a Grand Prix has been scored in one of the player's leagues. */
     public Optional<RoundReport> lastRound(UUID userId) {
         Set<UUID> leagueIds = leagueLookup.leaguesOf(Set.of(userId));
         if (leagueIds.isEmpty()) return Optional.empty();
-        String raceId = raceScoreRepository.findLastScoredRaceId(leagueIds);
+        String raceId = raceScoreRepository.findLastFinishedRaceId(leagueIds);
         if (raceId == null) return Optional.empty();
 
         List<RaceScore> scores = raceScoreRepository.findByLeagueIdInAndRaceIdAndCancelledFalse(leagueIds, raceId);
@@ -66,8 +66,9 @@ public class RoundReportService {
         scores.forEach(s -> points.merge(s.getUserId(), s.getTotalPoints(), Integer::sum));
         Integer own = points.get(userId);
         Integer rank = own == null ? null : 1 + (int) points.values().stream().filter(p -> p > own).count();
+        boolean tied = own != null && points.values().stream().filter(own::equals).count() > 1;
         var stats = points.values().stream().mapToInt(Integer::intValue).summaryStatistics();
-        return new LeagueRound(leagueId, own, rank, points.size(), (int) Math.round(stats.getAverage()), stats.getMax());
+        return new LeagueRound(leagueId, own, rank, tied, points.size(), (int) Math.round(stats.getAverage()), stats.getMax());
     }
 
     private record Candidate(BestPick pick, int points) {
@@ -88,10 +89,9 @@ public class RoundReportService {
         int round = roundOf(raceId);
         Candidate best = null;
         for (String session : mine.stream().map(RaceScore::getSessionType).collect(Collectors.toCollection(TreeSet::new))) {
-            List<String> picks = predictionLookup.getPredictions(raceId, session).stream()
-                .filter(p -> p.userId().equals(userId))
+            List<String> picks = predictionLookup.findPrediction(userId, raceId, session)
                 .map(PredictionData::rankedDriverCodes)
-                .findFirst().orElse(List.of());
+                .orElse(List.of());
             List<String> finishers = f1DataClient.classifiedDrivers(raceId, session);
             List<ScoringConfigData> rules = new ArrayList<>();
             mine.stream().filter(s -> s.getSessionType().equals(session))

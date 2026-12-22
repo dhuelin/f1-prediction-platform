@@ -6,7 +6,10 @@ import { useTheme } from '@/hooks/useTheme'
 import { useT, type MessageId } from '@/i18n'
 import { useShareCard } from '@/share/ShareCard'
 import { spacing, typography } from '@/theme/tokens'
-import type { League, Race, RoundReport } from '@/api/types'
+import type { League, LeagueRound, Race, RoundReport } from '@/api/types'
+
+/** As many as the web card shows. */
+const MAX_LEAGUES = 5
 
 const number = (n: number): string => (n < 0 ? `−${Math.abs(n)}` : String(n))
 
@@ -18,9 +21,9 @@ function bestPickMessage(pick: NonNullable<RoundReport['bestPick']>): MessageId 
 }
 
 /**
- * The race report (#355): the last scored round, with the player's points next to
- * the average and best of each league. Home loads the report with the rest of
- * the screen; it renders nothing before the first scored round.
+ * The race report (#355): the last weekend that is fully scored, with the
+ * player's points next to the average and best of each league. Home loads the report with the rest of
+ * the screen; it renders nothing before the first one.
  */
 export default function RaceReportCard({ report, failed, races, leagues, onRetry }: {
   report: RoundReport | null
@@ -33,6 +36,11 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
   const t = useT()
   const { host, share, sharing } = useShareCard()
 
+  const placeIn = (round: LeagueRound): string => (round.rank === null
+    ? t('report.notScored')
+    : t(round.tied ? 'report.jointRankOf' : 'report.rankOf', { rank: round.rank, players: round.players }))
+
+  if (leagues.length === 0) return null
   if (failed) {
     return (
       <Card style={styles.card}>
@@ -47,10 +55,12 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
   const rows = leagues.flatMap(league => {
     const round = report?.leagues.find(l => l.leagueId === league.id)
     return round ? [{ league, round }] : []
-  })
+  }).slice(0, MAX_LEAGUES)
   if (!report || !race || rows.length === 0) return null
 
-  const predicted = rows.some(r => r.round.points !== null)
+  const own = report.leagues.flatMap(l => l.points ?? [])
+  const predicted = own.length > 0
+  const canShare = rows.some(r => r.round.points !== null)
   const pick = report.bestPick
 
   const shareRound = () => void share(() => ({
@@ -59,7 +69,7 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
     rows: rows.flatMap(({ league, round }) => (round.points === null || round.rank === null ? [] : [{
       rank: round.rank,
       label: league.name,
-      value: t('report.shareValue', { points: number(round.points), average: number(round.average) }),
+      value: t('report.shareValue', { points: number(round.points), rank: placeIn(round) }),
     }])),
   }), t('report.shareText', { country: race.country }))
 
@@ -75,7 +85,7 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
           <Text style={[styles.eyebrow, { color: c.textMuted }]}>{t('home.lastRound')} · {t('home.round', { round: race.round })}</Text>
           <Text accessibilityRole="header" style={[styles.title, { color: c.textPrimary }]}>{t('report.title', { country: race.country })}</Text>
         </View>
-        {predicted && (
+        {canShare && (
           <Pressable
             onPress={shareRound}
             disabled={sharing}
@@ -91,7 +101,8 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
       <Text style={[styles.line, { color: c.textSecondary }]}>
         {!predicted ? t('report.noPrediction')
           : pick ? t(bestPickMessage(pick), { driver: pick.driverCode, predicted: pick.predictedPosition, finished: pick.finishPosition })
-            : t('report.noBestPick')}
+            // Points without a best pick: bets, or the result couldn't be read.
+            : own.every(p => p <= 0) ? t('report.noBestPick') : null}
       </Text>
 
       <View style={styles.headRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -101,7 +112,7 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
         {headCell(t('report.best'))}
       </View>
       {rows.map(({ league, round }) => {
-        const place = round.rank === null ? t('report.notScored') : t('report.rankOf', { rank: round.rank, players: round.players })
+        const place = placeIn(round)
         return (
           <View
             key={league.id}
@@ -118,11 +129,11 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
               <Text numberOfLines={1} style={[styles.league, { color: c.textPrimary }]}>{league.name}</Text>
               <Text numberOfLines={1} style={[styles.sub, { color: c.textMuted }]}>{place}</Text>
             </View>
-            <Text maxFontSizeMultiplier={1.2} style={[styles.cell, styles.points, { color: c.textPrimary }]}>
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={[styles.cell, styles.points, { color: c.textPrimary }]}>
               {round.points === null ? t('common.none') : number(round.points)}
             </Text>
-            <Text maxFontSizeMultiplier={1.2} style={[styles.cell, styles.other, { color: c.textSecondary }]}>{number(round.average)}</Text>
-            <Text maxFontSizeMultiplier={1.2} style={[styles.cell, styles.other, { color: c.textSecondary }]}>{number(round.best)}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={[styles.cell, styles.other, { color: c.textSecondary }]}>{number(round.average)}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={[styles.cell, styles.other, { color: c.textSecondary }]}>{number(round.best)}</Text>
           </View>
         )
       })}
@@ -142,7 +153,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, borderTopWidth: StyleSheet.hairlineWidth },
   league: { fontSize: 15, fontWeight: '500' },
   sub: { fontSize: 13, marginTop: 1 },
-  cell: { width: 48, textAlign: 'right' },
+  cell: { width: 52, textAlign: 'right' },
   points: { fontFamily: typography.displayBold, fontSize: 24, fontVariant: ['tabular-nums'] },
   other: { fontFamily: typography.display, fontSize: 18, fontVariant: ['tabular-nums'] },
 })

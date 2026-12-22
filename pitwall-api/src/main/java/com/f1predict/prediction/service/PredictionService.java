@@ -230,6 +230,13 @@ public class PredictionService implements PredictionDirectory {
             .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<InternalPredictionResponse> findPrediction(UUID userId, String raceId, String sessionType) {
+        return predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
+            .map(PredictionService::toInternal);
+    }
+
     private static InternalPredictionResponse toInternal(Prediction p) {
         return new InternalPredictionResponse(
                 p.getUserId(),

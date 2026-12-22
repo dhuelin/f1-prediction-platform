@@ -3,6 +3,7 @@ package com.f1predict.prediction.api;
 import com.f1predict.prediction.dto.InternalPredictionResponse;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -31,6 +32,9 @@ public interface PredictionDirectory {
      * the deadline.
      */
     List<InternalPredictionResponse> getPredictions(String raceId, String sessionType);
+
+    /** One player's prediction for a race and session type, locked or not. */
+    Optional<InternalPredictionResponse> findPrediction(UUID userId, String raceId, String sessionType);
 
     /** Users who have a prediction (locked or not) for a race and session type. */
     Set<UUID> usersWithPrediction(String raceId, String sessionType);

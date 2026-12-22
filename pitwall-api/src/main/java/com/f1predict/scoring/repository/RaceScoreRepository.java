@@ -25,9 +25,19 @@ public interface RaceScoreRepository extends JpaRepository<RaceScore, UUID> {
     @Query("SELECT DISTINCT rs.leagueId FROM RaceScore rs WHERE rs.raceId = :raceId")
     List<UUID> findDistinctLeagueIdsByRaceId(String raceId);
 
-    /** Race ids are "2026-07" (season, two-digit round), so the highest is the latest; null when nothing is scored. */
-    @Query("SELECT MAX(rs.raceId) FROM RaceScore rs WHERE rs.leagueId IN :leagueIds AND rs.cancelled = false")
-    String findLastScoredRaceId(Collection<UUID> leagueIds);
+    /**
+     * The last weekend these leagues have finished scoring; null without one. Its Grand
+     * Prix must be in: on a sprint Saturday the round is only half scored. A cancelled
+     * Grand Prix counts when the sprint was scored. Race ids are "2026-07" (season,
+     * two-digit round), so the highest is the latest.
+     */
+    @Query("""
+        SELECT MAX(gp.raceId) FROM RaceScore gp
+        WHERE gp.leagueId IN :leagueIds AND gp.sessionType = 'RACE'
+          AND EXISTS (SELECT 1 FROM RaceScore s
+                      WHERE s.leagueId IN :leagueIds AND s.raceId = gp.raceId AND s.cancelled = false)
+        """)
+    String findLastFinishedRaceId(Collection<UUID> leagueIds);
 
     List<RaceScore> findByLeagueIdInAndRaceIdAndCancelledFalse(Collection<UUID> leagueIds, String raceId);
 }

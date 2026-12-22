@@ -15,6 +15,7 @@ import { LeaguesPage } from '@/pages/LeaguesPage'
 import { LeagueDetailPage } from '@/pages/LeagueDetailPage'
 import { HistoryPage } from '@/pages/HistoryPage'
 import { ProfilePage } from '@/pages/ProfilePage'
+import { UsagePage } from '@/pages/UsagePage'
 import { DebugPage } from '@/pages/DebugPage'
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -111,6 +112,15 @@ export const router = createBrowserRouter([
     element: (
       <Protected>
         <ProfilePage />
+      </Protected>
+    ),
+  },
+  // Owner only (#351): the API answers 403 to everyone else.
+  {
+    path: '/admin/usage',
+    element: (
+      <Protected>
+        <UsagePage />
       </Protected>
     ),
   },

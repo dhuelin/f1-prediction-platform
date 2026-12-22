@@ -4,10 +4,13 @@ import com.f1predict.auth.model.User;
 import com.f1predict.auth.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class AuthDirectoryService implements AuthDirectory {
@@ -40,5 +43,16 @@ public class AuthDirectoryService implements AuthDirectory {
     @Override
     public List<UUID> allUserIds() {
         return userRepository.findAllIds();
+    }
+
+    @Override
+    public long countUsers() {
+        return userRepository.count();
+    }
+
+    @Override
+    public Map<UUID, Instant> signUpsSince(Instant since) {
+        return userRepository.findByCreatedAtGreaterThanEqual(since).stream()
+            .collect(Collectors.toMap(User::getId, User::getCreatedAt));
     }
 }

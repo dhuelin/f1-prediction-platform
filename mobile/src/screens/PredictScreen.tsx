@@ -7,7 +7,7 @@ import { haptics } from '@/lib/haptics'
 import { askForPushAfterPrediction } from '@/notifications/push'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
-import { getCurrentSeasonCalendar, getDriverStandings, getDrivers, getNextRace, getRaceResults } from '@/api/f1data'
+import { byChampionship, getCurrentSeasonCalendar, getDriverStandings, getDrivers, getNextRace, getRaceResults } from '@/api/f1data'
 import { getBets, getPrediction, replaceBets, submitPrediction, updatePrediction } from '@/api/predictions'
 import { getConfig, getMyLeagues } from '@/api/leagues'
 import { getUserBalance } from '@/api/scoring'
@@ -178,15 +178,17 @@ export default function PredictScreen() {
     setFormError(null)
     setBetErrors({})
     try {
-      const [r, d, l, cal] = await Promise.all([
+      const [r, d, l, cal, championship] = await Promise.all([
         getNextRace(),
         getDrivers(),
         getMyLeagues(),
         getCurrentSeasonCalendar().catch(() => null),
+        // Only sets the order of the list; without it the list still works.
+        getDriverStandings().catch(() => null),
       ])
       if (stale()) return
       setRace(r)
-      setDrivers(d)
+      setDrivers(byChampionship(d, championship))
       setLeagues(l)
       const prev = r && cal
         ? cal.races.filter(x => x.round < r.round && x.status === 'finished').sort((a, b) => b.round - a.round)[0] ?? null
@@ -208,7 +210,7 @@ export default function PredictScreen() {
       for (const cfg of ok) {
         let active: Record<string, unknown> = {}
         try { active = JSON.parse(cfg.activeBets || '{}') as Record<string, unknown> } catch { /* none */ }
-        for (const type of BET_TYPES) if (active[ACTIVE_BET_KEYS[type]] === true) types.add(type)
+        for (const type of BET_TYPES) if (active[ACTIVE_BET_KEYS[type]] !== false) types.add(type)
       }
       setEnabledBets(types)
       setSprintLeagueCount(ok.length === l.length ? ok.filter(x => x.sprintScoringEnabled).length : null)

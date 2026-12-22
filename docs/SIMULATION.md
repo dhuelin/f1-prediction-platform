@@ -75,8 +75,9 @@ so countdowns and locks read as on a real weekend.
 - The web app's `Date.now()` follows the simulated clock (`lib/clock.ts`).
   Every clock step reloads the page for everyone on the site, so a
   half-filled prediction is lost when someone steps.
-- **Phone app:** on the sign-in screen, tap the version line seven times and
-  pick *Test season* (pick *Production* the same way to go back). Works in
+- **Phone app:** tap the version line seven times (sign-in screen or Profile)
+  to turn on debug mode, and pick *Test season* under *Server* (*Production*
+  goes back). Switching while signed in signs you out first. Works in
   TestFlight and store builds (one binary), so a store user who finds it could
   switch too; the sign-in screen then says so. The app then shows
   the same simulation bar and follows the simulated clock. Locally,

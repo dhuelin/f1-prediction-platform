@@ -4,7 +4,6 @@ import { usePageTitle } from '@/lib/usePageTitle'
 import { Link } from 'react-router-dom'
 import { Icon } from '@/components/ui/Icon'
 import { useT } from '@/i18n'
-import * as scoringApi from '@/api/scoring'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
 import { LinkButton } from '@/components/ui/Button'
@@ -15,9 +14,10 @@ import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui
 import { errorMessage } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
+import * as scoringApi from '@/api/scoring'
 import * as leaguesApi from '@/api/leagues'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
-import type { Race, Prediction, League, MyRaceScore } from '@/api/types'
+import type { Race, Prediction, League } from '@/api/types'
 
 // ---------------------------------------------------------------------------
 // Countdown hook
@@ -130,10 +130,13 @@ interface LeagueSnapshot {
   gapToLeader: number
   /** The leader's margin over second place; 0 otherwise. */
   leadBy: number
+  /** Points from the last scored round, as in the league's standings; null without a score in it. */
+  lastRound: number | null
 }
 
-function LeagueRow({ league, snapshot, lastRound }: { league: League; snapshot: LeagueSnapshot | null; lastRound: number | null }) {
+function LeagueRow({ league, snapshot }: { league: League; snapshot: LeagueSnapshot | null }) {
   const t = useT()
+  const lastRound = snapshot?.lastRound ?? null
   return (
     <Link
       to={`/leagues/${league.id}`}
@@ -210,14 +213,14 @@ function RaceHero({
         {t('home.raceLine', { name: race.name, circuit: race.circuitName, city: race.city })}
       </p>
 
-      <div className="relative mt-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:gap-8">
+      <div className={cn('relative mt-6 flex flex-col gap-5 lg:flex-row lg:gap-8', live ? 'lg:items-center' : 'lg:items-end')}>
         {live ? (
           <p className="max-w-sm text-sm text-text-secondary">{t('home.liveBody')}</p>
         ) : (
           <LockCountdown targetIso={race.qualifyingDateTime} onExpire={onLockExpired} />
         )}
 
-        <div className="border-t border-border pt-4 lg:ml-auto lg:w-[360px] lg:border-t-0 lg:pb-6 lg:pt-0">
+        <div className={cn('border-t border-border pt-4 lg:ml-auto lg:w-[360px] lg:border-t-0 lg:pt-0', !live && 'lg:pb-6')}>
           {live ? (
             <LinkButton to={`/races/${race.id}/live`} variant="primary" size="lg" className="w-full">
               {t('home.followLive')}
@@ -264,13 +267,14 @@ function CalendarStrip({ races }: { races: Race[] }) {
       <ol className="grid grid-cols-5 gap-3">
         {races.slice(0, 5).map((r, i) => (
           <li key={r.id} className={cn('overflow-hidden rounded-xl border border-card-border bg-surface')}>
-            <div className={cn('h-[3px]', i === 0 ? 'bg-brand-fill' : 'bg-transparent')} aria-hidden="true" />
+            <div className={cn('h-[3px]', r.status === 'live' ? 'bg-brand-fill' : i === 0 ? 'bg-text-primary' : 'bg-transparent')} aria-hidden="true" />
             <div className="px-4 pb-3.5 pt-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted">
                   {t('home.round', { round: r.round })}
                 </span>
-                {i === 0 ? <Badge variant="primary" size="sm">{t('home.next')}</Badge>
+                {r.status === 'live' ? <Badge variant="live" size="sm" dot>{t('home.live')}</Badge>
+                  : i === 0 ? <Badge variant="default" size="sm">{t('home.next')}</Badge>
                   : r.sprintWeekend ? <Badge variant="upcoming" size="sm">{t('home.sprint')}</Badge> : null}
               </div>
               <p className="mt-1.5 truncate font-semibold text-text-primary">{r.country}</p>
@@ -295,7 +299,7 @@ export function HomePage() {
 
   /** Upcoming and live races, soonest first; empty = off-season. */
   const [upcoming, setUpcoming] = useState<Loadable<Race[]>>({ state: 'loading' })
-  /** The most recent finished race, for "Last round". */
+  /** The latest round with points or, without any, the latest finished race: for "Last round". */
   const [lastRace, setLastRace] = useState<Race | null>(null)
   const [raceReload, setRaceReload] = useState(0)
   const [prediction, setPrediction] = useState<Prediction | null>(null)
@@ -304,7 +308,6 @@ export function HomePage() {
   const [leagues, setLeagues] = useState<Loadable<League[]>>({ state: 'loading' })
   const [leaguesReload, setLeaguesReload] = useState(0)
   const [snapshots, setSnapshots] = useState<Map<string, LeagueSnapshot>>(new Map())
-  const [scores, setScores] = useState<MyRaceScore[]>([])
 
   const nextRace = upcoming.state === 'ready' ? upcoming.data[0] ?? null : null
   // Flipped by the countdown at lock time so the CTA disappears without a reload.
@@ -317,13 +320,18 @@ export function HomePage() {
     let cancelled = false
     setUpcoming({ state: 'loading' })
 
-    f1Api.getCalendar()
-      .then((calendar) => {
+    Promise.all([
+      f1Api.getCalendar(),
+      // Points arrive before the calendar calls a race finished (a sprint: a day before).
+      scoringApi.getMyRaceScores().catch(() => []),
+    ])
+      .then(([calendar, scores]) => {
         if (cancelled) return
+        const scored = new Set(scores.filter((s) => !s.cancelled).map((s) => s.raceId))
         const byDate = [...calendar.races].sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
         setLockPassed(false)
         setUpcoming({ state: 'ready', data: byDate.filter((r) => r.status === 'upcoming' || r.status === 'live') })
-        setLastRace(byDate.filter((r) => r.status === 'finished').pop() ?? null)
+        setLastRace(byDate.filter((r) => r.status === 'finished' || scored.has(r.id)).pop() ?? null)
       })
       .catch((err: unknown) => {
         if (!cancelled) setUpcoming({ state: 'error', message: errorMessage(err) })
@@ -367,9 +375,6 @@ export function HomePage() {
         setLeagues({ state: 'ready', data: leagueList })
 
         if (user) {
-          // The last-round chips are an extra: without them the rows still work.
-          scoringApi.getMyRaceScores().then((s) => { if (!cancelled) setScores(s) }).catch(() => undefined)
-
           // Standings give points and rank; the roster gives the rival's name.
           const shown = leagueList.slice(0, 5)
           const results = await Promise.allSettled(
@@ -394,6 +399,7 @@ export function HomePage() {
               tied: me !== undefined && standings.some((st) => st.userId !== user.id && st.totalPoints === me.totalPoints),
               gapToLeader: me ? Math.max(0, top - me.totalPoints) : 0,
               leadBy: me && me.totalPoints === top ? top - second : 0,
+              lastRound: me?.lastRoundPoints ?? null,
             })
           })
           setSnapshots(map)
@@ -407,18 +413,11 @@ export function HomePage() {
     return () => { cancelled = true }
   }, [user, leaguesReload])
 
-  /** Points gained in the last finished round (race and sprint), per league. */
-  const lastRoundPoints = (leagueId: string): number | null => {
-    if (!lastRace) return null
-    const mine = scores.filter((sc) => sc.raceId === lastRace.id && sc.leagueId === leagueId)
-    return mine.length === 0 ? null : mine.reduce((sum, sc) => sum + (sc.cancelled ? 0 : sc.totalPoints), 0)
-  }
-
   return (
     <div className="mx-auto max-w-[1120px] px-4 py-4 lg:py-8">
       <h1 className="sr-only">{t('nav.home')}</h1>
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-8">
           {upcoming.state === 'loading' ? (
             <div className="ink rounded-2xl bg-surface p-5 lg:p-7">
@@ -479,7 +478,6 @@ export function HomePage() {
                   key={league.id}
                   league={league}
                   snapshot={snapshots.get(league.id) ?? null}
-                  lastRound={lastRoundPoints(league.id)}
                 />
               ))
             )}

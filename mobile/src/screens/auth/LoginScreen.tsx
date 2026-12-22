@@ -16,7 +16,7 @@ import type { AuthStackParamList } from '@/navigation/AuthNavigator'
 import { useT } from '@/i18n'
 import { haptics } from '@/lib/haptics'
 import { usePendingInvite } from '@/lib/pendingInvite'
-import Constants from 'expo-constants'
+import VersionLine from '@/debug/VersionLine'
 import { useServerStore } from '@/lib/server'
 
 // Required for Google OAuth redirect handling on Android/iOS
@@ -25,7 +25,7 @@ WebBrowser.maybeCompleteAuthSession()
 type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'> }
 
 export default function LoginScreen({ navigation }: Props) {
-  const { colors } = useTheme()
+  const { colors, isDark } = useTheme()
   const t = useT()
   const { signIn, accountDeleted, dismissAccountDeleted } = useAuthStore()
   const pendingInvite = usePendingInvite(s => s.code)
@@ -42,22 +42,7 @@ export default function LoginScreen({ navigation }: Props) {
   // Shown under the fields, not as a pop-up.
   const [formError, setFormError] = useState<string | null>(null)
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
-  const { choice: server, setChoice: setServer } = useServerStore()
-  const versionTaps = useRef(0)
-
-  // Hidden for testers: tap the version seven times to switch to the test
-  // season (test.pitwall.guru) and back. Nobody is signed in here, so no
-  // tokens of the other server are left behind.
-  const onVersionTap = () => {
-    versionTaps.current += 1
-    if (versionTaps.current < 7) return
-    versionTaps.current = 0
-    Alert.alert(t('server.title'), t('server.message'), [
-      { text: t('server.production'), onPress: () => { void setServer('build') } },
-      { text: t('server.test'), onPress: () => { void setServer('test') } },
-      { text: t('common.cancel'), style: 'cancel' },
-    ])
-  }
+  const server = useServerStore(s => s.choice)
 
   // Google OAuth
   const [, , promptGoogleAsync] = Google.useAuthRequest({
@@ -202,9 +187,12 @@ export default function LoginScreen({ navigation }: Props) {
       <Button label={t('login.submit')} onPress={handleLogin} loading={loading} fullWidth />
 
       {Platform.OS === 'ios' && (
+        // Apple's white style on dark backgrounds: black on near-black disappears. The key
+        // rebuilds the native button when the theme changes.
         <AppleAuthentication.AppleAuthenticationButton
+          key={isDark ? 'white' : 'black'}
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle[isDark ? 'WHITE' : 'BLACK']}
           cornerRadius={8}
           style={{ height: 48, marginTop: spacing.md }}
           onPress={handleAppleLogin}
@@ -236,13 +224,7 @@ export default function LoginScreen({ navigation }: Props) {
       {server === 'test' && (
         <Text style={[styles.version, { color: colors.warning }]}>{t('login.testServer')}</Text>
       )}
-      <Text
-        onPress={onVersionTap}
-        suppressHighlighting
-        style={[styles.version, { color: colors.textMuted }]}
-      >
-        {t('login.version', { version: Constants.expoConfig?.version ?? '' })}
-      </Text>
+      <VersionLine onOpen={() => navigation.navigate('Debug')} />
     </ScreenWrapper>
   )
 }

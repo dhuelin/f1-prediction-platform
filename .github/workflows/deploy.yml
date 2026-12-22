@@ -171,6 +171,41 @@ jobs:
             echo "  GOOGLE_CLIENT_ID: '${current}' -> '${ids}'"
           SH
 
+      - name: Owner accounts in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # User ids that may see usage and rule races (#192, #351). Optional.
+          ADMINS: ${{ vars.PITWALL_ADMINS }}
+        run: |
+          ADMINS=$(printf '%s' "$ADMINS" | tr -d ' \r\n')
+          if [ -z "$ADMINS" ]; then
+            echo "::notice::PITWALL_ADMINS is not set: the server keeps the list it has (see docs/DEPLOYMENT.md)."
+            exit 0
+          fi
+          # The API does not start with anything but UUIDs in this list.
+          uuid='[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
+          [[ "$ADMINS" =~ ^${uuid}(,${uuid})*$ ]] \
+            || { echo "::error::PITWALL_ADMINS must be comma-separated user ids (UUIDs)"; exit 1; }
+          # Adds missing ids and keeps any already there, like GOOGLE_CLIENT_ID above.
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} "ADMINS='${ADMINS}' bash -s" <<'SH'
+            set -euo pipefail
+            cd /opt/f1predict
+            current=$(grep -m1 '^PITWALL_ADMINS=' .env | cut -d= -f2- | tr -d "\"' \r" || true)
+            ids=$(echo "${current},${ADMINS}" | tr ',' '\n' | sed '/^$/d' | awk '!seen[$0]++' | paste -sd, -)
+            if [ "$ids" = "$current" ]; then
+              echo "  PITWALL_ADMINS: already complete"
+              exit 0
+            fi
+            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
+            if grep -q '^PITWALL_ADMINS=' .env; then
+              sed -i "s|^PITWALL_ADMINS=.*|PITWALL_ADMINS=${ids}|" .env
+            else
+              echo "PITWALL_ADMINS=${ids}" >> .env
+            fi
+            echo "  PITWALL_ADMINS: updated"
+          SH
+
       - name: Push credentials in server .env
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}

@@ -1,5 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import type { RefreshTokenResponse } from './types'
+import { recordRequests } from '@/debug/log'
 
 const ACCESS_TOKEN_KEY = 'f1_access_token'
 const REFRESH_TOKEN_KEY = 'f1_refresh_token'
@@ -11,6 +12,11 @@ export const apiClient = axios.create({
   },
   timeout: 15_000,
 })
+
+// Debug mode's activity log. Before the interceptors below, so it sees the 401
+// that starts a token refresh; the refresh itself goes through plain axios.
+recordRequests(apiClient)
+recordRequests(axios)
 
 // ---------------------------------------------------------------
 // Request interceptor — attach Bearer token

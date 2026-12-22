@@ -8,6 +8,7 @@ import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
 import com.f1predict.scoring.internal.LeagueLookup;
 import com.f1predict.scoring.service.ProjectedScoreService;
+import com.f1predict.scoring.service.StandingsReader;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
@@ -24,14 +25,14 @@ public class ScoringController {
     private final ProjectedScoreService projectedScoreService;
 
     private final LeagueLookup leagueLookup;
-    private final com.f1predict.scoring.repository.SeasonScoreRepository seasonScoreRepository;
+    private final StandingsReader standingsReader;
 
     public ScoringController(LeagueStandingRepository standingRepository,
                               RaceScoreRepository raceScoreRepository,
                               ProjectedScoreService projectedScoreService,
                               LeagueLookup leagueLookup,
-                              com.f1predict.scoring.repository.SeasonScoreRepository seasonScoreRepository) {
-        this.seasonScoreRepository = seasonScoreRepository;
+                              StandingsReader standingsReader) {
+        this.standingsReader = standingsReader;
         this.standingRepository = standingRepository;
         this.raceScoreRepository = raceScoreRepository;
         this.projectedScoreService = projectedScoreService;
@@ -63,19 +64,12 @@ public class ScoringController {
         return standingRepository.averagePointsByLeagueId(leagueId);
     }
 
-    /** Standings: public leagues, or members of a private one (#196, #242). */
+    /** Standings with the last round's points and places gained (#353): public leagues, or members of a private one (#196, #242). */
     @GetMapping("/leagues/{leagueId}/standings")
     public List<StandingEntry> getStandings(@PathVariable UUID leagueId,
                                             @RequestHeader("X-User-Id") UUID requesterId) {
         requireView(leagueId, requesterId);
-        java.util.Map<UUID, Integer> seasonPoints = new java.util.HashMap<>();
-        seasonScoreRepository.findByLeagueId(leagueId)
-            .forEach(s -> seasonPoints.merge(s.getUserId(), s.getTotalPoints(), Integer::sum));
-        return standingRepository.findByLeagueIdOrderByRankAsc(leagueId)
-            .stream()
-            .map(s -> new StandingEntry(s.getUserId(), s.getTotalPoints(), s.getRank(),
-                seasonPoints.getOrDefault(s.getUserId(), 0)))
-            .toList();
+        return standingsReader.standings(leagueId);
     }
 
     /**

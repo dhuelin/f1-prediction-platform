@@ -4,6 +4,7 @@ import { Alert, Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import type { LinkingOptions } from '@react-navigation/native'
 import apiClient from '@/api/client'
+import en from '@/i18n/locales/en.json'
 import type { AppTabParamList } from '@/navigation/AppNavigator'
 
 // ---- Foreground notification behaviour ----
@@ -46,6 +47,13 @@ export const linking: LinkingOptions<AppTabParamList> = {
   },
 }
 
+let registration: { ok: boolean; at: Date } | null = null
+
+/** The outcome of the last registration since the app started, for debug mode. */
+export function lastPushRegistration() {
+  return registration
+}
+
 /**
  * Sends a native device token to the backend. pitwall-api pushes straight to
  * APNs and FCM, which only accept native tokens: an Expo push token
@@ -58,7 +66,9 @@ async function registerDeviceToken(token: Notifications.DevicePushToken): Promis
       token: String(token.data),
       platform: token.type === 'ios' ? 'APNS' : 'FCM',
     })
+    registration = { ok: true, at: new Date() }
   } catch (e) {
+    registration = { ok: false, at: new Date() }
     console.warn('Failed to register push token:', e)
   }
 }
@@ -95,20 +105,42 @@ export async function getPushPermission(): Promise<{ granted: boolean; canAsk: b
 let tokenSubscription: Notifications.EventSubscription | null = null
 
 /**
+ * Android: one channel per kind of notification, named like the Profile
+ * switches, so each can be muted or changed in the system settings. The ids
+ * match pitwall-api's FcmPushProvider; `default` stays as the fallback for
+ * anything else. The names come straight from the catalogue: this runs
+ * outside React, and they are plain texts without placeholders.
+ */
+const { HIGH, DEFAULT } = Notifications.AndroidImportance
+// Time-critical ones pop up (HIGH); results and corrections arrive quietly.
+// An app cannot raise a channel's importance later, only the user can.
+const ANDROID_CHANNELS = [
+  { id: 'default', name: 'Pitwall Guru', importance: HIGH },
+  { id: 'prediction_reminder', name: en['profile.notifyReminder'], importance: HIGH },
+  { id: 'race_start', name: en['profile.notifyRaceStart'], importance: HIGH },
+  { id: 'results', name: en['profile.notifyResults'], importance: DEFAULT },
+  { id: 'score_amended', name: en['profile.notifyAmended'], importance: DEFAULT },
+] as const
+
+async function ensureAndroidChannels(): Promise<void> {
+  await Promise.all(ANDROID_CHANNELS.map(ch =>
+    Notifications.setNotificationChannelAsync(ch.id, {
+      name: ch.name,
+      importance: ch.importance,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#E10600',
+    }),
+  ))
+}
+
+/**
  * Registers the device token with the backend when pushes are allowed.
  * Runs after sign-in and on every start without asking: the system prompt
  * comes only with `ask`, after the first saved prediction (askForPushAfterPrediction).
  */
 export async function registerForPushNotifications({ ask = false }: { ask?: boolean } = {}): Promise<void> {
   // Android 13+ shows the permission prompt only once a channel exists.
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Pitwall Guru',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#E10600',
-    })
-  }
+  if (Platform.OS === 'android') await ensureAndroidChannels()
 
   const { status: existingStatus } = await Notifications.getPermissionsAsync()
   let finalStatus = existingStatus
@@ -140,6 +172,7 @@ export async function registerForPushNotifications({ ask = false }: { ask?: bool
 export async function unregisterPushNotifications(signal?: AbortSignal): Promise<void> {
   tokenSubscription?.remove()
   tokenSubscription = null
+  registration = null
   try {
     const { status } = await Notifications.getPermissionsAsync()
     if (status !== 'granted') return

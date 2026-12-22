@@ -8,17 +8,22 @@ import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
 import { errorMessage, httpStatus } from '@/lib/errors'
 import { isAxiosError } from 'axios'
 import { cn } from '@/lib/utils'
+import { Icon } from '@/components/ui/Icon'
+import { Segmented } from '@/components/ui/Segmented'
+import { useT, type MessageId } from '@/i18n'
 
-const BET_LABELS: Record<BetType, string> = {
-  FASTEST_LAP: 'Fastest lap',
-  DNF_DSQ_DNS: 'DNF',
-  SC_DEPLOYED: 'Safety car',
-  SC_COUNT: 'Safety cars',
+type Translate = ReturnType<typeof useT>
+
+const BET_LABELS: Record<BetType, MessageId> = {
+  FASTEST_LAP: 'picks.bet.fastestLap',
+  DNF_DSQ_DNS: 'picks.bet.dnf',
+  SC_DEPLOYED: 'picks.bet.scDeployed',
+  SC_COUNT: 'picks.bet.scCount',
 }
 
-function betText(b: { betType: BetType; betValue: string; stake: number }): string {
-  const v = b.betType === 'SC_DEPLOYED' ? (['true', 'yes'].includes(b.betValue.toLowerCase()) ? 'yes' : 'no') : b.betValue
-  return `${BET_LABELS[b.betType]}: ${v} (${b.stake})`
+function betText(t: Translate, b: { betType: BetType; betValue: string; stake: number }): string {
+  const value = b.betType === 'SC_DEPLOYED' ? t(['true', 'yes'].includes(b.betValue.toLowerCase()) ? 'picks.yes' : 'picks.no') : b.betValue
+  return t('picks.bet', { bet: t(BET_LABELS[b.betType]), value, stake: b.stake })
 }
 
 /** When a session's predictions lock. */
@@ -32,23 +37,19 @@ function defaultSession(race: Race): SessionType {
   return race.sprintWeekend && lockOf(race, 'RACE') > Date.now() ? 'SPRINT' : 'RACE'
 }
 
+type Failure = { kind: 'members' | 'notLocked' | 'failed'; when?: string; reason?: string }
+
 /** What a refused picks request means for the user. */
-function refusal(e: unknown): { message: string; retry: boolean } {
-  if (httpStatus(e) === 403) {
-    const body = isAxiosError(e) ? (e.response?.data as { code?: string; locksAt?: string } | undefined) : undefined
-    if (body?.code === 'NOT_LOCKED') {
-      const when = body.locksAt
-        ? formatDateTime(body.locksAt)
-        : null
-      return { message: when ? `Picks are revealed when predictions lock (${when}).` : 'Picks are revealed when predictions lock.', retry: false }
-    }
-    return { message: 'Only league members can see the league’s picks.', retry: false }
-  }
-  return { message: `Couldn’t load the picks. ${errorMessage(e)}`, retry: true }
+function refusal(e: unknown): Failure {
+  if (httpStatus(e) !== 403) return { kind: 'failed', reason: errorMessage(e) }
+  const body = isAxiosError(e) ? (e.response?.data as { code?: string; locksAt?: string } | undefined) : undefined
+  if (body?.code !== 'NOT_LOCKED') return { kind: 'members' }
+  return { kind: 'notLocked', when: body.locksAt ? formatDateTime(body.locksAt) : undefined }
 }
 
 /** League members' picks for a race once it has locked (#215). */
 export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string; currentUserId?: string }) {
+  const t = useT()
   const [races, setRaces] = useState<Race[] | null>(null)
   const [racesError, setRacesError] = useState<string | null>(null)
   const [raceId, setRaceId] = useState<string | null>(null)
@@ -56,7 +57,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
   const [picks, setPicks] = useState<LeaguePicks | null>(null)
   const [result, setResult] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<{ message: string; retry: boolean } | null>(null)
+  const [error, setError] = useState<Failure | null>(null)
   const [reload, setReload] = useState(0)
 
   // Races whose Grand Prix or sprint has locked, latest first.
@@ -105,10 +106,10 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
     return () => { cancelled = true }
   }, [leagueId, raceId, session, reload])
 
-  if (racesError) return <ErrorState message={`Couldn’t load the calendar. ${racesError}`} onRetry={() => { setRacesError(null); setReload((n) => n + 1) }} />
-  if (races === null) return <div className="flex justify-center py-10"><Loader label="Loading races…" /></div>
+  if (racesError) return <ErrorState message={t('picks.calendarError', { reason: racesError })} onRetry={() => { setRacesError(null); setReload((n) => n + 1) }} />
+  if (races === null) return <div className="flex justify-center py-10"><Loader label={t('picks.loadingRaces')} /></div>
   if (races.length === 0) {
-    return <EmptyState title="No picks to show yet" description="Everyone’s picks are revealed here when a race’s predictions lock at qualifying." />
+    return <EmptyState title={t('picks.emptyTitle')} description={t('picks.emptyBody')} />
   }
 
   const positionOf = new Map(result.map((code, i) => [code, i + 1]))
@@ -116,8 +117,8 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="text-sm text-text-secondary">
-          Race{' '}
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-text-secondary">
+          {t('picks.race')}
           <select
             value={raceId ?? ''}
             onChange={(e) => {
@@ -125,74 +126,89 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
               setRaceId(e.target.value)
               if (next) setSession(defaultSession(next))
             }}
-            className="ml-1 rounded-md border border-border bg-surface px-2 py-1.5 text-text-primary"
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-border-strong bg-surface px-3 text-[15px] text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill"
           >
-            {races.map((r) => <option key={r.id} value={r.id}>Round {r.round}: {r.name}</option>)}
+            {races.map((r) => <option key={r.id} value={r.id}>{t('picks.raceOption', { round: r.round, race: r.name })}</option>)}
           </select>
         </label>
         {race?.sprintWeekend && (
-          <div role="group" aria-label="Session" className="inline-flex rounded-md border border-border p-0.5">
-            {(['RACE', 'SPRINT'] as const).map((st) => (
-              <button key={st} type="button" aria-pressed={session === st} onClick={() => setSession(st)}
-                className={cn('min-h-9 rounded px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
-                  session === st ? 'bg-brand-fill text-white' : 'text-text-secondary hover:text-text-primary')}>
-                {st === 'RACE' ? 'Grand Prix' : 'Sprint'}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={t('picks.session')}
+            options={[{ value: 'RACE', label: t('picks.sessionRace') }, { value: 'SPRINT', label: t('picks.sessionSprint') }]}
+            value={session}
+            onChange={setSession}
+          />
         )}
       </div>
 
-      {loading && <div className="flex justify-center py-8"><Loader label="Loading picks…" /></div>}
-      {!loading && error && (error.retry
-        ? <ErrorState message={error.message} onRetry={() => setReload((n) => n + 1)} />
-        : <EmptyState title={error.message} />)}
+      {loading && <div className="flex justify-center py-8"><Loader label={t('picks.loading')} /></div>}
+      {!loading && error && (error.kind === 'failed'
+        ? <ErrorState message={t('picks.loadError', { reason: error.reason ?? '' })} onRetry={() => setReload((n) => n + 1)} />
+        : <EmptyState title={error.kind === 'members' ? t('picks.membersOnly')
+          : error.when ? t('picks.notLockedAt', { when: error.when }) : t('picks.notLocked')} />)}
       {!loading && !error && picks && (
         <>
           {result.length > 0 && (
-            <p className="text-xs text-text-muted">
-              Result: {result.slice(0, 10).map((c, i) => `${i + 1} ${c}`).join(' · ')}
+            <p className="text-[13px] text-text-muted">
+              {t('picks.result', { result: result.slice(0, 10).map((c, i) => `${i + 1} ${c}`).join(' · ') })}
             </p>
           )}
-          {!picks.scored && <p className="text-xs text-text-muted">No points yet. They appear once the race is scored.</p>}
-          <ul className="divide-y divide-border rounded-lg border border-border">
-            {picks.members.map((m) => (
-              <li key={m.userId} className={cn('px-4 py-3', m.userId === currentUserId && 'bg-surface-raised')}>
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium text-text-primary">
-                    {m.username}{m.userId === currentUserId && <span className="ml-1 text-xs text-text-muted">(you)</span>}
-                  </span>
-                  {m.points && (
-                    <span className="tabular-nums font-semibold text-text-primary">
-                      {m.points.totalPoints} pts
+          {!picks.scored && <p className="text-[13px] text-text-muted">{t('picks.notScored')}</p>}
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+            {picks.members.map((m) => {
+              const me = m.userId === currentUserId
+              return (
+                <li key={m.userId} className={cn('relative px-4 py-3', me && 'bg-surface-3')}>
+                  {/* Own row, as in the standings: a neutral bar and a tint. */}
+                  {me && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-text-primary" />}
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="truncate text-[15px] font-medium text-text-primary">{m.username}</span>
+                      {me && <span className="shrink-0 text-[13px] text-text-muted">{t('league.you')}</span>}
                     </span>
+                    {m.points && (
+                      <span className="shrink-0 font-display text-xl font-bold tabular-nums text-text-primary">
+                        <span aria-hidden="true">{m.points.totalPoints}</span>
+                        <span className="sr-only">{t('common.points', { count: m.points.totalPoints })}</span>
+                      </span>
+                    )}
+                  </div>
+                  {m.picks.length === 0 ? (
+                    <p className="mt-1 text-[13px] text-text-muted">{t('picks.noPrediction')}</p>
+                  ) : (
+                    <ol className="mt-2 flex flex-wrap gap-1.5 text-[13px]">
+                      {m.picks.map((code, i) => {
+                        const actual = positionOf.get(code)
+                        const exact = actual === i + 1
+                        return (
+                          <li
+                            key={code}
+                            className={cn(
+                              'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 tabular-nums',
+                              exact ? 'border-success font-semibold text-success' : 'border-border-strong text-text-secondary',
+                            )}
+                          >
+                            {exact && <Icon name="check" size={12} />}
+                            {i + 1} {code}
+                            {exact && <span className="sr-only">{t('history.exactA11y')}</span>}
+                            {actual && !exact && (
+                              <span className="inline-flex items-center gap-0.5 text-text-muted">
+                                <Icon name="chevronRight" size={10} />
+                                <span aria-hidden="true">{t('predict.position', { position: actual })}</span>
+                                <span className="sr-only">{t('picks.finished', { position: actual })}</span>
+                              </span>
+                            )}
+                          </li>
+                        )
+                      })}
+                    </ol>
                   )}
-                </div>
-                {m.picks.length === 0 ? (
-                  <p className="mt-1 text-sm text-text-muted">No prediction</p>
-                ) : (
-                  <ol className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
-                    {m.picks.map((code, i) => {
-                      const actual = positionOf.get(code)
-                      const exact = actual === i + 1
-                      return (
-                        <li key={code}
-                          className={cn('rounded border px-1.5 py-0.5 tabular-nums',
-                            exact ? 'border-green-500/60 font-semibold text-success' : 'border-border text-text-secondary')}
-                          title={actual ? `Finished P${actual}` : undefined}>
-                          {exact && <span aria-hidden="true">✓ </span>}
-                          {i + 1} {code}{actual && !exact ? <span className="text-text-muted"> → P{actual}</span> : null}
-                          {exact && <span className="sr-only"> (exact)</span>}
-                        </li>
-                      )
-                    })}
-                  </ol>
-                )}
-                {m.bets.length > 0 && (
-                  <p className="mt-1 text-xs text-text-muted">{m.bets.map(betText).join(' · ')}</p>
-                )}
-              </li>
-            ))}
+                  {m.bets.length > 0 && (
+                    <p className="mt-2 text-[13px] text-text-muted">{m.bets.map((b) => betText(t, b)).join(' · ')}</p>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </>
       )}

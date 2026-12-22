@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, AppState, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
-import { useFocusEffect } from '@react-navigation/native'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { ProfileStackParamList } from '@/navigation/AppNavigator'
+import VersionLine from '@/debug/VersionLine'
 import { getPushPermission, registerForPushNotifications } from '@/notifications/push'
 import { isAxiosError } from 'axios'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
@@ -47,6 +50,7 @@ const THEMES: [ThemePreference, MessageId][] = [
 export default function ProfileScreen() {
   const { colors: c, isDark } = useTheme()
   const t = useT()
+  const navigation = useNavigation<NativeStackNavigationProp<ProfileStackParamList>>()
   const { user, clearAuth, setUser } = useAuthStore()
   const [editingName, setEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
@@ -288,6 +292,7 @@ export default function ProfileScreen() {
       </View>
 
       <Text style={[styles.disclaimer, { color: c.textMuted }]}>{t('common.disclaimer')}</Text>
+      <VersionLine onOpen={() => navigation.navigate('Debug')} />
     </ScreenWrapper>
   )
 }
@@ -308,5 +313,5 @@ const styles = StyleSheet.create({
   segmentText: { fontSize: 14, fontWeight: '600' },
   danger: { marginTop: spacing.xl, gap: spacing.sm },
   hint: { fontSize: 13, textAlign: 'center' },
-  disclaimer: { fontSize: typography.sizes.xs, lineHeight: 16, textAlign: 'center', marginTop: spacing.xl, marginBottom: spacing.xl },
+  disclaimer: { fontSize: typography.sizes.xs, lineHeight: 16, textAlign: 'center', marginTop: spacing.xl },
 })

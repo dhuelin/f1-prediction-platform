@@ -225,6 +225,10 @@ export interface Standing {
   rank: number
   /** Points from season picks (#216), added after the last race; 0 before. */
   seasonPoints: number
+  /** Points from the last scored round (race + sprint); null without a score in it (#353). */
+  lastRoundPoints: number | null
+  /** Places gained (+) or lost (−) in the last scored round; null when there is no earlier round. */
+  rankChange: number | null
 }
 
 /** GET /predictions/season/current and GET|PUT /predictions/season/{season} (#216). */

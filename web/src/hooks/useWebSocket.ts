@@ -54,11 +54,21 @@ export function useWebSocket<T>(
       return
     }
 
+    // For debug mode: one entry per change, not one per retry (every 5 s).
+    let logged = ''
+    const log = (kind: 'info' | 'error', message: string) => {
+      if (message === logged) return
+      logged = message
+      record(kind, message)
+    }
+    let open = false
+
     const client = new Client({
       brokerURL: `${WS_BASE}/ws?token=${token}`,
       reconnectDelay: 5_000,
       onConnect: () => {
-        record('info', 'Live connection open')
+        open = true
+        log('info', 'Live connection open')
         setConnected(true)
         setError(null)
         client.subscribe(topic, (frame) => {
@@ -72,14 +82,18 @@ export function useWebSocket<T>(
         })
       },
       onDisconnect: () => setConnected(false),
-      onWebSocketClose: (event) => record('info', `Live connection closed (${event.code})`),
+      onWebSocketClose: (event) => {
+        // A close without an open is a failed attempt, already logged as such.
+        if (open) log('info', `Live connection closed (${event.code})`)
+        open = false
+      },
       onStompError: (frame) => {
-        record('error', `Live connection refused: ${frame.headers?.message ?? 'STOMP error'}`)
+        log('error', `Live connection refused: ${frame.headers?.message ?? 'STOMP error'}`)
         setConnected(false)
         setError(frame.headers?.message ?? 'STOMP error')
       },
       onWebSocketError: (event) => {
-        record('error', 'Live connection failed')
+        log('error', 'Live connection failed')
         setConnected(false)
         setError((event as ErrorEvent).message ?? 'WebSocket error')
       },

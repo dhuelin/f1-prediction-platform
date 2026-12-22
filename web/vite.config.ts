@@ -4,11 +4,11 @@ import path from 'path'
 import { execSync } from 'child_process'
 import { existsSync, readFileSync } from 'fs'
 
-// Shown in the footer and in debug mode. Both are empty when only web/ is
-// there to build from (the Docker image).
+// Shown in the footer and in debug mode. When only web/ is there to
+// build from (the Docker image), the version is "dev" and the commit empty.
 function appVersion(): string {
   const file = path.resolve(__dirname, '../VERSION')
-  return existsSync(file) ? readFileSync(file, 'utf8').trim() : ''
+  return existsSync(file) ? readFileSync(file, 'utf8').trim() : 'dev'
 }
 
 function appCommit(): string {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
@@ -56,21 +56,18 @@ export default function DebugScreen() {
   const [lastError, setLastError] = useState(lastErrorBeforeStart)
   const [switching, setSwitching] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
+  // Only the latest check counts: an older one may be about the other server.
+  const checkNo = useRef(0)
+  const runCheck = useCallback(() => {
+    const no = ++checkNo.current
     setCheck({ state: 'checking' })
-    void checkServer().then(result => { if (!cancelled) setCheck(result) })
-    return () => { cancelled = true }
-  }, [choice])
+    void checkServer().then(result => { if (no === checkNo.current) setCheck(result) })
+  }, [])
+  useEffect(runCheck, [choice, runCheck])
 
   useFocusEffect(useCallback(() => {
     getPushPermission().then(p => setPushAllowed(p.granted)).catch(() => setPushAllowed(null))
   }, []))
-
-  const recheck = () => {
-    setCheck({ state: 'checking' })
-    void checkServer().then(setCheck)
-  }
 
   const registration = lastPushRegistration()
   const checkText =
@@ -127,6 +124,9 @@ export default function DebugScreen() {
       // unregisters this phone's notifications.
       if (accessToken) await clearAuth()
       await setChoice(next)
+    } catch (e) {
+      console.warn('Switching server failed:', e)
+      Alert.alert(t('common.error'), t('debug.switchFailed'))
     } finally {
       setSwitching(false)
     }
@@ -153,7 +153,7 @@ export default function DebugScreen() {
       <Text selectable style={[styles.value, { color }]}>{value}</Text>
     </View>
   )
-  function segments<T extends string>(label: string, options: [T, string][], value: T, onPick: (v: T) => void) {
+  function segments<T extends string>(label: string, options: [T, string][], value: T, onPick: (v: T) => void, busy = false) {
     return (
       <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.segments, { backgroundColor: c.surface3 }]}>
         {options.map(([option, text]) => {
@@ -163,8 +163,9 @@ export default function DebugScreen() {
               key={option}
               onPress={() => onPick(option)}
               accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              style={[styles.segment, on && { backgroundColor: c.surface, borderColor: c.border }]}
+              disabled={busy}
+              accessibilityState={{ checked: on, disabled: busy, busy }}
+              style={[styles.segment, busy && { opacity: 0.5 }, on && { backgroundColor: c.surface, borderColor: c.border }]}
             >
               <Text maxFontSizeMultiplier={1.4} style={[styles.segmentText, { color: on ? c.textPrimary : c.textSecondary }]}>{text}</Text>
             </Pressable>
@@ -185,12 +186,12 @@ export default function DebugScreen() {
       {heading(t('debug.server'))}
       <View style={groupStyle}>
         <View style={styles.padded}>
-          {segments<ServerChoice>(t('debug.server'), [['build', t('server.production')], ['test', t('server.test')]], choice, pickServer)}
+          {segments<ServerChoice>(t('debug.server'), [['build', t('server.production')], ['test', t('server.test')]], choice, pickServer, switching)}
           <Text style={[styles.hint, { color: c.textMuted }]}>{t('debug.serverHint')}</Text>
         </View>
         {row([t('debug.address'), apiBaseUrl()], false)}
         <Pressable
-          onPress={recheck}
+          onPress={runCheck}
           accessibilityRole="button"
           accessibilityHint={t('debug.checkAgain')}
           android_ripple={{ color: c.surface3 }}

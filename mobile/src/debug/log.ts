@@ -44,17 +44,18 @@ function changed() {
 }
 
 export function record(kind: LogKind, message: string, options: { problem?: boolean; detail?: string } = {}): LogEntry | null {
-  const text = scrub(message).slice(0, 400)
+  // Cut before scrubbing too: the patterns are slow on very long strings.
+  const text = scrub(message.slice(0, 2000)).slice(0, 400)
+  const at = new Date() // not Date.now(): on the test season that is the simulated time
   const last = entries[entries.length - 1]
   // One uncaught error arrives twice: from the global handler and from console.error.
-  if (kind === 'error' && last?.kind === 'error' && last.message === text) return null
+  if (kind === 'error' && last?.kind === 'error' && last.message === text && at.getTime() - last.at.getTime() < 1000) return null
   const entry: LogEntry = {
     id: nextId++,
-    // Not Date.now(): on the test season that is the simulated time.
-    at: new Date(),
+    at,
     kind,
     message: text,
-    detail: options.detail ? scrub(options.detail).slice(0, 800) : undefined,
+    detail: options.detail ? scrub(options.detail.slice(0, 4000)).slice(0, 800) : undefined,
     problem: options.problem ?? (kind === 'warning' || kind === 'error'),
   }
   entries = [...entries.slice(1 - MAX_ENTRIES), entry]

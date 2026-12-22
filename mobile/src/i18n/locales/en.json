@@ -469,6 +469,7 @@
   "debug.serverHint": "The test season is a simulated past season for testing. It has its own accounts.",
   "debug.switchTitle": "Switch server?",
   "debug.switchBody": "You’ll be signed out. Accounts on the other server are separate.",
+  "debug.switchFailed": "Couldn’t switch the server. Please try again.",
   "debug.switchConfirm": "Switch and sign out",
   "debug.pushAllowed": "Allowed on this phone",
   "debug.pushRegistered": "Registered with the server",

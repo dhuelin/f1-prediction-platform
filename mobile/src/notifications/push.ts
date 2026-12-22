@@ -102,19 +102,22 @@ let tokenSubscription: Notifications.EventSubscription | null = null
  * anything else. The names come straight from the catalogue: this runs
  * outside React, and they are plain texts without placeholders.
  */
+const { HIGH, DEFAULT } = Notifications.AndroidImportance
+// Time-critical ones pop up (HIGH); results and corrections arrive quietly.
+// An app cannot raise a channel's importance later, only the user can.
 const ANDROID_CHANNELS = [
-  { id: 'default', name: 'Pitwall Guru' },
-  { id: 'prediction_reminder', name: en['profile.notifyReminder'] },
-  { id: 'race_start', name: en['profile.notifyRaceStart'] },
-  { id: 'results', name: en['profile.notifyResults'] },
-  { id: 'score_amended', name: en['profile.notifyAmended'] },
+  { id: 'default', name: 'Pitwall Guru', importance: HIGH },
+  { id: 'prediction_reminder', name: en['profile.notifyReminder'], importance: HIGH },
+  { id: 'race_start', name: en['profile.notifyRaceStart'], importance: HIGH },
+  { id: 'results', name: en['profile.notifyResults'], importance: DEFAULT },
+  { id: 'score_amended', name: en['profile.notifyAmended'], importance: DEFAULT },
 ] as const
 
 async function ensureAndroidChannels(): Promise<void> {
   await Promise.all(ANDROID_CHANNELS.map(ch =>
     Notifications.setNotificationChannelAsync(ch.id, {
       name: ch.name,
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: ch.importance,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#E10600',
     }),

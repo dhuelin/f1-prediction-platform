@@ -28,8 +28,9 @@ public class FcmPushProvider implements PushProvider {
     /**
      * The Android channel for a notification type: one per kind, so each can
      * be muted in the system settings. The app creates them
-     * (mobile/src/notifications/push.ts); a build without the channel falls
-     * back to the app's default one.
+     * (mobile/src/notifications/push.ts). A build from before these channels
+     * shows the push under Android's "Miscellaneous", so ship the Android
+     * build before the server.
      */
     static String channelId(String type) {
         if (type == null) return "default";

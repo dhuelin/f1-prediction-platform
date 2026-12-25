@@ -13,6 +13,7 @@ import JoinLeagueScreen from '@/screens/JoinLeagueScreen'
 import CreateLeagueScreen from '@/screens/CreateLeagueScreen'
 import ProfileScreen from '@/screens/ProfileScreen'
 import DebugScreen from '@/screens/DebugScreen'
+import HistoryScreen from '@/screens/HistoryScreen'
 import { useTheme } from '@/hooks/useTheme'
 import Icon, { type IconName } from '@/components/ui/Icon'
 import { useT } from '@/i18n'
@@ -33,6 +34,8 @@ export type HomeStackParamList = {
     raceNumber?: number
     rankedDriverCodes?: string[]
   }
+  /** With a race id, opens on that round. */
+  History: { raceId?: string } | undefined
 }
 
 export type PredictStackParamList = {
@@ -50,6 +53,7 @@ export type LeagueStackParamList = {
 
 export type ProfileStackParamList = {
   ProfileHome: undefined
+  History: { raceId?: string } | undefined
   Debug: undefined
 }
 
@@ -68,6 +72,7 @@ function HomeStackNavigator() {
       {/* Home opens with the brand hero, so it has no bar of its own. */}
       <HomeStack.Screen name="Home" component={HomeScreen} options={{ headerShown: false, title: t('nav.home') }} />
       <HomeStack.Screen name="LiveRace" component={LiveRaceScreen} options={{ title: t('nav.liveRace') }} />
+      <HomeStack.Screen name="History" component={HistoryScreen} options={{ title: t('history.title') }} />
     </HomeStack.Navigator>
   )
 }
@@ -105,6 +110,7 @@ function ProfileStackNavigator() {
   return (
     <ProfileStack.Navigator screenOptions={useStackScreenOptions()}>
       <ProfileStack.Screen name="ProfileHome" component={ProfileScreen} options={{ ...root, title: t('profile.title') }} />
+      <ProfileStack.Screen name="History" component={HistoryScreen} options={{ title: t('history.title') }} />
       <ProfileStack.Screen name="Debug" component={DebugScreen} options={{ title: t('debug.title') }} />
     </ProfileStack.Navigator>
   )

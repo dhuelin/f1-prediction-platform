@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { Race } from '@/api/types'
 import { Icon } from '@/components/ui/Icon'
 import { useT, type MessageId } from '@/i18n'
@@ -18,19 +19,29 @@ function lockMessage(locks: NonNullable<WeekendSession['locks']>, sprintWeekend:
   return sprintWeekend ? 'weekend.raceLocks' : 'weekend.predictionLocks'
 }
 
+/** The current time, refreshed twice a minute so a session that starts is marked without a reload. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
+  return now
+}
+
 /** The weekend's session times in the reader's time zone, inside the race hero on Home (#356). */
 export function WeekendSchedule({ race }: { race: Race }) {
   const t = useT()
+  const now = useNow()
   const sessions = weekendSessions(race)
   if (sessions.length === 0) return null
-  const now = Date.now()
   return (
     <section className="relative mt-5 border-t border-border pt-4" aria-labelledby="weekend-schedule">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h3 id="weekend-schedule" className="font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted">
           {t('weekend.title')}
         </h3>
-        <p className="text-xs text-text-muted">{t('weekend.yourTime')}</p>
+        <p className="text-[13px] text-text-muted">{t('weekend.yourTime')}</p>
       </div>
       <ol className="mt-1 lg:mt-3 lg:grid lg:auto-cols-fr lg:grid-flow-col lg:gap-4">
         {sessions.map((s) => {

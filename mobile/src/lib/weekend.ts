@@ -10,7 +10,7 @@ export interface WeekendSession {
   locks: 'sprint' | 'race' | 'both' | null
 }
 
-/** The weekend's sessions in the order they run; a session without a known time is left out (#356). */
+/** The weekend's sessions in the order they run; a session the API has no time for is left out (#356). */
 export function weekendSessions(race: Race): WeekendSession[] {
   const { sprintLockDateTime: sprintLock, sprintDateTime: sprint, qualifyingDateTime: qualifying } = race
   // Without a known sprint qualifying the API locks the sprint at qualifying, so both lock there.

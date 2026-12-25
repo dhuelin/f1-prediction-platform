@@ -53,7 +53,9 @@ public class RaceController {
         String status,
         boolean sprintWeekend,
         /** When sprint predictions lock; null unless sprintWeekend. */
-        String sprintLockDateTime
+        String sprintLockDateTime,
+        /** Start of the sprint; null unless sprintWeekend. */
+        String sprintDateTime
     ) {}
 
     record RaceResultResponse(
@@ -88,6 +90,7 @@ public class RaceController {
 
     private RaceResponse toResponse(Race race, Instant now) {
         Instant sprintLock = sprintLocks.lockOf(race);
+        Instant sprintStart = sprintLocks.startOf(race);
         return new RaceResponse(
             race.getId(),
             race.getRaceName(),
@@ -100,7 +103,8 @@ public class RaceController {
             race.getSeason(),
             computeStatus(race, now),
             race.isSprintWeekend(),
-            sprintLock != null ? sprintLock.toString() : null
+            sprintLock != null ? sprintLock.toString() : null,
+            sprintStart != null ? sprintStart.toString() : null
         );
     }
 

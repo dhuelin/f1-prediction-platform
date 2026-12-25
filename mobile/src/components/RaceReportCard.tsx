@@ -5,7 +5,7 @@ import Icon from '@/components/ui/Icon'
 import { useTheme } from '@/hooks/useTheme'
 import { useT, type MessageId } from '@/i18n'
 import { useShareCard } from '@/share/ShareCard'
-import { spacing, typography } from '@/theme/tokens'
+import { radius, spacing, typography } from '@/theme/tokens'
 import type { League, LeagueRound, Race, RoundReport } from '@/api/types'
 
 /** As many as the web card shows. */
@@ -154,7 +154,7 @@ export default function RaceReportCard({ report, failed, races, leagues, onSeePi
 
 const styles = StyleSheet.create({
   errorCard: { marginTop: spacing.md },
-  card: { marginTop: spacing.md, paddingBottom: 0, overflow: 'hidden' },
+  card: { marginTop: spacing.md, paddingBottom: 0 },
   top: { flexDirection: 'row', alignItems: 'flex-start' },
   eyebrow: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
   title: { fontSize: 16, fontWeight: '600', marginTop: 2 },
@@ -167,7 +167,8 @@ const styles = StyleSheet.create({
   sub: { fontSize: 13, marginTop: 1 },
   cell: { width: 52, textAlign: 'right' },
   points: { fontFamily: typography.displayBold, fontSize: 24, fontVariant: ['tabular-nums'] },
-  // Edge to edge, so the pressed state fills the card's foot.
-  more: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginHorizontal: -spacing.md, paddingHorizontal: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
+  // Edge to edge, with the card's corners, so the pressed state fills its foot.
+  // The card must not clip: it holds the off-screen share image.
+  more: { borderBottomLeftRadius: radius.lg - 1, borderBottomRightRadius: radius.lg - 1, flexDirection: 'row', alignItems: 'center', minHeight: 48, marginHorizontal: -spacing.md, paddingHorizontal: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
   other: { fontFamily: typography.display, fontSize: 18, fontVariant: ['tabular-nums'] },
 })

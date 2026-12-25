@@ -77,7 +77,7 @@ export interface RaceResult {
   /** Same value as driverCode — the API keys drivers by their 3-letter code. */
   driverId: string
   driverCode: string
-  /** Finish time, gap, or a status like "DNF". */
+  /** CLASSIFIED, DNF, DSQ or DNS; the last three can still have a position. */
   timeOrStatus: string
   fastestLap: boolean
 }

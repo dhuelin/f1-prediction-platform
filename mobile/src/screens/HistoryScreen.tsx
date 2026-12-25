@@ -42,8 +42,7 @@ interface History {
   scoresState: ScoresState
 }
 
-// No year: every round here is of the current season.
-const date = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' })
+const date = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })
 
 /** "+23", "−5" (lost bets can make a race negative) or "0". */
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0')
@@ -56,10 +55,17 @@ function pointsByLeague(scores: MyRaceScore[]): number[] {
   return [...map.values()]
 }
 
+/**
+ * Finishing positions by driver code. Retired, disqualified and absent drivers
+ * have a position in the feed too, but scoring gives them nothing.
+ */
+const finishers = (results: RaceResult[]) =>
+  new Map(results.filter(r => r.timeOrStatus === 'CLASSIFIED' && r.position > 0).map(r => [r.driverCode, r.position]))
+
 /** How many picks finished exactly where they were put; null without a prediction or a result. */
 function exactCount(prediction: Prediction | null, results: RaceResult[]): number | null {
   if (!prediction || results.length === 0) return null
-  const finished = new Map(results.map(r => [r.driverCode, r.position]))
+  const finished = finishers(results)
   return prediction.rankedDriverCodes.filter((code, i) => finished.get(code) === i + 1).length
 }
 
@@ -72,12 +78,13 @@ async function loadTotals(userId: string | undefined): Promise<LeagueTotal[]> {
   }))
 }
 
-async function loadHistory(userId: string | undefined): Promise<History> {
+/** `raceId`: the round Home's race report links to, listed even while the calendar still calls it live. */
+async function loadHistory(userId: string | undefined, raceId: string | undefined): Promise<History> {
   const [calendar, scores] = await Promise.all([getCurrentSeasonCalendar(), getMyRaceScores().catch(() => null)])
   // Points arrive before the calendar calls a race finished (a sprint: a day before),
   // and the league totals already include them.
   const scored = new Set((scores ?? []).map(s => s.raceId))
-  const past = calendar.races.filter(r => r.status === 'finished' || scored.has(r.id))
+  const past = calendar.races.filter(r => r.status === 'finished' || scored.has(r.id) || r.id === raceId)
   if (past.length === 0) return { rounds: [], leagues: [], driverNames: new Map(), scoresState: 'ok' }
 
   const [leagues, drivers, rounds] = await Promise.all([
@@ -127,7 +134,7 @@ function Comparison({ prediction, results, driverNames }: {
 }) {
   const { colors: c } = useTheme()
   const t = useT()
-  const finished = new Map(results.map(r => [r.driverCode, r.position]))
+  const finished = finishers(results)
   return (
     <View>
       <View style={styles.headRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -169,7 +176,7 @@ function Comparison({ prediction, results, driverNames }: {
 function ResultList({ results, driverNames }: { results: RaceResult[]; driverNames: Map<string, string> }) {
   const { colors: c } = useTheme()
   const t = useT()
-  const top = results.filter(r => r.position > 0).sort((a, b) => a.position - b.position).slice(0, 10)
+  const top = results.filter(r => r.timeOrStatus === 'CLASSIFIED' && r.position > 0).sort((a, b) => a.position - b.position).slice(0, 10)
   return (
     <View>
       {top.map((r, i) => (
@@ -308,21 +315,23 @@ export default function HistoryScreen() {
   const { colors: c } = useTheme()
   const t = useT()
   const { params } = useRoute<RouteProp<HomeStackParamList, 'History'>>()
+  const raceId = params?.raceId
   const userId = useAuthStore(s => s.user?.id)
   const [history, setHistory] = useState<History | null>(null)
   const [failed, setFailed] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [reload, setReload] = useState(0)
-  const [openRaceId, setOpenRaceId] = useState<string | null>(params?.raceId ?? null)
+  const [openRaceId, setOpenRaceId] = useState<string | null>(raceId ?? null)
 
   useEffect(() => {
     let cancelled = false
-    loadHistory(userId)
+    loadHistory(userId, raceId)
       .then(h => { if (!cancelled) { setHistory(h); setFailed(false) } })
-      .catch(() => { if (!cancelled) { setHistory(null); setFailed(true) } })
+      // A failed refresh keeps the rounds already on screen.
+      .catch(() => { if (!cancelled) setFailed(true) })
       .finally(() => { if (!cancelled) setRefreshing(false) })
     return () => { cancelled = true }
-  }, [userId, reload])
+  }, [userId, raceId, reload])
 
   const refresh = () => { setRefreshing(true); setReload(n => n + 1) }
   const retry = () => { setHistory(null); setFailed(false); setReload(n => n + 1) }
@@ -345,6 +354,7 @@ export default function HistoryScreen() {
         </Card>
       ) : (
         <View style={{ gap: spacing.md }}>
+          {failed && errorCard(t('history.loadError'))}
           {history.leagues === null && errorCard(t('history.totalsError'))}
           {history.leagues !== null && history.leagues.length > 0 && (
             <View>

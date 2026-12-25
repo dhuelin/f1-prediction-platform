@@ -47,10 +47,16 @@ function signed(n: number): string {
   return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0'
 }
 
+/**
+ * The classified results. Retired, disqualified and absent drivers have a
+ * position in the feed too, but scoring gives them nothing.
+ */
+const classified = (results: RaceResult[]) => results.filter((r) => r.timeOrStatus === 'CLASSIFIED' && r.position > 0)
+
 /** How many picks finished exactly where they were put; null without a prediction or a result. */
 function exactCount(prediction: Prediction | null, results: RaceResult[]): number | null {
   if (!prediction || results.length === 0) return null
-  const finished = new Map(results.map((r) => [r.driverCode, r.position]))
+  const finished = new Map(classified(results).map((r) => [r.driverCode, r.position]))
   return prediction.rankedDriverCodes.filter((code, i) => finished.get(code) === i + 1).length
 }
 
@@ -74,8 +80,8 @@ function Comparison({ prediction, results, driverNames }: {
   driverNames: Map<string, string>
 }) {
   const t = useT()
-  const finished = new Map(results.map((r) => [r.driverCode, r]))
-  const byPosition = new Map(results.map((r) => [r.position, r]))
+  const finished = new Map(classified(results).map((r) => [r.driverCode, r]))
+  const byPosition = new Map(classified(results).map((r) => [r.position, r]))
   const head = 'pb-2 font-display text-xs font-semibold uppercase tracking-[0.08em] text-text-muted'
 
   return (
@@ -93,7 +99,7 @@ function Comparison({ prediction, results, driverNames }: {
         {prediction.rankedDriverCodes.map((code, idx) => {
           const pos = idx + 1
           const actual = finished.get(code)
-          const diff = actual && actual.position > 0 ? actual.position - pos : null
+          const diff = actual ? actual.position - pos : null
           const actualAtPos = byPosition.get(pos)
           return (
             <tr key={code} className="border-t border-border">
@@ -128,7 +134,7 @@ function ResultList({ results, driverNames }: { results: RaceResult[]; driverNam
   const t = useT()
   return (
     <ol className="divide-y divide-border">
-      {results.filter((r) => r.position > 0).slice(0, 10).map((r) => (
+      {classified(results).slice(0, 10).map((r) => (
         <li key={r.driverId} className="flex items-center gap-3 py-2 text-sm">
           <span className="w-7 font-display text-lg font-bold leading-none tabular-nums text-text-secondary">{r.position}</span>
           <span className="min-w-0 flex-1"><DriverLabel code={r.driverCode} name={driverNames.get(r.driverCode)} /></span>

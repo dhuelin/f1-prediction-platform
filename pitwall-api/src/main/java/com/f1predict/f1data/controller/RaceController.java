@@ -4,6 +4,7 @@ import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.RaceResult;
 import com.f1predict.f1data.model.Session;
 import com.f1predict.f1data.repository.RaceRepository;
+import com.f1predict.f1data.service.Seasons;
 import com.f1predict.f1data.service.SprintLocks;
 import com.f1predict.f1data.repository.RaceResultRepository;
 import org.springframework.http.ResponseEntity;
@@ -15,7 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 
@@ -27,9 +27,11 @@ public class RaceController {
     private final RaceResultRepository raceResultRepository;
     private final Clock clock;
     private final SprintLocks sprintLocks;
+    private final Seasons seasons;
 
     public RaceController(RaceRepository raceRepository, RaceResultRepository raceResultRepository, Clock clock,
-                          SprintLocks sprintLocks) {
+                          SprintLocks sprintLocks, Seasons seasons) {
+        this.seasons = seasons;
         this.sprintLocks = sprintLocks;
         this.raceRepository = raceRepository;
         this.raceResultRepository = raceResultRepository;
@@ -121,11 +123,8 @@ public class RaceController {
     /** GET /f1/races/next — upcoming race closest to now */
     @GetMapping("/next")
     public ResponseEntity<RaceResponse> getNextRace() {
-        int season = LocalDate.now(clock).getYear();
         Instant now = clock.instant();
-        return raceRepository.findBySeason(season).stream()
-            .filter(r -> r.getRaceDate() == null || r.getRaceDate().isAfter(now))
-            .min(Comparator.comparing(r -> r.getRaceDate() != null ? r.getRaceDate() : Instant.MAX))
+        return seasons.nextRace()
             .map(race -> ResponseEntity.ok(toResponse(race, now)))
             .orElse(ResponseEntity.notFound().build());
     }

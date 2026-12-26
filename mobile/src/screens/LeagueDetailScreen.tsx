@@ -9,7 +9,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { getConfig, getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
 import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
 import { radius, spacing, typography } from '@/theme/tokens'
-import { getCurrentSeasonCalendar } from '@/api/f1data'
+import { getPlayedCalendar } from '@/api/f1data'
 import { raceLabel, standingsRows, useShareCard } from '@/share/ShareCard'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
@@ -183,7 +183,7 @@ export default function LeagueDetailScreen() {
       // "after <race>": the latest finished race. Leave it out if the calendar fails.
       let title = t('league.standings')
       try {
-        const calendar = await getCurrentSeasonCalendar()
+        const calendar = await getPlayedCalendar()
         const last = calendar.races
           .filter(r => r.status === 'finished')
           .sort((a, b) => b.raceDateTime.localeCompare(a.raceDateTime))[0]

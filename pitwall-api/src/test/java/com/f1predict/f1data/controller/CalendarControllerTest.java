@@ -2,8 +2,10 @@ package com.f1predict.f1data.controller;
 
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.Session;
+import com.f1predict.f1data.repository.DriverRepository;
 import com.f1predict.f1data.repository.RaceRepository;
 import com.f1predict.f1data.repository.SessionRepository;
+import com.f1predict.f1data.service.Seasons;
 import com.f1predict.f1data.service.SprintLocks;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +26,8 @@ class CalendarControllerTest {
     private final RaceRepository races = mock(RaceRepository.class);
     private final SessionRepository sessions = mock(SessionRepository.class);
     private final CalendarController controller =
-        new CalendarController(races, Clock.fixed(NOW, ZoneOffset.UTC), new SprintLocks(sessions));
+        new CalendarController(races, Clock.fixed(NOW, ZoneOffset.UTC), new SprintLocks(sessions),
+            new Seasons(races, mock(DriverRepository.class), Clock.fixed(NOW, ZoneOffset.UTC)));
 
     private CalendarController.RaceResponse weekend(boolean sprint) {
         Race race = new Race();

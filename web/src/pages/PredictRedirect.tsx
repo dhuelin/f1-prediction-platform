@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import * as f1Api from '@/api/f1data'
+import { LinkButton } from '@/components/ui/Button'
 import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
 import { errorMessage } from '@/lib/errors'
 import { useT } from '@/i18n'
@@ -44,7 +45,11 @@ export function PredictRedirect() {
       ) : state.kind === 'error' ? (
         <ErrorState message={t('home.calendarError', { reason: state.message })} onRetry={() => setReload((n) => n + 1)} />
       ) : (
-        <EmptyState title={t('home.noRaceTitle')} description={t('home.noRaceBody')} />
+        <EmptyState
+          title={t('home.noRaceTitle')}
+          description={t('home.noRaceBody')}
+          action={<LinkButton to="/#season-picks" variant="outline" size="md">{t('home.seasonPicksLink')}</LinkButton>}
+        />
       )}
     </div>
   )

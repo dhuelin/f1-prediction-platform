@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from '@/lib/dates'
 import * as f1Api from '@/api/f1data'
 import * as leaguesApi from '@/api/leagues'
+import { lockTime } from '@/lib/weekend'
 import type { BetType, LeaguePicks, Race, SessionType } from '@/api/types'
 import { Loader } from '@/components/ui/Loader'
 import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
@@ -26,10 +27,9 @@ function betText(t: Translate, b: { betType: BetType; betValue: string; stake: n
   return t('picks.bet', { bet: t(BET_LABELS[b.betType]), value, stake: b.stake })
 }
 
-/** When a session's predictions lock. */
+/** When a session's predictions lock; the race start while that isn't known. */
 function lockOf(race: Race, session: SessionType): number {
-  const iso = session === 'SPRINT' ? race.sprintLockDateTime ?? race.qualifyingDateTime : race.qualifyingDateTime
-  return new Date(iso).getTime()
+  return new Date(lockTime(race, session) ?? race.raceDateTime).getTime()
 }
 
 /** The session to show first: the Grand Prix once it has locked, else the sprint. */

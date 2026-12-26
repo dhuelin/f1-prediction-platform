@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Race } from '@/api/types'
-import { nextToLock, predictSessions } from './weekend'
+import { hasLocked, nextToLock, predictSessions } from './weekend'
 
 // The 2027 opener: a sprint weekend.
 const opener = {
@@ -27,5 +27,11 @@ describe('nextToLock', () => {
   it('locks the sprint with the Grand Prix while sprint qualifying is unknown', () => {
     const unknown = { ...opener, sprintLockDateTime: null }
     expect(predictSessions(unknown).map((s) => s.locksAt)).toEqual([opener.qualifyingDateTime, opener.qualifyingDateTime])
+  })
+
+  it('counts an unknown lock time as open until the race starts', () => {
+    const unknown = { ...normal, qualifyingDateTime: null, raceDateTime: '2027-03-14T15:00:00Z' }
+    expect(nextToLock(unknown, at('2027-03-14T14:59:00Z'))).toEqual({ type: 'RACE', locksAt: null })
+    expect(hasLocked(unknown, 'RACE', at('2027-03-14T15:00:00Z'))).toBe(true)
   })
 })

@@ -24,6 +24,8 @@ interface Props {
   /** Pull to refresh (scrollable screens). */
   onRefresh?: () => void
   refreshing?: boolean
+  /** The scroll view of a scrollable screen, to scroll it from outside. */
+  scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
 }
 
 /** The system pull-to-refresh, in the theme's colours. */
@@ -49,7 +51,7 @@ export function useRefreshControl(onRefresh: (() => void) | undefined, refreshin
  * so the scroll view handles its own insets.
  */
 export default function ScreenWrapper({
-  children, scrollable = false, style, padded = true, backdrop, header = false, list = false, onRefresh, refreshing,
+  children, scrollable = false, style, padded = true, backdrop, header = false, list = false, onRefresh, refreshing, scrollRef,
 }: Props) {
   const { colors } = useTheme()
   const refreshControl = useRefreshControl(onRefresh, refreshing)
@@ -69,6 +71,7 @@ export default function ScreenWrapper({
         {scrollable
           ? (
             <ScrollView
+              ref={scrollRef}
               contentInsetAdjustmentBehavior="automatic"
               contentContainerStyle={styles.grow}
               showsVerticalScrollIndicator={false}

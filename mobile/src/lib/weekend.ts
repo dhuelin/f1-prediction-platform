@@ -26,22 +26,31 @@ export function weekendSessions(race: Race): WeekendSession[] {
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
 }
 
+/** When a session's predictions lock; null while that time isn't known yet. */
+export function lockTime(race: Race, type: SessionType): string | null {
+  // Without a known sprint qualifying the sprint locks with the Grand Prix.
+  return (type === 'SPRINT' ? race.sprintLockDateTime : null) ?? race.qualifyingDateTime
+}
+
+/** Whether a session has locked. An unknown lock time counts as open until the race starts (#381). */
+export function hasLocked(race: Race, type: SessionType, now: number = Date.now()): boolean {
+  const at = lockTime(race, type) ?? race.raceDateTime
+  return !!at && new Date(at).getTime() <= now
+}
+
 export interface PredictSession {
   type: SessionType
-  /** ISO-8601 time its predictions lock. */
-  locksAt: string
+  /** ISO-8601 time its predictions lock; null while unknown. */
+  locksAt: string | null
 }
 
 /** What a player predicts on a race weekend, in the order it locks (#382). */
 export function predictSessions(race: Race): PredictSession[] {
-  const grandPrix: PredictSession = { type: 'RACE', locksAt: race.qualifyingDateTime }
-  // Without a known sprint qualifying the sprint locks with the Grand Prix.
-  return race.sprintWeekend
-    ? [{ type: 'SPRINT', locksAt: race.sprintLockDateTime ?? race.qualifyingDateTime }, grandPrix]
-    : [grandPrix]
+  const types: SessionType[] = race.sprintWeekend ? ['SPRINT', 'RACE'] : ['RACE']
+  return types.map((type) => ({ type, locksAt: lockTime(race, type) }))
 }
 
 /** The session that locks next; null once the whole weekend is locked. */
 export function nextToLock(race: Race, now: number = Date.now()): PredictSession | null {
-  return predictSessions(race).find((s) => new Date(s.locksAt).getTime() > now) ?? null
+  return predictSessions(race).find((s) => !hasLocked(race, s.type, now)) ?? null
 }

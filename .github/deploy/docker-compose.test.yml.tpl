@@ -33,10 +33,7 @@ services:
     restart: unless-stopped
     mem_limit: 768m
     ports:
-      # deploy.yml overrides the bind with an unproxied port while it copies
-      # data from the old per-service databases, so no request can write to
-      # pitwall_db before the copy (see "Consolidate" in deploy.yml).
-      - "${PITWALL_API_BIND:-127.0.0.1:8090}:8080"
+      - "127.0.0.1:8090:8080"
     environment:
       SPRING_PROFILES_ACTIVE: sim
       # May move the simulated clock: the owner's test account once it is signed

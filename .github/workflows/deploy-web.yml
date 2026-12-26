@@ -1,11 +1,9 @@
 name: Deploy Web App
 
+# Called by deploy.yml once the new API is up, so the web app never goes live
+# before the API it needs (#399). The manual run deploys the web app alone.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'web/**'
-      - '.github/workflows/deploy-web.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:

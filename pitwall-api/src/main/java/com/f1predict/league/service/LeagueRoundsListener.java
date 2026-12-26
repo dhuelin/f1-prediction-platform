@@ -1,0 +1,48 @@
+package com.f1predict.league.service;
+
+import com.f1predict.f1data.api.RaceIdsChangedEvent;
+import com.f1predict.league.model.ScoringConfig;
+import com.f1predict.league.repository.ScoringConfigRepository;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+
+/**
+ * League rules start at a round of a season. When rounds are renumbered (#374)
+ * they keep starting at the same race, or at the next one if that race is gone.
+ * Rules from round 1 stay there: they are the season's rules, not one race's.
+ */
+@Component
+public class LeagueRoundsListener {
+
+    private final ScoringConfigRepository configs;
+
+    public LeagueRoundsListener(ScoringConfigRepository configs) {
+        this.configs = configs;
+    }
+
+    @EventListener
+    public void onRaceIdsChanged(RaceIdsChangedEvent event) {
+        TreeMap<Integer, Integer> rounds = new TreeMap<>(event.rounds());
+        Map<UUID, Map<Integer, ScoringConfig>> byLeague = new HashMap<>();
+        // Oldest first, so of two versions that end up on one round the later one stays.
+        List<ScoringConfig> season = configs.findByEffectiveFromSeasonOrderByEffectiveFromRaceAsc(event.season());
+        for (ScoringConfig c : season) {
+            int from = c.getEffectiveFromRace();
+            Map.Entry<Integer, Integer> target = from <= 1 ? null : rounds.ceilingEntry(from);
+            int to = target == null ? from : target.getValue();
+            ScoringConfig replaced = byLeague.computeIfAbsent(c.getLeagueId(), id -> new HashMap<>()).put(to, c);
+            if (replaced != null) configs.delete(replaced);
+        }
+        // Through free negative rounds first: a league's rounds are unique.
+        byLeague.values().forEach(m -> m.forEach((to, c) -> c.setEffectiveFromRace(-to)));
+        configs.flush();
+        byLeague.values().forEach(m -> m.forEach((to, c) -> c.setEffectiveFromRace(to)));
+        configs.flush();
+    }
+}

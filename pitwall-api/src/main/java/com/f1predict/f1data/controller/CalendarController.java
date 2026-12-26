@@ -2,6 +2,7 @@ package com.f1predict.f1data.controller;
 
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.repository.RaceRepository;
+import com.f1predict.f1data.service.Seasons;
 import com.f1predict.f1data.service.SprintLocks;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -10,7 +11,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 
@@ -21,8 +21,11 @@ public class CalendarController {
     private final RaceRepository raceRepository;
     private final Clock clock;
     private final SprintLocks sprintLocks;
+    private final Seasons seasons;
 
-    public CalendarController(RaceRepository raceRepository, Clock clock, SprintLocks sprintLocks) {
+    public CalendarController(RaceRepository raceRepository, Clock clock, SprintLocks sprintLocks,
+                              Seasons seasons) {
+        this.seasons = seasons;
         this.sprintLocks = sprintLocks;
         this.raceRepository = raceRepository;
         this.clock = clock;
@@ -86,7 +89,7 @@ public class CalendarController {
     @GetMapping("/current")
     public CalendarResponse getCurrentCalendar() {
         Instant now = clock.instant();
-        int season = LocalDate.now(clock).getYear();
+        int season = seasons.current();
         List<RaceResponse> races = raceRepository.findBySeason(season).stream()
             .sorted(Comparator.comparingInt(Race::getRound))
             .map(race -> toResponse(race, now))

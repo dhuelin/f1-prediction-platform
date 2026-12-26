@@ -78,6 +78,7 @@ public class SessionRulingService {
                 // (and then replaces any 0 scores from an earlier cancellation).
                 return null;
             }
+            sessionRepository.resultsChanged(session.getId());
             List<RaceResultFinalEvent.DriverResult> classification = new ArrayList<>();
             String fastestLap = null;
             for (RaceResult row : stored) {

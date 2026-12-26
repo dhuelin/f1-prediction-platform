@@ -223,8 +223,9 @@ public class PredictionService implements PredictionDirectory {
 
     @Override
     @Transactional(readOnly = true)
-    public List<InternalPredictionResponse> getPredictions(String raceId, String sessionType) {
-        return predictionRepository.findByRaceIdAndSessionType(raceId, sessionType)
+    public List<InternalPredictionResponse> getPredictions(String raceId, String sessionType,
+                                                           java.util.Collection<UUID> userIds) {
+        return predictionRepository.findByRaceIdAndSessionTypeAndUserIdIn(raceId, sessionType, userIds)
             .stream()
             .map(PredictionService::toInternal)
             .toList();

@@ -109,6 +109,9 @@ public class LeagueService implements LeagueDirectory {
         }
         configRepository.save(config);
 
+        // Like anyone who joins: in the league's table at once (#379).
+        events.publishEvent(new LeagueMemberJoinedEvent(saved.getId(), adminUserId, 0));
+
         return toResponse(saved, adminUserId, 1L);
     }
 

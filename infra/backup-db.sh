@@ -27,9 +27,13 @@ log() { echo "[$(date -u +%FT%TZ)] $*"; }
 
 # Optional off-box upload. Set in ~/f1predict/.env:
 #   R2_BUCKET, R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY
+# Only these are read: .env is written for Docker Compose, and a value that the
+# shell reads differently (spaces, < >) must never stop the backup.
 if [ -f "$STACK_DIR/.env" ]; then
-  # shellcheck disable=SC1091
-  set -a; . "$STACK_DIR/.env"; set +a
+  for key in R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+    value=$(grep -m1 "^${key}=" "$STACK_DIR/.env" | cut -d= -f2- | tr -d "\"' \r" || true)
+    [ -n "$value" ] && export "$key=$value"
+  done
 fi
 
 if ! docker inspect "$CONTAINER" >/dev/null 2>&1; then

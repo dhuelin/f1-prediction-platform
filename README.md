@@ -216,8 +216,9 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 
 | Workflow | Trigger | Jobs |
 |----------|---------|------|
-| `ci.yml` | PRs; pushes to `dev` and `main` | Gradle tests, Docker smoke test, web and mobile TypeScript checks, mobile version = `VERSION` |
-| `deploy.yml` | Push to `main` | Build + push the `pitwall-api` image to `ghcr.io`, SSH deploy, smoke tests (test stack started, tested, stopped) |
+| `ci.yml` | PRs; pushes to `dev`; called by `deploy.yml` | Gradle tests, Docker smoke test, web and mobile TypeScript checks, mobile version = `VERSION` |
+| `deploy.yml` | Push to `main`, manual | CI, `pitwall-api` image to `ghcr.io`, backup, start with rollback, smoke tests, web app |
+| `deploy-web.yml` | Called by `deploy.yml`, manual | Web app to Cloudflare Pages |
 | `release-ios.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Xcode archive, upload to TestFlight (app-ci) |
 | `ios-nightly.yml` | Nightly | Runs `release-ios.yml` on `dev` if `mobile/` changed |
 | `release-android.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Gradle `bundleRelease` signed with the upload key, AAB artifact, Play internal track; skips without the keystore secrets |
@@ -275,59 +276,24 @@ sudo mkswap /swapfile && sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
-### Migrating an existing deployment
+### How a production deploy runs
 
-The consolidation replaces seven databases with one. A server that already ran the
-split services has data in `auth_db`, `league_db`, `prediction_db`, `scoring_db`,
-`notification_db`, `analytics_db` and `f1data_db`; the new app reads `pitwall_db`. Coming up
-against an empty `pitwall_db` would leave that data stranded — not lost, since
-the old databases are never dropped, but invisible, and the app would look like a
-fresh install.
+A push to `main` starts `deploy.yml`:
 
-**The deploy handles this.** No manual step is needed; `deploy.yml` runs, in
-order:
+1. **Tests and image build**, side by side, for exactly that commit. Nothing touches
+   the server unless both pass.
+2. **Backup** of every database on the box to `/opt/f1predict/backups/`. A failure
+   stops the deploy.
+3. **Start** (`infra/start-api.sh`): the image is already pulled, the API restarts
+   once, and the script waits until it is healthy. If it isn't, the last healthy
+   version is started again and the deploy fails. The failed version's log stays on
+   the server as `failed-start-<stamp>.log`. `infra/test-start-api.sh` tries this out
+   with throwaway containers.
+4. **Smoke tests** against the public site, then the **web app** (`deploy-web.yml`).
 
-1. **Pre-deploy backup** — before any image is pulled or container replaced,
-   every database on the box is dumped to `/opt/f1predict/backups/`. A failure
-   here fails the deploy.
-2. **Retire the old containers** (per-service JVMs, gateway, f1-data-service,
-   RabbitMQ, Redis, web-static) so the new one starts with memory free.
-3. **Create `pitwall_db`** if absent, so Flyway finds its database on the first
-   attempt.
-4. **Pull and start** `pitwall-api`.
-5. **Consolidate** — once `pitwall-api` has applied its 15 migrations,
-   `infra/consolidate-databases.sh` copies each old database's rows into
-   `pitwall_db` and restarts `pitwall-api`.
-
-Why a plain data copy is enough: `pitwall-api`'s migrations are the seven services'
-migrations renumbered, byte-for-byte identical, so `pitwall_db`'s schema is
-exactly the union of the seven. All 21 table names are distinct, and no foreign key crosses what used to be a database boundary — every
-`REFERENCES` stays inside its own domain. There is nothing to transform.
-
-`consolidate-databases.sh` is safe to run on every deploy:
-
-- **Idempotent** — a table is skipped if `pitwall_db` already holds rows for it,
-  so a re-run after a partial failure resumes rather than duplicating.
-- **Read-only against the sources** — nothing is dropped. Reclaim the old
-  databases by hand once you are satisfied; the script prints the `DROP DATABASE`
-  commands.
-- **Copies in foreign-key order** — parents first, table by table, rather than
-  `pg_dump`'s alphabetical order (which would put `league_members` before
-  `leagues`).
-- **Resets `BIGSERIAL` sequences** past the copied rows, so the next insert does
-  not collide with an existing id.
-- **Aborts before writing** if `pitwall_db` is missing, if Flyway has not finished,
-  or if `league_db` holds duplicate invite codes (legal before V12 added the
-  `UNIQUE` constraint — the error names the codes).
-- **Exits 0 having done nothing** when the old databases are absent or empty, so
-  a fresh box and an already-consolidated box both pass.
-
-Run it by hand, or preview without writing:
-
-```bash
-STACK_DIR=/opt/f1predict /opt/f1predict/consolidate-databases.sh
-DRY_RUN=1 STACK_DIR=/opt/f1predict /opt/f1predict/consolidate-databases.sh
-```
+The server's `.env` is not rolled back, and a second deploy of the same commit replaces
+that commit's image. Going back works as long as migrations only add tables and columns. Remove or rename a
+column in the release after the one that stopped using it.
 
 ### Rate limiting
 
@@ -355,8 +321,7 @@ a cron entry for **03:15 UTC daily**. Each run dumps `pitwall_db`,
 gzips them into `/opt/f1predict/backups/`, and prunes anything older than 7 days.
 
 The same script also runs once per deploy, before anything on the box changes,
-over *every* database it finds rather than just that one — see
-[Migrating an existing deployment](#migrating-an-existing-deployment). Override
+over *every* database it finds rather than just that one. Override
 the list for a one-off:
 
 ```bash
@@ -384,11 +349,13 @@ out to the `amazon/aws-cli` container, so nothing needs installing on the VPS):
 Set a lifecycle rule on the bucket to expire old objects; the script only prunes
 local copies.
 
-Restore a dump into a running stack:
+Restore a dump. It is loaded into a new database first; the live data is only swapped
+out once all of the dump is in, and is kept under another name:
 
 ```bash
-gunzip -c /opt/f1predict/backups/pitwall_db-<stamp>.sql.gz \
-  | docker exec -i f1predict-postgres-1 psql -U f1predict -d pitwall_db
+cd /opt/f1predict
+./restore-db.sh --check backups/pitwall_db-<stamp>.sql.gz   # practise; changes nothing
+./restore-db.sh backups/pitwall_db-<stamp>.sql.gz           # asks before it swaps
 ```
 
 ---

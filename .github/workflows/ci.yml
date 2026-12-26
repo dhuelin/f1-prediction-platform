@@ -1,11 +1,13 @@
 name: CI
 
-# Pull requests, plus pushes to dev and main. Pushes to work branches are
-# covered by their pull request, so they do not run CI twice.
+# Pull requests, plus pushes to dev. Pushes to work branches are covered by their
+# pull request, so they do not run CI twice. For main, deploy.yml calls this
+# workflow and deploys only if it passes (#399).
 on:
   push:
-    branches: [dev, main]
+    branches: [dev]
   pull_request:
+  workflow_call:
 
 jobs:
   # Runs directly on the runner, NOT in a gradle container.
@@ -386,6 +388,11 @@ jobs:
             done
           done
           echo "all infrastructure containers healthy under the ${{ matrix.template }} template"
+
+      # The deploy's own safety net: a version that does not start is rolled back.
+      - name: Dry run of start-api.sh with a broken version
+        if: matrix.template == 'prod'
+        run: ./infra/test-start-api.sh
 
       - name: Tear down
         if: always()

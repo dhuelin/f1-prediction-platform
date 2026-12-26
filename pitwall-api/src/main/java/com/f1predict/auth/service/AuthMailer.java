@@ -45,6 +45,7 @@ public class AuthMailer {
     private final ObjectProvider<JavaMailSender> mailSender;
     private final String webBaseUrl;
     private final String from;
+    private final String supportEmail;
     private final boolean configured;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "auth-mailer");
@@ -57,12 +58,14 @@ public class AuthMailer {
     public AuthMailer(ObjectProvider<JavaMailSender> mailSender,
                       @Value("${app.web-base-url}") String webBaseUrl,
                       @Value("${app.mail-from}") String from,
+                      @Value("${app.support-email}") String supportEmail,
                       // Compose passes SPRING_MAIL_HOST="" when unset; treat blank as "no mail server".
                       @Value("${spring.mail.host:}") String mailHost) {
         this.mailSender = mailSender;
         this.configured = mailHost != null && !mailHost.isBlank();
         this.webBaseUrl = webBaseUrl.replaceAll("/+$", "");
         this.from = from;
+        this.supportEmail = supportEmail;
     }
 
     public void sendPasswordReset(String to, String rawToken) {
@@ -85,22 +88,37 @@ public class AuthMailer {
             """.formatted(link("/verify-email", rawToken)));
     }
 
+    public boolean isConfigured() {
+        return configured;
+    }
+
+    /** Tells support that players reported names (#387). Without the names: they are other people's text. */
+    public boolean sendNameReports(int count) {
+        return send(supportEmail, "Reported names on Pitwall Guru", """
+            New reports of offensive names: %d
+
+            Reset or keep the names here:
+            %s
+            """.formatted(count, webBaseUrl + "/admin/names"));
+    }
+
     String link(String path, String rawToken) {
         return webBaseUrl + path + "?token=" + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
     }
 
-    private void send(String to, String subject, String body) {
+    /** False when nothing goes out: no mail server, or another mail to this address a moment ago. */
+    private boolean send(String to, String subject, String body) {
         JavaMailSender sender = configured ? mailSender.getIfAvailable() : null;
         if (sender == null) {
             log.warn("No mail server configured (SPRING_MAIL_HOST); skipped '{}'", subject);
-            return;
+            return false;
         }
         String key = to.toLowerCase(Locale.ROOT);
         Instant now = Instant.now();
         Instant previous = lastSent.get(key);
         if (previous != null && previous.plus(COOLDOWN).isAfter(now)) {
             log.info("Skipped '{}': another mail went to this address under {}s ago", subject, COOLDOWN.toSeconds());
-            return;
+            return false;
         }
         lastSent.put(key, now);
         Runnable task = () -> deliver(sender, to, subject, body);
@@ -114,6 +132,7 @@ public class AuthMailer {
         } else {
             executor.execute(task);
         }
+        return true;
     }
 
     private void deliver(JavaMailSender sender, String to, String subject, String body) {

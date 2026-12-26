@@ -37,6 +37,8 @@ app:
   # Where links in emails (password reset, email verification) point.
   web-base-url: ${APP_WEB_BASE_URL:http://localhost:5173}
   mail-from: ${MAIL_FROM:Pitwall Guru <no-reply@pitwall.guru>}
+  # Where reported names go (#387).
+  support-email: ${SUPPORT_EMAIL:support@pitwall.guru}
 
 jwt:
   secret: ${JWT_SECRET:change-me-in-production-use-256-bit-key-minimum}

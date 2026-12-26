@@ -8,6 +8,7 @@ import { inviteKeyOf, usePendingInvite } from '@/lib/pendingInvite'
 import { useAuthStore } from '@/store/authStore'
 import AuthNavigator from './AuthNavigator'
 import AppNavigator from './AppNavigator'
+import ChooseNameScreen from '@/screens/auth/ChooseNameScreen'
 import { colors } from '@/theme/tokens'
 import { useTheme } from '@/hooks/useTheme'
 import { useThemeStore } from '@/store/themeStore'
@@ -21,6 +22,8 @@ import { useSimStore } from '@/sim/simStore'
 
 export default function RootNavigator() {
   const { accessToken, isLoading, loadFromStorage } = useAuthStore()
+  // Waiting taps and invites open after it: there is no navigation until then.
+  const needsName = useAuthStore(s => s.user?.usernameChosen === false)
   const navRef = useRef<NavigationContainerRef<any>>(null)
   const insets = useSafeAreaInsets()
   const testSeason = useIsTestSeason()
@@ -52,7 +55,8 @@ export default function RootNavigator() {
       const decide = () => {
         const auth = useAuthStore.getState()
         if (auth.isLoading) { setTimeout(decide, 200); return }
-        if (!auth.accessToken) usePendingInvite.getState().set(key)
+        // Nor is there anywhere to open it while the app still asks for a name.
+        if (!auth.accessToken || auth.user?.usernameChosen === false) usePendingInvite.getState().set(key)
       }
       decide()
     }
@@ -64,14 +68,16 @@ export default function RootNavigator() {
   // Signed in with an invite waiting: open the Join sheet for it.
   const pendingInvite = usePendingInvite(s => s.code)
   useEffect(() => {
-    if (!accessToken || !pendingInvite) return
+    if (!accessToken || needsName || !pendingInvite) return
+    let timer: ReturnType<typeof setTimeout> | undefined
     const open = () => {
-      if (!navRef.current?.isReady()) { setTimeout(open, 200); return }
+      if (!navRef.current?.isReady()) { timer = setTimeout(open, 200); return }
       usePendingInvite.getState().set(null)
       navRef.current.navigate('LeaguesTab', { screen: 'JoinLeague', params: { code: pendingInvite }, initial: false })
     }
     open()
-  }, [accessToken, pendingInvite])
+    return () => clearTimeout(timer)
+  }, [accessToken, needsName, pendingInvite])
 
   // Tapped notifications: while the app runs, and the one that started it.
   useEffect(() => {
@@ -84,7 +90,7 @@ export default function RootNavigator() {
   // Signed in with a tap waiting: open its screen as soon as there is navigation.
   const pendingTap = usePendingTap(s => s.tap)
   useEffect(() => {
-    if (!accessToken || !pendingTap) return
+    if (!accessToken || needsName || !pendingTap) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const open = () => {
       const nav = navRef.current
@@ -100,7 +106,7 @@ export default function RootNavigator() {
     }
     open()
     return () => clearTimeout(timer)
-  }, [accessToken, pendingTap])
+  }, [accessToken, needsName, pendingTap])
 
   if (isLoading) {
     return (
@@ -120,7 +126,7 @@ export default function RootNavigator() {
       // Used once: a later remount (sign-out, sign-in) starts fresh.
       onReady={() => { savedState.current = undefined }}
     >
-      {accessToken ? <AppNavigator /> : <AuthNavigator />}
+      {!accessToken ? <AuthNavigator /> : needsName ? <ChooseNameScreen /> : <AppNavigator />}
     </NavigationContainer>
   )
 

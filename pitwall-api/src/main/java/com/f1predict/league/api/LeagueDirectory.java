@@ -39,4 +39,10 @@ public interface LeagueDirectory {
      * the league doesn't exist.
      */
     boolean canView(UUID leagueId, UUID userId);
+
+    /** The league's name, empty when it doesn't exist. */
+    Optional<String> getName(UUID leagueId);
+
+    /** Replaces an offensive name with a neutral one (#387) and returns it. Not for the global league. */
+    String resetName(UUID leagueId);
 }

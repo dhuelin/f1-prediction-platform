@@ -49,7 +49,9 @@ change it here when the app changes.
 **Age rating:** Simulated gambling: *Infrequent/Mild* (bonus bets stake points,
 never money). Contests: No. Real-money gambling: No. Unrestricted web access: No.
 User-generated content: display names and league names are visible to league
-members. Everything else: None.
+members. For guideline 1.2 and Play's user content policy (#387): the server
+refuses offensive names, a league has "Report a name", and the owner resets
+reported names at `https://app.pitwall.guru/admin/names`. Everything else: None.
 
 **App Privacy** (no tracking, nothing used for ads):
 

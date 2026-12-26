@@ -2,12 +2,15 @@ package com.f1predict.auth.api;
 
 import com.f1predict.auth.model.User;
 import com.f1predict.auth.repository.UserRepository;
+import com.f1predict.names.NeutralNames;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -38,6 +41,16 @@ public class AuthDirectoryService implements AuthDirectory {
     public Optional<String> email(UUID userId) {
         if (userId == null) return Optional.empty();
         return userRepository.findById(userId).map(User::getEmail);
+    }
+
+    @Override
+    @Transactional
+    public String resetUsername(UUID userId) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new NoSuchElementException("User not found"));
+        user.setUsername(NeutralNames.next("Player", userRepository::existsByUsername));
+        user.setUsernameChosen(false);
+        user.setUpdatedAt(Instant.now());
+        return userRepository.save(user).getUsername();
     }
 
     @Override

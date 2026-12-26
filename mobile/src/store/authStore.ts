@@ -113,7 +113,9 @@ export const useAuthStore = create<AuthState>((set) => ({
         // that is still here only couldn't be checked: start with what is known, and
         // the screens show that they can't load.
         const stored = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)
-        const user = stored ? await rememberedUser() : null
+        const known = stored ? await rememberedUser() : null
+        // Asking for a name (#380) needs the server too; it waits for the next start.
+        const user = known && { ...known, usernameChosen: undefined }
         set({ accessToken: user ? token : null, user, isLoading: false })
       }
     } else {

@@ -45,18 +45,24 @@ public class SessionScoringService {
         this.clock = clock;
     }
 
-    /** Scores the session if it is over. It stays unscored, and is tried again, if any part fails. */
-    public synchronized void score(String raceId, SessionCompleteEvent.SessionType type) {
+    /**
+     * Scores the session if it is over. It stays unscored, and is tried again, if any part fails.
+     *
+     * @return false when the session isn't over, so there is nothing to tell anyone. When single
+     *         leagues failed it is still true: the others have their points.
+     */
+    public synchronized boolean score(String raceId, SessionCompleteEvent.SessionType type) {
         Optional<F1DataClient.FinishedSession> finished = f1Data.finishedSession(raceId, type.name());
         if (finished.isEmpty()) {
             log.warn("{} {} is not over; nothing to score", raceId, type);
-            return;
+            return false;
         }
         F1DataClient.FinishedSession session = finished.get();
         boolean scored = orchestrator.scoreRace(raceId, type, session.results(), session.fastestLapDriver(),
             session.safetyCars(), false, false, roundOf(raceId));
         scored &= scoreSeason(raceId);
         if (scored) f1Data.markScored(session);
+        return true;
     }
 
     /** At startup and every 5 minutes: scores sessions whose scoring was lost or failed. Sends no pushes. */

@@ -46,7 +46,7 @@ public class F1EventListener {
     }
 
     private void scoreAndAnnounce(String raceId, SessionCompleteEvent.SessionType type, String amendmentReason) {
-        scoring.score(raceId, type);
+        if (!scoring.score(raceId, type)) return;
         events.publishEvent(new SessionScoredEvent(raceId, type, amendmentReason));
     }
 }

@@ -61,7 +61,8 @@ class ScoringOrchestratorTest {
         );
 
         // Default: no deadline (fail open), one league, one member, standard config, no existing score
-        when(f1DataClient.getPredictionDeadline(anyString(), anyString())).thenReturn(null);
+        when(f1DataClient.scoringTerms(anyString(), anyString()))
+            .thenReturn(new com.f1predict.integration.f1data.F1DataClient.ScoringTerms(null, com.f1predict.f1data.model.Session.Ruling.NORMAL));
         when(standingRepository.findDistinctLeagueIds()).thenReturn(List.of(leagueId));
         when(raceScoreRepository.findDistinctLeagueIdsByRaceId(anyString())).thenReturn(List.of());
         when(leagueClient.getMembers(leagueId)).thenReturn(List.of(new LeagueMemberData(userId, 0)));
@@ -153,7 +154,7 @@ class ScoringOrchestratorTest {
 
     @Test
     void ownersHalfPointsRuling_halves_evenWhenTheEventSaysFullDistance() {
-        when(f1DataClient.getRuling("2026-14", "RACE")).thenReturn(com.f1predict.f1data.model.Session.Ruling.HALF_POINTS);
+        when(f1DataClient.scoringTerms("2026-14", "RACE")).thenReturn(new com.f1predict.integration.f1data.F1DataClient.ScoringTerms(null, com.f1predict.f1data.model.Session.Ruling.HALF_POINTS));
         when(predictionClient.getPredictions("2026-14", "RACE")).thenReturn(List.of(
             new PredictionData(userId, "RACE", List.of("VER"), List.of(), null)));
 
@@ -169,7 +170,7 @@ class ScoringOrchestratorTest {
 
     @Test
     void ownersCancelledRuling_scoresZero_andMarksTheScoreCancelled() {
-        when(f1DataClient.getRuling("2026-06", "RACE")).thenReturn(com.f1predict.f1data.model.Session.Ruling.CANCELLED);
+        when(f1DataClient.scoringTerms("2026-06", "RACE")).thenReturn(new com.f1predict.integration.f1data.F1DataClient.ScoringTerms(null, com.f1predict.f1data.model.Session.Ruling.CANCELLED));
         when(predictionClient.getPredictions("2026-06", "RACE")).thenReturn(List.of(
             new PredictionData(userId, "RACE", List.of("VER"), List.of(), null)));
 
@@ -321,7 +322,7 @@ class ScoringOrchestratorTest {
     @Test
     void latePrediction_isDropped_zeroScoreNotStored() {
         Instant deadline = Instant.now().minusSeconds(300);
-        when(f1DataClient.getPredictionDeadline("2026-06", "RACE")).thenReturn(deadline);
+        when(f1DataClient.scoringTerms("2026-06", "RACE")).thenReturn(new com.f1predict.integration.f1data.F1DataClient.ScoringTerms(deadline, com.f1predict.f1data.model.Session.Ruling.NORMAL));
 
         UUID onTimeUser = UUID.randomUUID();
         UUID lateUser = UUID.randomUUID();

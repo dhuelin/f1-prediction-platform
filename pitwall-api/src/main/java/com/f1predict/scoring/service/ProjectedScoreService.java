@@ -69,12 +69,12 @@ public class ProjectedScoreService {
         }
 
         // Everyone in the league asks after each live update: compute it once for all of them.
-        return recent.compute(new Key(raceId, leagueId), (key, last) ->
+        return recent.compute(new Key(raceId, leagueId, raceNumber), (key, last) ->
             last != null && System.nanoTime() - last.at() < KEEP.toNanos() ? last
                 : new Computed(System.nanoTime(), compute(raceId, leagueId, raceNumber, members))).entries();
     }
 
-    private record Key(String raceId, UUID leagueId) {}
+    private record Key(String raceId, UUID leagueId, int raceNumber) {}
 
     private record Computed(long at, List<ProjectedStandingEntry> entries) {}
 
@@ -100,9 +100,6 @@ public class ProjectedScoreService {
         Map<UUID, PredictionData> predictions = predictionLookup.getPredictions(raceId, "RACE",
                 members.stream().map(LeagueMemberData::userId).toList()).stream()
             .collect(Collectors.toMap(PredictionData::userId, Function.identity(), (x, y) -> x));
-        if (predictions.isEmpty()) {
-            return List.of();
-        }
 
         ScoringConfigData config = leagueLookup.getConfigForRace(leagueId, raceId, raceNumber);
 

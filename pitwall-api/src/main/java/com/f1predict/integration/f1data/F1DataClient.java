@@ -157,6 +157,29 @@ public class F1DataClient {
             });
     }
 
+    /** What a scoring run needs to know beyond the results: when picks closed and the owner's ruling. */
+    public record ScoringTerms(Instant deadline, Session.Ruling ruling) {}
+
+    /**
+     * The same answers as getPredictionDeadline and getRuling, but it throws when F1
+     * data cannot be read: a wrong guess here would be marked as scored for good.
+     */
+    @Transactional(readOnly = true)
+    public ScoringTerms scoringTerms(String raceId, String sessionType) {
+        Instant deadline = null;
+        if ("SPRINT".equals(sessionType)) {
+            deadline = sessionRepository.findByRaceIdAndSessionType(raceId, Session.SessionType.SPRINT_SHOOTOUT)
+                .stream().map(Session::getScheduledAt).min(Instant::compareTo).orElse(null);
+        }
+        if (deadline == null) {
+            deadline = raceRepository.findById(raceId).map(Race::getQualifyingDeadline).orElse(null);
+        }
+        Session.Ruling ruling = sessionRepository
+            .findByRaceIdAndSessionType(raceId, Session.SessionType.valueOf(sessionType)).stream()
+            .map(Session::getRuling).findFirst().orElse(Session.Ruling.NORMAL);
+        return new ScoringTerms(deadline, ruling);
+    }
+
     /** Records that these results are scored in every league. */
     public void markScored(FinishedSession session) {
         sessionRepository.markScored(session.id(), session.resultsVersion());

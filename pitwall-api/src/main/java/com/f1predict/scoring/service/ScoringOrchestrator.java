@@ -78,7 +78,8 @@ public class ScoringOrchestrator {
 
         // The feed has no partial-distance or cancelled flag; the owner's ruling (#192)
         // is read on every scoring run, so an amendment re-score keeps it.
-        Session.Ruling ruling = f1DataClient.getRuling(raceId, sessionTypeStr);
+        F1DataClient.ScoringTerms terms = f1DataClient.scoringTerms(raceId, sessionTypeStr);
+        Session.Ruling ruling = terms.ruling();
         partialDistance = partialDistance || ruling == Session.Ruling.HALF_POINTS;
         cancelled = cancelled || ruling == Session.Ruling.CANCELLED;
 
@@ -97,7 +98,7 @@ public class ScoringOrchestrator {
             return true;
         }
 
-        Instant deadline = f1DataClient.getPredictionDeadline(raceId, sessionTypeStr);
+        Instant deadline = terms.deadline();
         List<PredictionData> predictions = filterLatePredictions(allPredictions, deadline, raceId);
 
         // Collect distinct league IDs from: (a) all known standings, (b) prior scores for this race

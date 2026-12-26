@@ -37,6 +37,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -132,10 +134,10 @@ class MissedScoringTest {
     }
 
     @Test
-    void theResultsPushArrivesOnce_andAfterThePoints() {
+    void theResultsPushArrivesOnce_andAfterThePoints() throws Exception {
         device();
-        int[] pointsAtPush = {-1};
-        doAnswer(i -> pointsAtPush[0] = points()).when(pushDispatcher).dispatch(anyList(), any());
+        CompletableFuture<Integer> pointsAtPush = new CompletableFuture<>();
+        doAnswer(i -> pointsAtPush.complete(points())).when(pushDispatcher).dispatch(anyList(), any());
 
         // An event with outdated results: the stored ones count.
         events.publishEvent(new RaceResultFinalEvent(RACE, SessionCompleteEvent.SessionType.RACE,
@@ -143,7 +145,7 @@ class MissedScoringTest {
 
         verify(pushDispatcher, timeout(10_000)).dispatch(anyList(),
             argThat(p -> p.body().equals("The points for the Test Grand Prix are ready. See how you scored.")));
-        assertThat(pointsAtPush[0]).isPositive();
+        assertThat(pointsAtPush.get(10, TimeUnit.SECONDS)).isPositive();
         scoring.catchUp();
         verify(pushDispatcher, after(300).times(1)).dispatch(anyList(), any());
     }

@@ -47,8 +47,3 @@ export async function updateProfile(username: string): Promise<UserProfile> {
 export async function deleteAccount(): Promise<void> {
   await apiClient.delete('/auth/me')
 }
-
-/** Revoke the refresh token server-side so the session cannot be resumed. */
-export async function logout(refreshToken: string): Promise<void> {
-  await apiClient.post('/auth/logout', { refreshToken })
-}

@@ -14,6 +14,12 @@ import { useSimStore } from '@/sim/simStore'
 export const TEST_SERVER = 'https://test.pitwall.guru'
 const BUILD_API = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:8080'
 const BUILD_WEB = process.env.EXPO_PUBLIC_WEB_APP_URL ?? 'https://app.pitwall.guru'
+/**
+ * Store builds have no server switch (#388): App Store guideline 2.3.1 forbids hidden
+ * features, and a player could end up on the wrong server. The release workflows set
+ * this for every build that isn't made from a version tag.
+ */
+export const CAN_SWITCH_SERVER = __DEV__ || process.env.EXPO_PUBLIC_INTERNAL_BUILD === '1'
 const KEY = 'pitwall_server'
 
 export type ServerChoice = 'build' | 'test'
@@ -30,7 +36,8 @@ export const useServerStore = create<ServerState>((set) => ({
   choice: 'build',
   load: async () => {
     const saved = await SecureStore.getItemAsync(KEY).catch(() => null)
-    set({ choice: saved === 'test' ? 'test' : 'build' })
+    // A tester who updates to the store build is back on the real server.
+    set({ choice: CAN_SWITCH_SERVER && saved === 'test' ? 'test' : 'build' })
   },
   setChoice: async (choice) => {
     if (choice === 'test') await SecureStore.setItemAsync(KEY, 'test')

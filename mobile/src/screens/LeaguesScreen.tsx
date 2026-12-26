@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import { useNavigation } from '@react-navigation/native'
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper, { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { Badge, Button, Card, Loader } from '@/components/ui'
 import Icon from '@/components/ui/Icon'
+import { useReload } from '@/hooks/useReload'
 import { useTheme } from '@/hooks/useTheme'
 import { getMyLeagues } from '@/api/leagues'
 import { radius, spacing, typography } from '@/theme/tokens'
@@ -30,7 +31,7 @@ export default function LeaguesScreen() {
   }
 
   // Reload on focus so a league you just left, joined or created shows up correctly.
-  useFocusEffect(useCallback(() => { load() }, []))
+  useReload(useCallback(() => { void load() }, []))
   const refreshControl = useRefreshControl(() => { setRefreshing(true); load() }, refreshing)
 
   if (loading) return <Loader />
@@ -49,6 +50,7 @@ export default function LeaguesScreen() {
               <Button label={t('leagues.joinWithCode')} onPress={() => navigation.navigate('JoinLeague')} variant="outline" style={styles.headerBtn} />
               <Button label={t('leagues.createTitle')} onPress={() => navigation.navigate('CreateLeague')} variant="secondary" style={styles.headerBtn} />
             </View>
+            <Button label={t('leagues.browse')} onPress={() => navigation.navigate('BrowseLeagues')} variant="outline" fullWidth style={{ marginTop: spacing.sm }} />
             {leagues.length > 0 && (
               <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('leagues.myLeagues')}</Text>
             )}

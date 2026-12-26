@@ -25,6 +25,17 @@ export async function getSeasonCalendar(season: number): Promise<Calendar> {
   return data
 }
 
+/** True once something of the weekend has locked. */
+const hasLocked = (r: Race) => new Date(r.sprintLockDateTime ?? r.qualifyingDateTime ?? r.raceDateTime).getTime() <= Date.now()
+
+/** The season to look back on: the current one, or the last one until the current one's first lock. */
+export async function getPlayedCalendar(): Promise<Calendar> {
+  const calendar = await getCurrentSeasonCalendar()
+  if (calendar.races.some(hasLocked)) return calendar
+  const last = await getSeasonCalendar(calendar.season - 1)
+  return last.races.length > 0 ? last : calendar
+}
+
 export async function getDrivers(): Promise<Driver[]> {
   const { data } = await apiClient.get<Driver[]>('/f1/drivers')
   return data

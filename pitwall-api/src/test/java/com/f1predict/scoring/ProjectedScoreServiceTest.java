@@ -62,10 +62,13 @@ class ProjectedScoreServiceTest {
             new LivePositionData(1, "VER", 1),
             new LivePositionData(4, "NOR", 2),
             new LivePositionData(16, "LEC", 3)));
-        when(predictionLookup.getPredictions("2026-05", "RACE")).thenReturn(List.of(
+        when(predictionLookup.getPredictions(eq("2026-05"), eq("RACE"), anyCollection())).thenReturn(List.of(
             new PredictionData(me, "RACE", List.of("VER", "NOR", "LEC"), List.of(), Instant.now())));
         when(auth.getUsers(anyCollection())).thenReturn(List.of(new UserSummary(me, "denis")));
-        when(raceScoreRepository.sumPointsByUserIdAndLeagueId(any(), eq(leagueId))).thenReturn(40);
+        when(raceScoreRepository.sumPointsByLeagueId(leagueId)).thenReturn(List.of(new RaceScoreRepository.UserPoints() {
+            public UUID getUserId() { return me; }
+            public long getPoints() { return 40; }
+        }));
     }
 
     @Test
@@ -85,5 +88,15 @@ class ProjectedScoreServiceTest {
             .isInstanceOfSatisfying(ResponseStatusException.class,
                 e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         verifyNoInteractions(f1DataClient);
+    }
+
+    @Test
+    void askedAgainWithinSeconds_isNotComputedAgain_butStillOnlyForMembers() {
+        service.computeProjected("2026-05", leagueId, 5, me);
+        service.computeProjected("2026-05", leagueId, 5, friend);
+
+        verify(predictionLookup, times(1)).getPredictions(any(), any(), anyCollection());
+        assertThatThrownBy(() -> service.computeProjected("2026-05", leagueId, 5, UUID.randomUUID()))
+            .isInstanceOf(ResponseStatusException.class);
     }
 }

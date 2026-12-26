@@ -275,6 +275,10 @@ jobs:
         working-directory: web
         run: npx tsc -b --noEmit
 
+      - name: Unit tests
+        working-directory: web
+        run: npm test
+
       - name: Production build
         working-directory: web
         run: npm run build
@@ -300,6 +304,10 @@ jobs:
       - name: TypeScript check
         working-directory: mobile
         run: npx tsc --noEmit
+
+      - name: Unit tests
+        working-directory: mobile
+        run: npm test
 
       # VERSION is the single app version (POLICIES.md section 2); EAS reads
       # the copies in app.json and package.json, so hold them to it.

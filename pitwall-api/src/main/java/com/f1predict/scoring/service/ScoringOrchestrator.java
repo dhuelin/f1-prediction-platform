@@ -63,8 +63,10 @@ public class ScoringOrchestrator {
      * Called on RACE_RESULT_FINAL and RESULT_AMENDED events.
      * Fetches all league IDs that have standings or prior scores for this race,
      * scores each user per league, persists race_scores, then recalculates standings.
+     *
+     * @return false when a league could not be scored, so the run has to be repeated
      */
-    public void scoreRace(String raceId,
+    public boolean scoreRace(String raceId,
                           SessionCompleteEvent.SessionType sessionType,
                           List<RaceResultFinalEvent.DriverResult> rawResults,
                           String fastestLapDriver,
@@ -76,7 +78,8 @@ public class ScoringOrchestrator {
 
         // The feed has no partial-distance or cancelled flag; the owner's ruling (#192)
         // is read on every scoring run, so an amendment re-score keeps it.
-        Session.Ruling ruling = f1DataClient.getRuling(raceId, sessionTypeStr);
+        F1DataClient.ScoringTerms terms = f1DataClient.scoringTerms(raceId, sessionTypeStr);
+        Session.Ruling ruling = terms.ruling();
         partialDistance = partialDistance || ruling == Session.Ruling.HALF_POINTS;
         cancelled = cancelled || ruling == Session.Ruling.CANCELLED;
 
@@ -92,10 +95,10 @@ public class ScoringOrchestrator {
         List<PredictionData> allPredictions = predictionLookup.getPredictions(raceId, sessionTypeStr);
         if (allPredictions.isEmpty()) {
             log.info("No predictions found for race {} {} — nothing to score", raceId, sessionTypeStr);
-            return;
+            return true;
         }
 
-        Instant deadline = f1DataClient.getPredictionDeadline(raceId, sessionTypeStr);
+        Instant deadline = terms.deadline();
         List<PredictionData> predictions = filterLatePredictions(allPredictions, deadline, raceId);
 
         // Collect distinct league IDs from: (a) all known standings, (b) prior scores for this race
@@ -105,10 +108,18 @@ public class ScoringOrchestrator {
         leagueIds.addAll(leagueLookup.leaguesOf(
             predictions.stream().map(PredictionData::userId).collect(java.util.stream.Collectors.toSet())));
 
+        boolean allScored = true;
         for (UUID leagueId : leagueIds) {
-            scoreLeague(leagueId, raceId, sessionType, sessionTypeStr,
-                predictions, result, partialDistance, cancelled, raceNumber);
+            try {
+                scoreLeague(leagueId, raceId, sessionType, sessionTypeStr,
+                    predictions, result, partialDistance, cancelled, raceNumber);
+            } catch (RuntimeException e) {
+                // One league's rules or data must never leave the leagues after it unscored.
+                log.error("Failed to score league {} for {} {}", leagueId, raceId, sessionTypeStr, e);
+                allScored = false;
+            }
         }
+        return allScored;
     }
 
     @Transactional

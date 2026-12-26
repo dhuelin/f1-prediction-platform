@@ -25,6 +25,9 @@ public class RefreshToken {
     @Column(nullable = false)
     private boolean revoked = false;
 
+    /** When it was exchanged for a new one; null if it wasn't, or once its session has ended. */
+    private Instant replacedAt;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -66,6 +69,14 @@ public class RefreshToken {
 
     public void setRevoked(boolean revoked) {
         this.revoked = revoked;
+    }
+
+    public Instant getReplacedAt() {
+        return replacedAt;
+    }
+
+    public void setReplacedAt(Instant replacedAt) {
+        this.replacedAt = replacedAt;
     }
 
     public Instant getCreatedAt() {

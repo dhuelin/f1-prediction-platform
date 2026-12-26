@@ -33,7 +33,8 @@ export function LoginPage() {
   const accountDeleted = (location.state as { accountDeleted?: boolean } | null)?.accountDeleted === true
 
   // ?next= comes from an expired session (api/client); only same-site paths count.
-  const nextParam = new URLSearchParams(location.search).get('next')
+  const query = new URLSearchParams(location.search)
+  const nextParam = query.get('next')
   const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : null
   const from =
     (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? safeNext ?? '/'
@@ -64,6 +65,11 @@ export function LoginPage() {
           {accountDeleted && (
             <div className="mb-4 rounded-xl border border-success/30 bg-success-tint px-4 py-3 text-sm text-success" role="status">
               {t('login.accountDeleted')}
+            </div>
+          )}
+          {query.has('expired') && !error && (
+            <div className="mb-4 rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm text-text-secondary" role="status">
+              {t('login.sessionExpired')}
             </div>
           )}
           {/* API error banner */}

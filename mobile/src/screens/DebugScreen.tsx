@@ -122,7 +122,7 @@ export default function DebugScreen() {
     try {
       // Tokens belong to one server: sign out there first, which also
       // unregisters this phone's notifications.
-      if (accessToken) await clearAuth()
+      await clearAuth()
       await setChoice(next)
     } catch (e) {
       console.warn('Switching server failed:', e)

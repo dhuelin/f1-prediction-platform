@@ -7,7 +7,7 @@ import VersionLine from '@/debug/VersionLine'
 import { getPushPermission, registerForPushNotifications } from '@/notifications/push'
 import { isAxiosError } from 'axios'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Avatar, Button, Loader, TextInput } from '@/components/ui'
+import { Avatar, Button, Icon, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { useThemeStore, type ThemePreference } from '@/store/themeStore'
@@ -229,6 +229,19 @@ export default function ProfileScreen() {
           <Text style={[styles.edit, { color: c.textSecondary }]}>{t('profile.edit')}</Text>
         </Pressable>
       )}
+
+      <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.season')}</Text>
+      <View style={groupStyle}>
+        <Pressable
+          onPress={() => navigation.navigate('History')}
+          accessibilityRole="button"
+          android_ripple={{ color: c.surface3 }}
+          style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.surfaceElevated }]}
+        >
+          <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{t('profile.history')}</Text>
+          <Icon name="chevronRight" color={c.textMuted} size={18} />
+        </Pressable>
+      </View>
 
       <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.appearance')}</Text>
       <View style={groupStyle}>

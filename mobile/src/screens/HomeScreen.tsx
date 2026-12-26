@@ -336,6 +336,7 @@ export default function HomeScreen() {
           failed={reportFailed}
           races={races}
           leagues={leagues}
+          onSeePicks={(raceId) => navigation.navigate('History', { raceId })}
           onRetry={() => { setLoading(true); load() }}
         />
       )}

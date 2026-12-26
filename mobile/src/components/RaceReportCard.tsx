@@ -5,7 +5,7 @@ import Icon from '@/components/ui/Icon'
 import { useTheme } from '@/hooks/useTheme'
 import { useT, type MessageId } from '@/i18n'
 import { useShareCard } from '@/share/ShareCard'
-import { spacing, typography } from '@/theme/tokens'
+import { radius, spacing, typography } from '@/theme/tokens'
 import type { League, LeagueRound, Race, RoundReport } from '@/api/types'
 
 /** As many as the web card shows. */
@@ -25,11 +25,13 @@ function bestPickMessage(pick: NonNullable<RoundReport['bestPick']>): MessageId 
  * player's points next to the average and best of each league. Home loads the report with the rest of
  * the screen; it renders nothing before the first one.
  */
-export default function RaceReportCard({ report, failed, races, leagues, onRetry }: {
+export default function RaceReportCard({ report, failed, races, leagues, onSeePicks, onRetry }: {
   report: RoundReport | null
   failed: boolean
   races: Race[]
   leagues: League[]
+  /** Opens History on this round. */
+  onSeePicks: (raceId: string) => void
   onRetry: () => void
 }) {
   const { colors: c } = useTheme()
@@ -43,7 +45,7 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
   if (leagues.length === 0) return null
   if (failed) {
     return (
-      <Card style={styles.card}>
+      <Card style={styles.errorCard}>
         <Text accessibilityRole="alert" style={[styles.line, { color: c.textPrimary }]}>{t('report.error')}</Text>
         <Button label={t('common.retry')} variant="outline" onPress={onRetry} style={{ marginTop: spacing.md }} />
       </Card>
@@ -137,12 +139,22 @@ export default function RaceReportCard({ report, failed, races, leagues, onRetry
           </View>
         )
       })}
+      <Pressable
+        onPress={() => onSeePicks(race.id)}
+        accessibilityRole="button"
+        android_ripple={{ color: c.surface3 }}
+        style={({ pressed }) => [styles.more, { borderTopColor: c.border }, pressed && { backgroundColor: c.surfaceElevated }]}
+      >
+        <Text style={[styles.league, { flex: 1, color: c.textPrimary }]}>{t('report.seePicks')}</Text>
+        <Icon name="chevronRight" color={c.textMuted} size={18} />
+      </Pressable>
     </Card>
   )
 }
 
 const styles = StyleSheet.create({
-  card: { marginTop: spacing.md },
+  errorCard: { marginTop: spacing.md },
+  card: { marginTop: spacing.md, paddingBottom: 0 },
   top: { flexDirection: 'row', alignItems: 'flex-start' },
   eyebrow: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
   title: { fontSize: 16, fontWeight: '600', marginTop: 2 },
@@ -155,5 +167,8 @@ const styles = StyleSheet.create({
   sub: { fontSize: 13, marginTop: 1 },
   cell: { width: 52, textAlign: 'right' },
   points: { fontFamily: typography.displayBold, fontSize: 24, fontVariant: ['tabular-nums'] },
+  // Edge to edge, with the card's corners, so the pressed state fills its foot.
+  // The card must not clip: it holds the off-screen share image.
+  more: { borderBottomLeftRadius: radius.lg - 1, borderBottomRightRadius: radius.lg - 1, flexDirection: 'row', alignItems: 'center', minHeight: 48, marginHorizontal: -spacing.md, paddingHorizontal: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
   other: { fontFamily: typography.display, fontSize: 18, fontVariant: ['tabular-nums'] },
 })

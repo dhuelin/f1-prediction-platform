@@ -19,11 +19,9 @@ export function PredictRedirect() {
     let cancelled = false
     setState({ kind: 'loading' })
     f1Api.getCalendar()
-      .then((calendar) => {
+      .then(f1Api.getRacesAhead)
+      .then(([next]) => {
         if (cancelled) return
-        const next = calendar.races
-          .filter((r) => r.status === 'upcoming' || r.status === 'live')
-          .sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())[0]
         setState(next ? { kind: 'race', id: next.id } : { kind: 'none' })
       })
       .catch((err: unknown) => {

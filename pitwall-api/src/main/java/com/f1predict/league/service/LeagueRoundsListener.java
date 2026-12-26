@@ -34,8 +34,9 @@ public class LeagueRoundsListener {
         List<ScoringConfig> season = configs.findByEffectiveFromSeasonOrderByEffectiveFromRaceAsc(event.season());
         for (ScoringConfig c : season) {
             int from = c.getEffectiveFromRace();
-            Map.Entry<Integer, Integer> target = from <= 1 ? null : rounds.ceilingEntry(from);
-            int to = target == null ? from : target.getValue();
+            // The earliest of the races they cover: the first one may have been postponed.
+            int to = from <= 1 ? from
+                : rounds.tailMap(from, true).values().stream().min(Integer::compare).orElse(from);
             ScoringConfig replaced = byLeague.computeIfAbsent(c.getLeagueId(), id -> new HashMap<>()).put(to, c);
             if (replaced != null) configs.delete(replaced);
         }

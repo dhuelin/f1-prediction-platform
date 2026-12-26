@@ -24,7 +24,7 @@ public class Seasons {
     /** The finale's results stay on screen this long before the next season takes over. */
     private static final Duration AFTER_FINALE = Duration.ofDays(7);
     /** Fewer drivers than this is an entry list that is still being published. */
-    private static final int FULL_GRID = 20;
+    private static final int FULL_GRID = 22;
 
     private final RaceRepository raceRepository;
     private final DriverRepository driverRepository;

@@ -153,6 +153,11 @@ public class RaceCalendarService {
     private Map<Race, Integer> match(List<JolpicaRaceDto> rounds, List<Race> stored) {
         Map<Race, Integer> result = new LinkedHashMap<>();
         List<JolpicaRaceDto> open = new ArrayList<>(rounds);
+        // Leftovers of an earlier renumbering repeat a race: the row with the results is the real one.
+        Comparator<Pair> best = Comparator.comparing((Pair p) -> distance(p.dto(), p.race()))
+            .thenComparing(p -> raceResultRepository.findByRaceId(p.race().getId()).isEmpty())
+            .thenComparing(p -> parseRound(p.dto().round()) != p.race().getRound())
+            .thenComparing(p -> p.race().getRound());
         List<BiPredicate<JolpicaRaceDto, Race>> rules = List.of(
             (dto, r) -> dto.circuit().circuitName().equals(r.getCircuitName()),
             // The sources name circuits differently.
@@ -160,18 +165,23 @@ public class RaceCalendarService {
                 && distance(dto, r).compareTo(SAME_WEEKEND) <= 0,
             (dto, r) -> dto.raceName().equals(r.getRaceName()));
         for (BiPredicate<JolpicaRaceDto, Race> same : rules) {
-            for (Race race : stored) {
-                if (result.containsKey(race)) continue;
-                open.stream().filter(dto -> same.test(dto, race))
-                    .min(Comparator.comparing(dto -> distance(dto, race)))
-                    .ifPresent(dto -> {
-                        open.remove(dto);
-                        result.put(race, parseRound(dto.round()));
-                    });
+            List<Pair> pairs = new ArrayList<>();
+            for (JolpicaRaceDto dto : open) {
+                for (Race race : stored) {
+                    if (!result.containsKey(race) && same.test(dto, race)) pairs.add(new Pair(dto, race));
+                }
+            }
+            pairs.sort(best);
+            for (Pair p : pairs) {
+                if (result.containsKey(p.race()) || !open.contains(p.dto())) continue;
+                open.remove(p.dto());
+                result.put(p.race(), parseRound(p.dto().round()));
             }
         }
         return result;
     }
+
+    private record Pair(JolpicaRaceDto dto, Race race) {}
 
     private Duration distance(JolpicaRaceDto dto, Race race) {
         if (race.getRaceDate() == null) return Duration.ZERO;

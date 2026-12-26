@@ -303,7 +303,7 @@ export function HistoryPage() {
       setError(null)
       try {
         const [calendar, scoresResult] = await Promise.all([
-          f1dataApi.getCalendar(),
+          f1dataApi.getPlayedCalendar(),
           scoringApi.getMyRaceScores().catch(() => null),
         ])
         // Points arrive before the calendar calls a race finished (a sprint: a day before),

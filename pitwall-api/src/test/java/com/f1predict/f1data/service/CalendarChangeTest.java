@@ -167,6 +167,42 @@ class CalendarChangeTest {
     }
 
     @Test
+    void postponedRace_doesNotTakeTheLeaguesNewRulesAlong() {
+        sync(A, B, C, D);
+        UUID league = UUID.randomUUID();
+        jdbc.update("INSERT INTO leagues (id, name, admin_user_id) VALUES (?, ?, ?)", league, "Postponed", player);
+        ScoringConfig c = new ScoringConfig();
+        c.setLeagueId(league);
+        c.setEffectiveFromSeason(2031);
+        c.setEffectiveFromRace(2);
+        configs.save(c);
+
+        sync(A, C, D, race("Bahrain", "2031-10-05"));
+
+        assertThat(configs.findByEffectiveFromSeasonOrderByEffectiveFromRaceAsc(2031))
+            .extracting(ScoringConfig::getEffectiveFromRace).containsExactly(2);
+    }
+
+    /** What the old sync left behind when a race was cancelled: the last race twice, one with the results. */
+    @Test
+    void leftoverRow_isRemoved_andTheRowWithResultsStays() {
+        sync(A, C, D, E);
+        jdbc.update("INSERT INTO races (id, season, round, race_name, circuit_name, country, race_date) "
+            + "SELECT '2031-05', season, 5, race_name, circuit_name, country, race_date FROM races WHERE id = '2031-04'");
+        // Postgres returns updated rows last, so the leftover comes first.
+        jdbc.update("UPDATE races SET city = city WHERE id = '2031-04'");
+        jdbc.update("INSERT INTO race_results (race_id, session_type, driver_code, finish_position, status) "
+            + "VALUES ('2031-04', 'RACE', 'VER', 1, 'CLASSIFIED')");
+        predict("2031-04");
+
+        sync(A, C, D, E);
+
+        assertThat(calendarNow()).containsExactly("2031-01 Austria", "2031-02 Canada", "2031-03 Denmark", "2031-04 Estonia");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM race_results WHERE race_id = '2031-04'", Integer.class)).isEqualTo(1);
+        assertThat(predictedRaces()).containsExactly("Estonia Grand Prix");
+    }
+
+    @Test
     void aFeedThatLostMostRaces_changesNothing() {
         sync(A, B, C, D, E);
         predict("2031-05");

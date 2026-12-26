@@ -9,7 +9,7 @@ rate limiting are explained in the [README](../README.md#cicd).
 `feature/` or `bugfix/` → `dev` → release PR (merge commit) → `main` →
 tag `vX.Y.Z`. See the shared
 [POLICIES.md](https://github.com/dhuelin/app-ci/blob/main/POLICIES.md).
-A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
+A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 
 ## Repository settings (once)
 
@@ -31,8 +31,10 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
   smoke tests and stopped again.
 - The one-app stack fits 2 vCPU / 4 GB plus ~2 GB swap (Hetzner CX23).
   The server is still the 8 GB plan; resize it after the first release of
-  the one-app stack has run cleanly, then drop the legacy databases
-  (README, "Migrating an existing deployment").
+  the one-app stack has run cleanly. The old per-service databases
+  (`auth_db`, `league_db`, `prediction_db`, `scoring_db`, `notification_db`,
+  `analytics_db`, `f1data_db`) are no longer read by anything; the owner decides
+  when to drop them.
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.

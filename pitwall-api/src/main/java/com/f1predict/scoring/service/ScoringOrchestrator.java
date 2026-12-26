@@ -106,8 +106,13 @@ public class ScoringOrchestrator {
             predictions.stream().map(PredictionData::userId).collect(java.util.stream.Collectors.toSet())));
 
         for (UUID leagueId : leagueIds) {
-            scoreLeague(leagueId, raceId, sessionType, sessionTypeStr,
-                predictions, result, partialDistance, cancelled, raceNumber);
+            try {
+                scoreLeague(leagueId, raceId, sessionType, sessionTypeStr,
+                    predictions, result, partialDistance, cancelled, raceNumber);
+            } catch (RuntimeException e) {
+                // One league's rules or data must never leave the leagues after it unscored.
+                log.error("Failed to score league {} for {} {}", leagueId, raceId, sessionTypeStr, e);
+            }
         }
     }
 

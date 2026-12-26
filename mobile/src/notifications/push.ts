@@ -4,6 +4,7 @@ import { Alert, Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import type { LinkingOptions } from '@react-navigation/native'
 import apiClient from '@/api/client'
+import { notificationData } from '@/notifications/data'
 import en from '@/i18n/locales/en.json'
 import type { AppTabParamList } from '@/navigation/AppNavigator'
 
@@ -192,12 +193,16 @@ export function handleNotificationResponse(
   response: Notifications.NotificationResponse,
   navigate: (screen: string, params?: Record<string, unknown>) => void,
 ): void {
-  const data = response.notification.request.content.data as Record<string, string> | undefined
+  const data = notificationData(response)
   if (!data) return
 
   switch (data.type) {
     case 'PREDICTION_REMINDER':
-      navigate('Predict', { screen: 'PredictHome' })
+      // `at` makes a second reminder a new request, even for the same session.
+      navigate('Predict', {
+        screen: 'PredictHome',
+        params: { session: data.sessionType === 'SPRINT' ? 'SPRINT' : 'RACE', at: response.notification.date },
+      })
       break
     case 'RESULTS_PUBLISHED':
     case 'SCORE_AMENDED':

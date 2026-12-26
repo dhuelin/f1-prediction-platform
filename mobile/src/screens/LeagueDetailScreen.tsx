@@ -1,15 +1,16 @@
-import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useState } from 'react'
 import { Alert, FlatList, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper, { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { Avatar, Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useAuthStore } from '@/store/authStore'
+import { useReload } from '@/hooks/useReload'
 import { useTheme } from '@/hooks/useTheme'
 import { getConfig, getLeague, getMembers, getStandings, leaveLeague } from '@/api/leagues'
 import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
 import { radius, spacing, typography } from '@/theme/tokens'
-import { getCurrentSeasonCalendar } from '@/api/f1data'
+import { getPlayedCalendar } from '@/api/f1data'
 import { raceLabel, standingsRows, useShareCard } from '@/share/ShareCard'
 import type { League, LeagueMember, LeagueScoringConfig, Standing } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
@@ -60,6 +61,8 @@ export default function LeagueDetailScreen() {
       setLoadError(null)
     } catch (e: unknown) {
       const status = (e as { response?: { status?: number } })?.response?.status
+      // A league still on screen stays there when a refresh fails for lack of a connection.
+      if (status === 403 || status === 404) setLeague(null)
       setLoadError(status === 403 ? 'league.private' : status === 404 ? 'league.notFound' : 'league.loadError')
     } finally {
       setLoading(false)
@@ -67,7 +70,7 @@ export default function LeagueDetailScreen() {
     }
   }, [params.leagueId])
 
-  useEffect(() => { load() }, [load])
+  useReload(load)
   const refreshControl = useRefreshControl(() => { setRefreshing(true); load() }, refreshing)
 
   // The bar shows the league's name; a notification may open this screen with the id only.
@@ -101,6 +104,10 @@ export default function LeagueDetailScreen() {
     }
   }
 
+  const openMembers = () => {
+    if (league) navigation.navigate('LeagueMembers', { leagueId: league.id, leagueName: league.name })
+  }
+
   // The member count may be stale, so the server has the final say (409 for an
   // admin who isn't the last member).
   const confirmLeave = () => {
@@ -111,7 +118,7 @@ export default function LeagueDetailScreen() {
         ? lastMember ? t('league.leaveLastBody') : t('league.leaveAdminFirst')
         : t('league.leaveBody'),
       isAdmin && !lastMember
-        ? [{ text: t('common.ok') }]
+        ? [{ text: t('common.cancel'), style: 'cancel' }, { text: t('league.goToMembers'), onPress: openMembers }]
         : [
             { text: t('common.cancel'), style: 'cancel' },
             { text: isAdmin ? t('league.deleteLeague') : t('league.leaveConfirm'), style: 'destructive', onPress: doLeave },
@@ -183,7 +190,7 @@ export default function LeagueDetailScreen() {
       // "after <race>": the latest finished race. Leave it out if the calendar fails.
       let title = t('league.standings')
       try {
-        const calendar = await getCurrentSeasonCalendar()
+        const calendar = await getPlayedCalendar()
         const last = calendar.races
           .filter(r => r.status === 'finished')
           .sort((a, b) => b.raceDateTime.localeCompare(a.raceDateTime))[0]
@@ -218,6 +225,7 @@ export default function LeagueDetailScreen() {
   if (isMember) links.push([t('league.everyonesPicks'), () => navigation.navigate('LeaguePicks', { leagueId: league.id, leagueName: league.name })])
   if (config) links.push([t('league.howPointsWork'), () => setRulesOpen(true)])
   if (isAdmin) links.push([t('league.scoringRules'), () => navigation.navigate('LeagueSettings', { leagueId: league.id, leagueName: league.name })])
+  if (isAdmin && !league.global) links.push([t('league.membersTitle'), openMembers])
 
   const header = (
     <View>

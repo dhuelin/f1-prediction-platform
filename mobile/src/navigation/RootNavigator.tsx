@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { useThemeStore } from '@/store/themeStore'
 import { useNavigationTheme } from './theme'
 import { linking, handleNotificationResponse } from '@/notifications/push'
+import { usePendingTap } from '@/notifications/pendingTap'
 import { useDebugStore } from '@/debug/debugStore'
 import { useIsTestSeason, useServerStore } from '@/lib/server'
 import SimBar from '@/sim/SimBar'
@@ -72,27 +73,34 @@ export default function RootNavigator() {
     open()
   }, [accessToken, pendingInvite])
 
+  // Tapped notifications: while the app runs, and the one that started it.
   useEffect(() => {
-    // Handle notification tap while app is running or backgrounded
-    const sub = Notifications.addNotificationResponseReceivedListener(response => {
-      handleNotificationResponse(response, (screen: string, params?: Record<string, unknown>) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ;(navRef.current as any)?.navigate(screen, params)
-      })
-    })
-
-    // Handle notification tap that cold-launched the app (killed state)
-    Notifications.getLastNotificationResponseAsync().then(response => {
-      if (response) {
-        handleNotificationResponse(response, (screen: string, params?: Record<string, unknown>) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          ;(navRef.current as any)?.navigate(screen, params)
-        })
-      }
-    })
-
+    const { keep } = usePendingTap.getState()
+    const sub = Notifications.addNotificationResponseReceivedListener(keep)
+    void Notifications.getLastNotificationResponseAsync().then(response => { if (response) keep(response) })
     return () => sub.remove()
   }, [])
+
+  // Signed in with a tap waiting: open its screen as soon as there is navigation.
+  const pendingTap = usePendingTap(s => s.tap)
+  useEffect(() => {
+    if (!accessToken || !pendingTap) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const open = () => {
+      const nav = navRef.current
+      if (!nav?.isReady()) { timer = setTimeout(open, 200); return }
+      const response = usePendingTap.getState().take()
+      if (!response) return
+      handleNotificationResponse(response, (screen, params) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ;(nav as any).navigate(screen, params)
+      })
+      // Or the next start from the icon would report it again.
+      void Notifications.clearLastNotificationResponseAsync().catch(() => {})
+    }
+    open()
+    return () => clearTimeout(timer)
+  }, [accessToken, pendingTap])
 
   if (isLoading) {
     return (

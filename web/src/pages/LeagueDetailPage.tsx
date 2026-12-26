@@ -309,7 +309,7 @@ export function LeagueDetailPage() {
   useEffect(() => {
     let cancelled = false
     f1Api
-      .getCalendar()
+      .getPlayedCalendar()
       .then((calendar) => {
         const last = calendar.races
           .filter((r) => r.status === 'finished')

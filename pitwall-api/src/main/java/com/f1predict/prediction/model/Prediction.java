@@ -1,6 +1,8 @@
 package com.f1predict.prediction.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,11 +35,13 @@ public class Prediction {
     private Instant updatedAt = Instant.now();
 
     @OneToMany(mappedBy = "prediction", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 100)   // many predictions at once: a few queries, not two each (#378)
     @OrderBy("position ASC")
     private List<PredictionEntry> entries = new ArrayList<>();
 
     // Scoring spends a league's stake limit in this order, so it must be stable.
     @OneToMany(mappedBy = "prediction", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 100)
     @OrderBy("createdAt ASC, id ASC")
     private List<BonusBet> bonusBets = new ArrayList<>();
 

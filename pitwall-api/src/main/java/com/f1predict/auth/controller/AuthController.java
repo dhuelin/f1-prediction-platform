@@ -13,11 +13,14 @@ import com.f1predict.auth.model.OAuthAccount;
 import com.f1predict.auth.service.AppleTokenVerifier;
 import com.f1predict.auth.service.AuthService;
 import com.f1predict.auth.service.GoogleTokenVerifier;
+import com.f1predict.auth.service.LoginThrottle;
 import com.f1predict.auth.service.OAuth2Service;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 
@@ -28,11 +31,14 @@ public class AuthController {
     private final GoogleTokenVerifier googleTokenVerifier;
     private final AppleTokenVerifier appleTokenVerifier;
     private final OAuth2Service oauth2Service;
+    private final LoginThrottle loginThrottle;
 
     public AuthController(AuthService authService,
                           GoogleTokenVerifier googleTokenVerifier,
                           AppleTokenVerifier appleTokenVerifier,
-                          OAuth2Service oauth2Service) {
+                          OAuth2Service oauth2Service,
+                          LoginThrottle loginThrottle) {
+        this.loginThrottle = loginThrottle;
         this.authService = authService;
         this.googleTokenVerifier = googleTokenVerifier;
         this.appleTokenVerifier = appleTokenVerifier;
@@ -46,7 +52,12 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
+    public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        // nginx overwrites X-Real-IP with the client address it determined itself.
+        String realIp = http.getHeader("X-Real-IP");
+        if (!loginThrottle.allow(request.email(), realIp != null ? realIp : http.getRemoteAddr())) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Try again in a minute.");
+        }
         return authService.login(request);
     }
 

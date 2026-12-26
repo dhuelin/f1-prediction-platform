@@ -250,7 +250,8 @@ function RoundRow({ round, history, open, first, onToggle }: {
     !prediction && !predictionFailed ? t('history.noPrediction')
       : prediction && exact !== null ? t('history.exact', { count: exact, total: prediction.rankedDriverCodes.length })
         : null,
-  ].filter(Boolean).join(' · ')
+    // Breaks only between the parts, never inside "7 of 10 exact".
+  ].flatMap(part => (part ? [part.replaceAll(' ', '\u00a0')] : [])).join('\u00a0· ')
 
   return (
     <View style={!first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
@@ -321,7 +322,9 @@ export default function HistoryScreen() {
   const [failed, setFailed] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [reload, setReload] = useState(0)
-  const [openRaceId, setOpenRaceId] = useState<string | null>(raceId ?? null)
+  // Rounds stay open until tapped again: closing one above the tapped round
+  // would move that round off the screen.
+  const [openRaceIds, setOpenRaceIds] = useState<string[]>(raceId ? [raceId] : [])
 
   useEffect(() => {
     let cancelled = false
@@ -334,7 +337,14 @@ export default function HistoryScreen() {
   }, [userId, raceId, reload])
 
   const refresh = () => { setRefreshing(true); setReload(n => n + 1) }
-  const retry = () => { setHistory(null); setFailed(false); setReload(n => n + 1) }
+  // With rounds on screen, a retry that fails again must not take them away.
+  const retry = () => {
+    if (history) { refresh(); return }
+    setFailed(false)
+    setReload(n => n + 1)
+  }
+  const toggle = (id: string) =>
+    setOpenRaceIds(prev => (prev.includes(id) ? prev.filter(open => open !== id) : [...prev, id]))
 
   const errorCard = (message: string) => (
     <Card>
@@ -379,8 +389,8 @@ export default function HistoryScreen() {
                 round={round}
                 history={history}
                 first={i === 0}
-                open={openRaceId === round.race.id}
-                onToggle={() => setOpenRaceId(prev => (prev === round.race.id ? null : round.race.id))}
+                open={openRaceIds.includes(round.race.id)}
+                onToggle={() => toggle(round.race.id)}
               />
             ))}
           </Card>

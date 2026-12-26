@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Starts the pitwall-api version named in docker-compose.prod.yml and waits until it
+# is healthy; otherwise goes back to the last version that was (issue #399).
+#
+# Run on the server by .github/workflows/deploy.yml. The compose files of the last
+# healthy start are kept in .last-good/. Going back works across database migrations
+# as long as they only add things: Flyway ignores migrations newer than the app.
+#
+# Exit status: 0 the new version is up, 1 it is not (whatever is running instead).
+
+set -euo pipefail
+
+STACK_DIR="${STACK_DIR:-/opt/f1predict}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/actuator/health}"
+WAIT_SECONDS="${WAIT_SECONDS:-360}"
+GOOD=.last-good
+
+cd "$STACK_DIR"
+
+compose() { docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"; }
+
+start_and_wait() {
+  compose up -d --remove-orphans postgres pitwall-api || return 1
+  local id waited=0 restarts state
+  id=$(compose ps -a -q pitwall-api)
+  while [ "$waited" -lt "$WAIT_SECONDS" ]; do
+    if curl -fsS --max-time 5 "$HEALTH_URL" >/dev/null 2>&1; then
+      echo "  pitwall-api: healthy after ${waited}s"
+      return 0
+    fi
+    # A version that keeps exiting will not get better: stop waiting early.
+    read -r restarts state < <(docker inspect -f '{{.RestartCount}} {{.State.Status}}' "$id" 2>/dev/null || echo "0 gone")
+    if [ "$restarts" -ge 2 ] || [ "$state" = "exited" ] || [ "$state" = "gone" ]; then
+      echo "  pitwall-api: keeps stopping (state $state, $restarts restarts)"
+      return 1
+    fi
+    sleep 3; waited=$((waited + 3))
+  done
+  echo "  pitwall-api: not healthy after ${WAIT_SECONDS}s"
+  return 1
+}
+
+if start_and_wait; then
+  mkdir -p "$GOOD"
+  cp docker-compose.yml docker-compose.prod.yml "$GOOD/"
+  exit 0
+fi
+
+# The log can hold personal data and Actions logs are public: keep it on the server.
+LOG="failed-start-$(date -u +%Y%m%dT%H%M%SZ).log"
+(umask 077; compose logs --no-color --tail=500 pitwall-api > "$LOG" 2>&1 || true)
+echo "::error::The new version did not start. Its log is on the server: $STACK_DIR/$LOG"
+
+if [ ! -f "$GOOD/docker-compose.prod.yml" ]; then
+  echo "::error::No earlier version is recorded, so there is nothing to go back to."
+  exit 1
+fi
+echo "  going back to the last healthy version"
+cp "$GOOD/docker-compose.yml" "$GOOD/docker-compose.prod.yml" .
+if start_and_wait; then
+  echo "::warning::Rolled back: the previous version is running again."
+else
+  echo "::error::The previous version did not start either. Production is DOWN."
+fi
+exit 1

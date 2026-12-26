@@ -4,17 +4,19 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      services:
-        description: "Comma-separated list of services to deploy (leave empty for all)"
-        required: false
-        default: ""
 
 env:
   REGISTRY: ghcr.io
   IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/f1-predict
 
 jobs:
+  # ── 0. The tests of exactly this commit ───────────────────────────────────
+  # Runs beside the image build; nothing reaches the server until both are done.
+  # ci.yml does not run on its own for pushes to main.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
   # ── 1. Build & push all Docker images ─────────────────────────────────────
   build-images:
     name: Build & Push Docker Images
@@ -67,7 +69,7 @@ jobs:
   deploy:
     name: Deploy to Production Server
     runs-on: ubuntu-latest
-    needs: build-images
+    needs: [ci, build-images]
     environment: production
     concurrency:
       group: production-deploy
@@ -110,8 +112,16 @@ jobs:
 
       - name: Copy compose files to server
         run: |
+          # What runs now is what a failed start goes back to (infra/start-api.sh).
+          # The script records it after each healthy start; this is for the first time.
+          ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} '
+            cd /opt/f1predict
+            if [ ! -d .last-good ] && [ -f docker-compose.yml ] && [ -f docker-compose.prod.yml ]; then
+              mkdir .last-good && cp docker-compose.yml docker-compose.prod.yml .last-good/
+            fi
+          '
           scp docker-compose.yml docker-compose.prod.yml \
-            infra/backup-db.sh infra/consolidate-databases.sh \
+            infra/backup-db.sh infra/restore-db.sh infra/start-api.sh \
             .github/deploy/nginx-pitwall.conf \
             ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/f1predict/
 
@@ -248,16 +258,14 @@ jobs:
         run: |
           # Runs before any image is pulled or any container replaced, so there is
           # always a dump taken immediately before the change. Every database on
-          # the box is dumped, not just the two this release uses: the
-          # per-service databases from before the consolidation still hold the
-          # live data, and they are exactly what the next step reads.
+          # the box is dumped, the old per-service ones included while they exist.
           #
           # A failure here fails the deploy. Deploying on top of data with no
           # backup is the one thing worth stopping for.
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
             set -euo pipefail
             cd /opt/f1predict
-            chmod +x backup-db.sh consolidate-databases.sh
+            chmod +x backup-db.sh restore-db.sh start-api.sh
 
             # Postgres has to be up to dump it, but it must NOT be recreated
             # here. This compose file adds a mem_limit to postgres, so a plain
@@ -294,8 +302,7 @@ jobs:
 
             # n_live_tup is the statistics collector'"'"'s estimate, not an exact
             # count -- good enough for a log of what was on the box, and far
-            # cheaper than count(*) over every table. The consolidation step
-            # counts rows exactly before it copies anything.
+            # cheaper than count(*) over every table.
             echo "  non-empty tables before the deploy (estimated row counts):"
             for db in $ALL; do
               docker exec f1predict-postgres-1 psql -U f1predict -d "$db" -tAc "
@@ -431,37 +438,6 @@ jobs:
             fi
           ' || echo "::warning::nginx step did not complete -- see above. The site is unaffected."
 
-      - name: Retire the superseded per-service containers
-        env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          # This release replaces the old containers (per-service JVMs,
-          # api-gateway, f1-data-service, RabbitMQ, Redis, web-static) with one
-          # JVM, and the box does not have room to run both sets at once. Stopping the old containers before
-          # pulling means the new ones start on a box with memory free, rather
-          # than competing with services they have already replaced.
-          #
-          # None of those are in the new compose files, so Compose treats them as orphans of this
-          # project and --remove-orphans is enough to identify and remove them.
-          # No hardcoded container list to drift out of date.
-          #
-          # postgres is named explicitly with --no-recreate so it keeps running
-          # untouched: the backup above has
-          # already been taken, but there is no reason to interrupt them.
-          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
-            set -euo pipefail
-            cd /opt/f1predict
-            echo "  running before:"
-            docker ps --format "    {{.Names}}  {{.Status}}"
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-              up -d --no-recreate --remove-orphans postgres
-            echo "  running after:"
-            docker ps --format "    {{.Names}}  {{.Status}}"
-            echo "  memory:"
-            free -m | sed "s/^/    /"
-          '
-
       # Before the application containers, not after: pitwall-api connects to
       # pitwall_db on startup, so a database that does not exist yet means a
       # crash-restart loop until this step catches up.
@@ -488,72 +464,23 @@ jobs:
             done
           '
 
-      - name: Pull new images and restart services
+      - name: Start the new version, or go back to the last one
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
           # flock: the test site's deploy (deploy-test.yml) takes the same lock,
           # so the two never pull and restart on this box at the same time.
+          # The image is pulled before anything stops, so the API is down only
+          # while it starts. start-api.sh waits until it is healthy.
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
             set -e
             exec 9>/tmp/pitwall-deploy.lock && flock -w 1800 9
             cd /opt/f1predict
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose -f docker-compose.yml -f docker-compose.prod.yml pull pitwall-api
-            # While old per-service databases are on the box, start pitwall-api
-            # on a port nginx does not proxy. Otherwise a sign-up or a push-token
-            # registration could land in pitwall_db before the copy, and the
-            # copy skips any table that already holds rows. The Consolidate
-            # step republishes it on 127.0.0.1:8080 once the data is in.
-            LEGACY=$(docker exec f1predict-postgres-1 psql -U f1predict -d postgres -tAc \
-              "SELECT count(*) FROM pg_database WHERE datname IN ('"'"'auth_db'"'"','"'"'f1data_db'"'"')")
-            if [ "${LEGACY:-0}" != "0" ]; then
-              echo "  old databases present: starting pitwall-api unpublished until consolidated"
-              export PITWALL_API_BIND=127.0.0.1:18080
-            fi
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans \
-              postgres pitwall-api
+            STACK_DIR=/opt/f1predict ./start-api.sh
             docker image prune -f
-          '
-
-      - name: Consolidate the per-service databases into pitwall_db
-        env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          # This release replaces six services, each with its own database, with
-          # one pitwall-api reading pitwall_db. Without this step the old data
-          # stays on disk unread and the app comes up looking like a fresh
-          # install.
-          #
-          # The script is idempotent and read-only against the old databases, so
-          # it is safe on every deploy: on a box that has already been
-          # consolidated, or never held the old databases, it reports and exits 0.
-          # See infra/consolidate-databases.sh for what it copies and why.
-          ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
-            set -euo pipefail
-            cd /opt/f1predict
-
-            # Wait for pitwall-api to finish applying its migrations -- the
-            # tables have to exist before anything is copied into them. Flyway
-            # runs during startup, so this is also the real readiness check for
-            # the new container.
-            for i in $(seq 1 60); do
-              APPLIED=$(docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc \
-                "SELECT count(*) FROM flyway_schema_history WHERE success" 2>/dev/null || echo 0)
-              [ "${APPLIED:-0}" -ge 15 ] && break
-              echo "  waiting for pitwall-api migrations... (${APPLIED:-0}/15, attempt $i/60)"
-              sleep 5
-            done
-
-            STACK_DIR=/opt/f1predict ./consolidate-databases.sh
-
-            # Publish pitwall-api on 127.0.0.1:8080 for nginx. If it was started
-            # unpublished for the copy, this recreates it with the real port (and
-            # a clean start against the full database); otherwise it is a no-op.
-            # Once the old databases are dropped, deploys skip the detour.
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d pitwall-api
           '
 
       - name: Install daily database backup cron
@@ -729,11 +656,21 @@ jobs:
   # The test environment (test.pitwall.guru) is the season-simulation site and
   # deploys from dev: see deploy-test.yml.
 
-  # ── 3. Notify on failure ──────────────────────────────────────────────────
+  # ── 3. The web app, after the API it talks to ─────────────────────────────
+  deploy-web:
+    name: Web app
+    needs: deploy
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/deploy-web.yml
+    secrets: inherit
+
+  # ── 4. Notify on failure ──────────────────────────────────────────────────
   notify-failure:
     name: Notify on Failure
     runs-on: ubuntu-latest
-    needs: [build-images, deploy]
+    needs: [ci, build-images, deploy, deploy-web]
     if: failure()
     steps:
       - name: Post failure summary

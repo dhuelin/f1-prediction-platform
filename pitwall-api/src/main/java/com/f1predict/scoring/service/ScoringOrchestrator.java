@@ -63,8 +63,10 @@ public class ScoringOrchestrator {
      * Called on RACE_RESULT_FINAL and RESULT_AMENDED events.
      * Fetches all league IDs that have standings or prior scores for this race,
      * scores each user per league, persists race_scores, then recalculates standings.
+     *
+     * @return false when a league could not be scored, so the run has to be repeated
      */
-    public void scoreRace(String raceId,
+    public boolean scoreRace(String raceId,
                           SessionCompleteEvent.SessionType sessionType,
                           List<RaceResultFinalEvent.DriverResult> rawResults,
                           String fastestLapDriver,
@@ -92,7 +94,7 @@ public class ScoringOrchestrator {
         List<PredictionData> allPredictions = predictionLookup.getPredictions(raceId, sessionTypeStr);
         if (allPredictions.isEmpty()) {
             log.info("No predictions found for race {} {} — nothing to score", raceId, sessionTypeStr);
-            return;
+            return true;
         }
 
         Instant deadline = f1DataClient.getPredictionDeadline(raceId, sessionTypeStr);
@@ -105,6 +107,7 @@ public class ScoringOrchestrator {
         leagueIds.addAll(leagueLookup.leaguesOf(
             predictions.stream().map(PredictionData::userId).collect(java.util.stream.Collectors.toSet())));
 
+        boolean allScored = true;
         for (UUID leagueId : leagueIds) {
             try {
                 scoreLeague(leagueId, raceId, sessionType, sessionTypeStr,
@@ -112,8 +115,10 @@ public class ScoringOrchestrator {
             } catch (RuntimeException e) {
                 // One league's rules or data must never leave the leagues after it unscored.
                 log.error("Failed to score league {} for {} {}", leagueId, raceId, sessionTypeStr, e);
+                allScored = false;
             }
         }
+        return allScored;
     }
 
     @Transactional

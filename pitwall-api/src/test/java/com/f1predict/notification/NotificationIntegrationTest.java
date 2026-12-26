@@ -16,6 +16,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +50,7 @@ class NotificationIntegrationTest {
     @MockBean com.f1predict.notification.push.PushDispatcher pushDispatcher;
     @Autowired com.f1predict.notification.service.NotificationService notificationService;
     @Autowired com.f1predict.notification.service.PredictionReminderJob reminderJob;
+    @Autowired com.f1predict.notification.service.RaceStartJob raceStartJob;
     @Autowired com.f1predict.f1data.repository.RaceRepository raceRepository;
     @Autowired com.f1predict.prediction.repository.PredictionRepository predictionRepository;
     @Autowired org.springframework.context.ApplicationEventPublisher events;
@@ -254,7 +257,7 @@ class NotificationIntegrationTest {
         tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
             userId, "tok3", com.f1predict.notification.model.DeviceToken.Platform.FCM));
 
-        notificationService.sendResultsPublished("2026-06");
+        notificationService.sendResultsPublished("2026-06", "RACE");
 
         org.mockito.Mockito.verify(pushDispatcher).dispatch(
             org.mockito.Mockito.anyList(),
@@ -267,7 +270,7 @@ class NotificationIntegrationTest {
         tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
             userId, "tok4", com.f1predict.notification.model.DeviceToken.Platform.APNS));
 
-        notificationService.sendScoreAmended("2026-06", "POST_RACE_DSQ");
+        notificationService.sendScoreAmended("2026-06", "RACE", "POST_RACE_DSQ");
 
         org.mockito.Mockito.verify(pushDispatcher).dispatch(
             org.mockito.Mockito.anyList(),
@@ -278,36 +281,84 @@ class NotificationIntegrationTest {
     @Test
     void noTokensRegistered_noPushDispatched() {
         // tokenRepository is empty after setUp()
-        notificationService.sendResultsPublished("2026-07");
+        notificationService.sendResultsPublished("2026-07", "RACE");
         org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.never())
             .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
     }
 
     @Test
-    void raceStartAlert_onlyOnQualifyingSessionComplete() {
+    void raceStart_onceAtTheStart_withTheRaceName() {
+        Instant now = Instant.now();
+        String starting = race("Bahrain Grand Prix", now.minusSeconds(30));
+        String later = race("Later Grand Prix", now.plus(Duration.ofHours(20)));   // Saturday evening
+        String over = race("Earlier Grand Prix", now.minus(Duration.ofHours(1)));
         tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
             userId, "tok5", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+        try {
+            raceStartJob.run();
+            raceStartJob.run();
 
-        // RACE session type should NOT trigger race start alert
-        var eventListener = new com.f1predict.notification.listener.NotificationEventListener(notificationService);
-        eventListener.onSessionComplete(new com.f1predict.common.events.SessionCompleteEvent(
-            "2026-06", com.f1predict.common.events.SessionCompleteEvent.SessionType.RACE, "2026", 6));
-
-        org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.never())
-            .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
+            var sent = org.mockito.ArgumentCaptor.forClass(com.f1predict.notification.push.PushPayload.class);
+            org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.times(1))
+                .dispatch(org.mockito.Mockito.anyList(), sent.capture());
+            assertThat(sent.getValue().body())
+                .isEqualTo("The Bahrain Grand Prix is starting. See how your picks hold up.");
+            assertThat(sent.getValue().data()).containsEntry("type", "RACE_START").containsEntry("raceId", starting);
+        } finally {
+            dropRaces(starting, later, over);
+        }
     }
 
     @Test
-    void raceStartAlert_triggeredByQualifyingSessionComplete() {
+    void qualifyingResults_sendNoRaceDayPush() throws Exception {
         tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
             userId, "tok6", com.f1predict.notification.model.DeviceToken.Platform.FCM));
 
-        var eventListener = new com.f1predict.notification.listener.NotificationEventListener(notificationService);
-        eventListener.onSessionComplete(new com.f1predict.common.events.SessionCompleteEvent(
+        events.publishEvent(new com.f1predict.common.events.SessionCompleteEvent(
             "2026-06", com.f1predict.common.events.SessionCompleteEvent.SessionType.QUALIFYING, "2026", 6));
 
-        org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.times(1))
-            .dispatch(org.mockito.Mockito.anyList(),
-                org.mockito.Mockito.argThat(p -> p.title().equals("Race day!")));
+        org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.after(500).never())
+            .dispatch(org.mockito.Mockito.anyList(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    void sprintAndRaceResults_readDifferently_andNeverShowTheRaceId() {
+        String raceId = race("Bahrain Grand Prix", Instant.now().plus(Duration.ofDays(1)));
+        tokenRepository.save(new com.f1predict.notification.model.DeviceToken(
+            userId, "tok7", com.f1predict.notification.model.DeviceToken.Platform.FCM));
+        try {
+            notificationService.sendResultsPublished(raceId, "SPRINT");
+            notificationService.sendResultsPublished(raceId, "RACE");
+            notificationService.sendScoreAmended(raceId, "SPRINT", "POST_RACE_DSQ");
+
+            var sent = org.mockito.ArgumentCaptor.forClass(com.f1predict.notification.push.PushPayload.class);
+            org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.times(3))
+                .dispatch(org.mockito.Mockito.anyList(), sent.capture());
+            assertThat(sent.getAllValues()).extracting(p -> p.title() + " " + p.body()).containsExactly(
+                "Sprint results are in! The points for the Bahrain Grand Prix sprint are ready. See how you scored.",
+                "Results are in! The points for the Bahrain Grand Prix are ready. See how you scored.",
+                "Scores updated A driver was disqualified from the Bahrain Grand Prix sprint. Your score may have changed.");
+        } finally {
+            dropRaces(raceId);
+        }
+    }
+
+    private int round = 100;
+
+    private String race(String name, Instant start) {
+        String raceId = "2099-" + UUID.randomUUID().toString().substring(0, 8);
+        jdbc.update("INSERT INTO races (id, season, round, race_name, circuit_name, country, race_date) "
+            + "VALUES (?, 2099, ?, ?, 'Test Circuit', 'Testland', ?)", raceId, ++round, name, java.sql.Timestamp.from(start));
+        jdbc.update("INSERT INTO sessions (id, race_id, session_type, scheduled_at) VALUES (?, ?, 'RACE', ?)",
+            UUID.randomUUID(), raceId, java.sql.Timestamp.from(start));
+        return raceId;
+    }
+
+    private void dropRaces(String... raceIds) {
+        for (String id : raceIds) {
+            jdbc.update("DELETE FROM sessions WHERE race_id = ?", id);
+            jdbc.update("DELETE FROM races WHERE id = ?", id);
+            jdbc.update("DELETE FROM prediction_reminders WHERE race_id = ?", id);
+        }
     }
 }

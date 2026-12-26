@@ -2,6 +2,7 @@ import { inviteUrl, shareInvite } from '@/lib/invite'
 import { prepareShareFile, raceLabel, shareFile, shareFileName, standingsRows } from '@/lib/shareImage'
 import * as f1Api from '@/api/f1data'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { ReportNameModal } from '@/components/ReportNameModal'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
@@ -232,6 +233,7 @@ export function LeagueDetailPage() {
   // The tab lives in the URL (?tab=members), so it survives a reload and can be linked.
   const [searchParams, setSearchParams] = useSearchParams()
   const [rulesOpen, setRulesOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [rulesSavedNote, setRulesSavedNote] = useState<string | null>(null)
 
   // Standings carry user ids only; names come from the members endpoint.
@@ -309,7 +311,7 @@ export function LeagueDetailPage() {
   useEffect(() => {
     let cancelled = false
     f1Api
-      .getCalendar()
+      .getPlayedCalendar()
       .then((calendar) => {
         const last = calendar.races
           .filter((r) => r.status === 'finished')
@@ -570,6 +572,15 @@ export function LeagueDetailPage() {
         </Card>
       )}
 
+      {tabIs('Standings') && (
+        <div className="mt-3 text-right">
+          <button type="button" onClick={() => setReportOpen(true)}
+            className="min-h-11 rounded px-2 text-[13px] text-text-secondary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
+            {t('reportName.title')}
+          </button>
+        </div>
+      )}
+
       {/* Tab: Picks (#215) */}
       {tabIs('Picks') && leagueId && (
         <Card>
@@ -652,6 +663,17 @@ export function LeagueDetailPage() {
           <div className="max-h-[65vh] overflow-y-auto pr-1"><HowPointsWork config={config} /></div>
         </Modal>
       )}
+
+      <ReportNameModal
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        names={[
+          ...(league.global ? [] : [{ kind: 'LEAGUE' as const, id: league.id, name: league.name }]),
+          ...(members ?? []).filter((m) => m.userId !== user?.id)
+            .map((m) => ({ kind: 'PLAYER' as const, id: m.userId, name: m.username }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        ]}
+      />
 
       {/* Confirm leave modal */}
       <Modal

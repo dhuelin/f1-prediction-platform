@@ -9,6 +9,9 @@ import LeaguesScreen from '@/screens/LeaguesScreen'
 import LeagueDetailScreen from '@/screens/LeagueDetailScreen'
 import LeagueSettingsScreen from '@/screens/LeagueSettingsScreen'
 import LeaguePicksScreen from '@/screens/LeaguePicksScreen'
+import LeagueMembersScreen from '@/screens/LeagueMembersScreen'
+import BrowseLeaguesScreen from '@/screens/BrowseLeaguesScreen'
+import ReportNameScreen from '@/screens/ReportNameScreen'
 import JoinLeagueScreen from '@/screens/JoinLeagueScreen'
 import CreateLeagueScreen from '@/screens/CreateLeagueScreen'
 import ProfileScreen from '@/screens/ProfileScreen'
@@ -39,7 +42,8 @@ export type HomeStackParamList = {
 }
 
 export type PredictStackParamList = {
-  PredictHome: undefined
+  /** From a reminder: the session it is about, and when it arrived. */
+  PredictHome: { session?: 'RACE' | 'SPRINT'; at?: number } | undefined
 }
 
 export type LeagueStackParamList = {
@@ -47,6 +51,9 @@ export type LeagueStackParamList = {
   LeagueDetail: { leagueId: string; leagueName: string }
   LeagueSettings: { leagueId: string; leagueName: string }
   LeaguePicks: { leagueId: string; leagueName: string }
+  LeagueMembers: { leagueId: string; leagueName: string }
+  BrowseLeagues: undefined
+  ReportName: { leagueId: string; leagueName: string; global: boolean }
   JoinLeague: { code?: string } | undefined
   CreateLeague: undefined
 }
@@ -98,6 +105,9 @@ function LeaguesStackNavigator() {
       <LeagueStack.Screen name="LeagueDetail" component={LeagueDetailScreen} options={({ route }) => ({ title: route.params.leagueName ?? '' })} />
       <LeagueStack.Screen name="LeagueSettings" component={LeagueSettingsScreen} options={{ title: t('rules.title') }} />
       <LeagueStack.Screen name="LeaguePicks" component={LeaguePicksScreen} options={{ title: t('league.everyonesPicks') }} />
+      <LeagueStack.Screen name="LeagueMembers" component={LeagueMembersScreen} options={{ title: t('league.membersTitle') }} />
+      <LeagueStack.Screen name="BrowseLeagues" component={BrowseLeaguesScreen} options={{ title: t('leagues.browse') }} />
+      <LeagueStack.Screen name="ReportName" component={ReportNameScreen} options={{ title: t('reportName.title') }} />
       <LeagueStack.Screen name="JoinLeague" component={JoinLeagueScreen} options={{ ...sheet, title: t('leagues.joinTitle') }} />
       <LeagueStack.Screen name="CreateLeague" component={CreateLeagueScreen} options={{ ...sheet, sheetAllowedDetents: [0.92], title: t('leagues.createTitle') }} />
     </LeagueStack.Navigator>

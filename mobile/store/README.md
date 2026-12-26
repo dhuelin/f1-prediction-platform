@@ -21,7 +21,10 @@ claim removed from `listing.json`, before the first submission:
 | Private leagues with invite codes, own scoring rules | Leagues created public, rules read-only | #221, #179 |
 | Live projected score | Screen exists, no way to reach it | #181 |
 | Reminder before the lock, only if not picked | Backend in PR #214; pushes do not reach phones yet | #208, #220 |
-| `pitwall.guru/privacy` and `/support` pages live | Not yet | #212 |
+| `pitwall.guru/privacy/` and `/support/` pages live | Yes, and linked from the app | #212 |
+
+**Submit only builds made from a `vX.Y.Z` tag.** Nightly and manual builds
+still let testers switch to the test server (Profile, Debug); tag builds do not.
 
 If bets ship, re-check the age rating level (bets come every race, so
 "Frequent/Intense" may fit better than "Infrequent/Mild").
@@ -46,7 +49,9 @@ change it here when the app changes.
 **Age rating:** Simulated gambling: *Infrequent/Mild* (bonus bets stake points,
 never money). Contests: No. Real-money gambling: No. Unrestricted web access: No.
 User-generated content: display names and league names are visible to league
-members. Everything else: None.
+members. For guideline 1.2 and Play's user content policy (#387): the server
+refuses offensive names, a league has "Report a name", and the owner resets
+reported names at `https://app.pitwall.guru/admin/names`. Everything else: None.
 
 **App Privacy** (no tracking, nothing used for ads):
 

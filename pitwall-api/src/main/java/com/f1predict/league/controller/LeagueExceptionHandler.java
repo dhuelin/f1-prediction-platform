@@ -1,7 +1,10 @@
 package com.f1predict.league.controller;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 /**
@@ -32,4 +35,11 @@ public class LeagueExceptionHandler {
     @ExceptionHandler(SecurityException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public void handleForbidden() {}
+
+    /** With its message (a refused name, #387): Spring Boot's own error body leaves it out. */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatusCode())
+            .body(Map.of("message", ex.getReason() == null ? "" : ex.getReason()));
+    }
 }

@@ -77,10 +77,10 @@ so countdowns and locks read as on a real weekend.
   half-filled prediction is lost when someone steps.
 - **Phone app:** tap the version line seven times (sign-in screen or Profile)
   to turn on debug mode, and pick *Test season* under *Server* (*Production*
-  goes back). Switching while signed in signs you out first. Works in
-  TestFlight and store builds (one binary), so a store user who finds it could
-  switch too; the sign-in screen then says so. The app then shows
-  the same simulation bar and follows the simulated clock. Locally,
+  goes back). Switching while signed in signs you out first. Builds
+  from a version tag, the only ones to submit to the stores, have no such
+  switch (`EXPO_PUBLIC_INTERNAL_BUILD`, #388); nightly and manual builds do.
+  The app then shows the same simulation bar and follows the simulated clock. Locally,
   `EXPO_PUBLIC_API_BASE_URL=https://test.pitwall.guru npx expo start` in
   `mobile/` does the same without the switch (`mobile/src/lib/server.ts`).
 - To play the season again, run **Deploy Test Site** with *reset season*

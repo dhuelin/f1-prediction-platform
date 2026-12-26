@@ -1,5 +1,6 @@
 package com.f1predict.integration.f1data;
 
+import com.f1predict.common.events.RaceResultFinalEvent;
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.RaceResult;
 import com.f1predict.f1data.model.Session;
@@ -11,9 +12,11 @@ import com.f1predict.f1data.repository.RaceResultRepository;
 import com.f1predict.f1data.service.DriverStandings;
 import com.f1predict.f1data.repository.SessionRepository;
 import com.f1predict.f1data.service.LiveSessionService;
+import com.f1predict.f1data.service.Seasons;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The prediction and scoring domains' view of the F1 data domain.
@@ -44,10 +48,12 @@ public class F1DataClient {
     private final RaceResultRepository raceResultRepository;
     private final DriverRepository driverRepository;
     private final F1Feed feed;
+    private final Seasons seasons;
 
     public F1DataClient(RaceRepository raceRepository, LiveSessionService liveSessionService,
                         SessionRepository sessionRepository, RaceResultRepository raceResultRepository,
-                        DriverRepository driverRepository, F1Feed feed) {
+                        DriverRepository driverRepository, F1Feed feed, Seasons seasons) {
+        this.seasons = seasons;
         this.feed = feed;
         this.raceRepository = raceRepository;
         this.raceResultRepository = raceResultRepository;
@@ -110,6 +116,99 @@ public class F1DataClient {
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for ruling, scoring in full. raceId={}", raceId, e);
             return Session.Ruling.NORMAL;
+        }
+    }
+
+    /** A finished race or sprint as it is stored now, ready to score. */
+    public record FinishedSession(UUID id, int resultsVersion,
+                                  List<RaceResultFinalEvent.DriverResult> results,
+                                  String fastestLapDriver, int safetyCars) {}
+
+    /** A race session by race id, race name and type ("RACE" or "SPRINT"). */
+    public record SessionRef(String raceId, String raceName, String sessionType) {
+        private static SessionRef of(Session s) {
+            return new SessionRef(s.getRace().getId(), s.getRace().getRaceName(), s.getSessionType().name());
+        }
+    }
+
+    /**
+     * The stored results of a race or sprint that is over; empty while it isn't.
+     * Unlike most methods here it throws when F1 data cannot be read: scoring must
+     * then be tried again, not run on nothing.
+     */
+    @Transactional(readOnly = true)
+    public Optional<FinishedSession> finishedSession(String raceId, String sessionType) {
+        Session.SessionType type = Session.SessionType.valueOf(sessionType);
+        // The version is read before the results, so results that change in between are scored again.
+        return sessionRepository.findByRaceIdAndSessionType(raceId, type).stream()
+            .filter(Session::isCompleted)
+            .findFirst()
+            .map(s -> {
+                String fastestLap = null;
+                List<RaceResultFinalEvent.DriverResult> results = new ArrayList<>();
+                for (RaceResult r : raceResultRepository.findByRaceIdAndSessionType(raceId, type)) {
+                    if (r.isFastestLap()) fastestLap = r.getDriverCode();
+                    results.add(new RaceResultFinalEvent.DriverResult(r.getDriverCode(),
+                        r.getFinishPosition() != null ? r.getFinishPosition() : 0,
+                        RaceResultFinalEvent.DriverStatus.valueOf(r.getStatus().name())));
+                }
+                return new FinishedSession(s.getId(), s.getResultsVersion(), results, fastestLap,
+                    s.safetyCarsOrUnknown());
+            });
+    }
+
+    /** What a scoring run needs to know beyond the results: when picks closed and the owner's ruling. */
+    public record ScoringTerms(Instant deadline, Session.Ruling ruling) {}
+
+    /**
+     * The same answers as getPredictionDeadline and getRuling, but it throws when F1
+     * data cannot be read: a wrong guess here would be marked as scored for good.
+     */
+    @Transactional(readOnly = true)
+    public ScoringTerms scoringTerms(String raceId, String sessionType) {
+        Instant deadline = null;
+        if ("SPRINT".equals(sessionType)) {
+            deadline = sessionRepository.findByRaceIdAndSessionType(raceId, Session.SessionType.SPRINT_SHOOTOUT)
+                .stream().map(Session::getScheduledAt).min(Instant::compareTo).orElse(null);
+        }
+        if (deadline == null) {
+            deadline = raceRepository.findById(raceId).map(Race::getQualifyingDeadline).orElse(null);
+        }
+        Session.Ruling ruling = sessionRepository
+            .findByRaceIdAndSessionType(raceId, Session.SessionType.valueOf(sessionType)).stream()
+            .map(Session::getRuling).findFirst().orElse(Session.Ruling.NORMAL);
+        return new ScoringTerms(deadline, ruling);
+    }
+
+    /** Records that these results are scored in every league. */
+    public void markScored(FinishedSession session) {
+        sessionRepository.markScored(session.id(), session.resultsVersion());
+    }
+
+    /** Races and sprints that are over but not completely scored, oldest first. */
+    public List<SessionRef> unscoredSessions() {
+        return sessionRepository.findUnscored().stream().map(SessionRef::of).toList();
+    }
+
+    /** Races and sprints that started in this period and have no complete scores, with or without results. */
+    public List<SessionRef> sessionsWithoutScores(Instant from, Instant to) {
+        return sessionRepository.findWithoutScores(from, to).stream().map(SessionRef::of).toList();
+    }
+
+    /** Grands Prix that start in this period, without cancelled ones. */
+    public List<SessionRef> racesStartingBetween(Instant from, Instant to) {
+        return sessionRepository.findStarting(Session.SessionType.RACE, from, to).stream()
+            .filter(s -> s.getRuling() != Session.Ruling.CANCELLED)
+            .map(SessionRef::of).toList();
+    }
+
+    /** "Bahrain Grand Prix"; empty when the race is unknown or cannot be read. */
+    public Optional<String> raceName(String raceId) {
+        try {
+            return raceRepository.findById(raceId).map(Race::getRaceName);
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for the race name. raceId={}", raceId, e);
+            return Optional.empty();
         }
     }
 
@@ -222,10 +321,10 @@ public class F1DataClient {
         }
     }
 
-    /** True once the season's last race has a result or was cancelled; false when unknown. */
+    /** True once the season's last race has a result or was cancelled, or the next season has taken over; false when unknown. */
     public boolean isSeasonOver(int season) {
         try {
-            return lastRaceIfOver(season).isPresent();
+            return lastRaceIfOver(season).isPresent() || seasons.current() > season;
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for season {}", season, e);
             return false;
@@ -249,18 +348,14 @@ public class F1DataClient {
     public record Lineup(int season, List<DriverOption> drivers) {}
 
     /**
-     * The season's drivers by number, or last season's while the new line-up
-     * isn't in yet (the feed lists a season's drivers once it has started);
+     * The season's drivers by number, filled up with last season's while the new
+     * line-up isn't complete (the feed lists it once the season has started);
      * empty when F1 data cannot be read.
      */
     public Lineup seasonDrivers(int season) {
         try {
-            int from = season;
-            List<Driver> drivers = driverRepository.findBySeason(season);
-            if (drivers.isEmpty()) {
-                from = season - 1;
-                drivers = driverRepository.findBySeason(from);
-            }
+            List<Driver> drivers = seasons.lineup(season);
+            int from = drivers.stream().allMatch(d -> d.getSeason() < season) ? season - 1 : season;
             return new Lineup(from, drivers.stream()
                 .filter(d -> d.getCode() != null)
                 .sorted(Comparator.comparingInt(d -> d.getDriverNumber() != null ? d.getDriverNumber() : 99))

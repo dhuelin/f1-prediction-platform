@@ -108,6 +108,9 @@ jobs:
           node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env
           # Shown in the app's debug mode (#350).
           echo "EXPO_PUBLIC_COMMIT=$(git rev-parse --short HEAD)" >> .env
+          # Only builds from a version tag go to the stores; the others can switch to the
+          # test season in debug mode (#388).
+          [ "$GITHUB_REF_TYPE" = tag ] || echo "EXPO_PUBLIC_INTERNAL_BUILD=1" >> .env
           node -e "const f='./app.json', j=require(f); j.expo.android.versionCode=Number(process.env.VERSION_CODE)+100; require('fs').writeFileSync(f, JSON.stringify(j,null,2))"
           npx expo prebuild --platform android --clean --no-install
 

@@ -321,7 +321,8 @@ export function PredictPage() {
       try {
         const [driverList, calendar, championship] = await Promise.all([
           f1Api.getDrivers(),
-          f1Api.getCalendar(),
+          // The season is in the race id ("2027-01"): the next race can be next season's.
+          f1Api.getSeasonCalendar(Number(raceId?.split('-')[0])),
           // Only sets the order of the list; without it the list still works.
           f1Api.getDriverStandings().catch(() => null),
         ])
@@ -1028,6 +1029,7 @@ export function PredictPage() {
                 noPadding
               >
                 <div className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2">
+                  {drivers.length === 0 && <p className="py-3 text-sm text-text-secondary">{t('predict.noDrivers')}</p>}
                   {drivers.map((d) => {
                     const picked = pickedSet.has(d.id)
                     const pos = picked ? picks.indexOf(d.id) + 1 : null

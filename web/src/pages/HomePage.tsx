@@ -324,11 +324,12 @@ export function HomePage() {
     setUpcoming({ state: 'loading' })
 
     f1Api.getCalendar()
-      .then((calendar) => {
+      .then(async (calendar) => {
+        const ahead = await f1Api.getRacesAhead(calendar)
         if (cancelled) return
         const byDate = [...calendar.races].sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
         setLockPassed(false)
-        setUpcoming({ state: 'ready', data: byDate.filter((r) => r.status === 'upcoming' || r.status === 'live') })
+        setUpcoming({ state: 'ready', data: ahead })
         setRaces(byDate)
       })
       .catch((err: unknown) => {

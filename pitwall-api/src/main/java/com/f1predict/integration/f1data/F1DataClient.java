@@ -11,6 +11,7 @@ import com.f1predict.f1data.repository.RaceResultRepository;
 import com.f1predict.f1data.service.DriverStandings;
 import com.f1predict.f1data.repository.SessionRepository;
 import com.f1predict.f1data.service.LiveSessionService;
+import com.f1predict.f1data.service.Seasons;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -44,10 +45,12 @@ public class F1DataClient {
     private final RaceResultRepository raceResultRepository;
     private final DriverRepository driverRepository;
     private final F1Feed feed;
+    private final Seasons seasons;
 
     public F1DataClient(RaceRepository raceRepository, LiveSessionService liveSessionService,
                         SessionRepository sessionRepository, RaceResultRepository raceResultRepository,
-                        DriverRepository driverRepository, F1Feed feed) {
+                        DriverRepository driverRepository, F1Feed feed, Seasons seasons) {
+        this.seasons = seasons;
         this.feed = feed;
         this.raceRepository = raceRepository;
         this.raceResultRepository = raceResultRepository;
@@ -222,10 +225,10 @@ public class F1DataClient {
         }
     }
 
-    /** True once the season's last race has a result or was cancelled; false when unknown. */
+    /** True once the season's last race has a result or was cancelled, or the next season has taken over; false when unknown. */
     public boolean isSeasonOver(int season) {
         try {
-            return lastRaceIfOver(season).isPresent();
+            return lastRaceIfOver(season).isPresent() || seasons.current() > season;
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for season {}", season, e);
             return false;
@@ -249,18 +252,14 @@ public class F1DataClient {
     public record Lineup(int season, List<DriverOption> drivers) {}
 
     /**
-     * The season's drivers by number, or last season's while the new line-up
-     * isn't in yet (the feed lists a season's drivers once it has started);
+     * The season's drivers by number, filled up with last season's while the new
+     * line-up isn't complete (the feed lists it once the season has started);
      * empty when F1 data cannot be read.
      */
     public Lineup seasonDrivers(int season) {
         try {
-            int from = season;
-            List<Driver> drivers = driverRepository.findBySeason(season);
-            if (drivers.isEmpty()) {
-                from = season - 1;
-                drivers = driverRepository.findBySeason(from);
-            }
+            List<Driver> drivers = seasons.lineup(season);
+            int from = drivers.stream().allMatch(d -> d.getSeason() < season) ? season - 1 : season;
             return new Lineup(from, drivers.stream()
                 .filter(d -> d.getCode() != null)
                 .sorted(Comparator.comparingInt(d -> d.getDriverNumber() != null ? d.getDriverNumber() : 99))

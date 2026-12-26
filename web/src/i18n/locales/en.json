@@ -164,6 +164,7 @@
   "predict.remove": "Remove {name}",
   "predict.next": "Next: P{position}. Tap a driver below.",
   "predict.drivers": "Drivers",
+  "predict.noDrivers": "The driver list isn’t available right now. Please try again later.",
   "predict.pickedLabel": "{name}, picked P{position}. Tap to remove.",
   "predict.pickLabel": "Pick {name} for P{position}",
   "predict.position": "P{position}",

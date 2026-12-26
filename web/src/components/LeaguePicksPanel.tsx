@@ -63,7 +63,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
   // Races whose Grand Prix or sprint has locked, latest first.
   useEffect(() => {
     let cancelled = false
-    f1Api.getCalendar()
+    f1Api.getPlayedCalendar()
       .then((cal) => {
         if (cancelled) return
         const now = Date.now()

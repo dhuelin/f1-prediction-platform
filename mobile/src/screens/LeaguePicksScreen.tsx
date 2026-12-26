@@ -5,7 +5,7 @@ import ScreenWrapper, { useRefreshControl } from '@/components/layout/ScreenWrap
 import { Button, Card, Icon, Loader } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
-import { getCurrentSeasonCalendar, getRaceResults } from '@/api/f1data'
+import { getPlayedCalendar, getRaceResults } from '@/api/f1data'
 import { getLeaguePicks } from '@/api/leagues'
 import { radius, spacing, typography } from '@/theme/tokens'
 import { useT, type MessageId } from '@/i18n'
@@ -54,7 +54,7 @@ export default function LeaguePicksScreen() {
   useEffect(() => {
     let cancelled = false
     setRacesError(false)
-    getCurrentSeasonCalendar()
+    getPlayedCalendar()
       .then(cal => {
         if (cancelled) return
         const now = Date.now()

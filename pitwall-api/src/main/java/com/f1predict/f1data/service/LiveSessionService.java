@@ -7,7 +7,7 @@ import com.f1predict.f1data.dto.openf1.OpenF1PositionDto;
 import com.f1predict.f1data.dto.openf1.OpenF1SessionDto;
 import com.f1predict.f1data.model.Driver;
 import com.f1predict.f1data.model.Session;
-import com.f1predict.f1data.repository.DriverRepository;
+
 import com.f1predict.f1data.repository.SessionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +35,7 @@ public class LiveSessionService {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final SessionRepository sessionRepository;
-    private final DriverRepository driverRepository;
+    private final Seasons seasons;
     private final Clock clock;
 
     // The last positions a poll broadcast, so requests (GET /f1/live/positions,
@@ -50,13 +50,13 @@ public class LiveSessionService {
     public LiveSessionService(OpenF1Client openF1Client,
                               SimpMessagingTemplate messagingTemplate,
                               SessionRepository sessionRepository,
-                              DriverRepository driverRepository,
+                              Seasons seasons,
                               Clock clock) {
         this.clock = clock;
         this.openF1Client = openF1Client;
         this.messagingTemplate = messagingTemplate;
         this.sessionRepository = sessionRepository;
-        this.driverRepository = driverRepository;
+        this.seasons = seasons;
     }
 
     /** Returns the currently cached OpenF1 session key, or 0 if no session is active. */
@@ -106,8 +106,8 @@ public class LiveSessionService {
             }
         }
 
-        Map<Integer, String> driverCodeByNumber = driverRepository
-                .findBySeason(Year.now(clock).getValue())
+        Map<Integer, String> driverCodeByNumber = seasons
+                .lineup(Year.now(clock).getValue())
                 .stream()
                 // Reserve drivers can have no number; two numbers must not clash either.
                 .filter(d -> d.getDriverNumber() != null)
@@ -171,8 +171,8 @@ public class LiveSessionService {
         List<OpenF1PositionDto> raw = fetchCurrentPositions();
         if (raw.isEmpty()) return List.of();
 
-        Map<Integer, String> driverCodeByNumber = driverRepository
-                .findBySeason(Year.now(clock).getValue())
+        Map<Integer, String> driverCodeByNumber = seasons
+                .lineup(Year.now(clock).getValue())
                 .stream()
                 // Reserve drivers can have no number; two numbers must not clash either.
                 .filter(d -> d.getDriverNumber() != null)

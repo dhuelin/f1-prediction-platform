@@ -22,11 +22,14 @@ import com.f1predict.auth.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
@@ -36,8 +39,13 @@ import java.util.UUID;
 public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
+    /** A replaced refresh token still works this long: two tabs can use the same one at once. */
+    private static final Duration REPLACED_GRACE = Duration.ofSeconds(60);
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    /** Hash of a random string: what a sign-in without a matching account is checked against. */
+    private final String noPasswordHash;
     private final JwtService jwtService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
@@ -78,6 +86,7 @@ public class AuthService {
         this.mailer = mailer;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.noPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
         this.jwtService = jwtService;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
@@ -136,7 +145,7 @@ public class AuthService {
         User user = new User();
         user.setEmail(request.email());
         user.setUsername(request.username());
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setPasswordHash(encodePassword(request.password()));
         User saved = userRepository.save(user);
         events.publishEvent(new com.f1predict.auth.api.UserRegisteredEvent(saved.getId()));
 
@@ -155,12 +164,14 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.email())
-            .orElseThrow(InvalidCredentialsException::new);
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        User user = userRepository.findByEmail(request.email()).orElse(null);
+        // Hash even when there is no such account, or one without a password (Google,
+        // Apple), so the response time doesn't tell which emails are registered.
+        String hash = user != null && user.getPasswordHash() != null ? user.getPasswordHash() : noPasswordHash;
+        boolean matches = passwordEncoder.matches(request.password(), hash);
+        if (!matches || user == null || user.getPasswordHash() == null) {
             throw new InvalidCredentialsException();
         }
-        refreshTokenRepository.deleteAllByUserId(user.getId());  // invalidate prior sessions
         String rawRefresh = generateRawRefreshToken();
         persistRefreshToken(user, rawRefresh);
         return new AuthResponse(jwtService.generateAccessToken(user), rawRefresh, accessTokenExpiry);
@@ -171,11 +182,16 @@ public class AuthService {
         String tokenHash = hashToken(request.refreshToken());
         RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
             .orElseThrow(InvalidTokenException::new);
-        if (stored.isRevoked() || stored.getExpiresAt().isBefore(Instant.now())) {
+        Instant now = Instant.now();
+        boolean justReplaced = stored.getReplacedAt() != null && stored.getReplacedAt().isAfter(now.minus(REPLACED_GRACE));
+        if ((stored.isRevoked() && !justReplaced) || stored.getExpiresAt().isBefore(now)) {
             throw new InvalidTokenException();
         }
-        stored.setRevoked(true);
-        refreshTokenRepository.save(stored);
+        if (!stored.isRevoked()) {
+            stored.setRevoked(true);
+            stored.setReplacedAt(now);
+            refreshTokenRepository.save(stored);
+        }
 
         User user = stored.getUser();
         String newRefreshRaw = generateRawRefreshToken();
@@ -202,12 +218,13 @@ public class AuthService {
             .ifPresent(stored -> {
                 stored.setRevoked(true);
                 refreshTokenRepository.save(stored);
+                // Nor by the token this one replaced a moment ago.
+                refreshTokenRepository.endGrace(stored.getUser().getId());
             });
     }
 
     @Transactional
     public AuthResponse issueTokens(User user) {
-        refreshTokenRepository.deleteAllByUserId(user.getId());  // invalidate prior sessions
         String rawRefresh = generateRawRefreshToken();
         persistRefreshToken(user, rawRefresh);
         return new AuthResponse(jwtService.generateAccessToken(user), rawRefresh, accessTokenExpiry);
@@ -219,7 +236,10 @@ public class AuthService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    /** One session per device: earlier ones stay, only their leftovers go (#371). */
     private void persistRefreshToken(User user, String rawRefreshToken) {
+        Instant now = Instant.now();
+        refreshTokenRepository.deleteUnusable(user.getId(), now, now.minus(REPLACED_GRACE));
         RefreshToken token = new RefreshToken();
         token.setUser(user);
         token.setTokenHash(hashToken(rawRefreshToken));
@@ -257,7 +277,7 @@ public class AuthService {
         token.setUsed(true);
         passwordResetTokenRepository.save(token);
         User user = token.getUser();
-        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setPasswordHash(encodePassword(request.newPassword()));
         userRepository.save(user);
         // A reset usually means the old password leaked: end every existing session.
         refreshTokenRepository.deleteAllByUserId(user.getId());
@@ -302,6 +322,14 @@ public class AuthService {
         token.setExpiresAt(Instant.now().plusSeconds(86_400)); // 24h
         emailVerificationTokenRepository.save(token);
         return rawToken;
+    }
+
+    /** BCrypt reads 72 bytes; refuse more instead of silently ignoring the rest. */
+    private String encodePassword(String password) {
+        if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password is too long: use at most 72 characters.");
+        }
+        return passwordEncoder.encode(password);
     }
 
     private String hashToken(String raw) {

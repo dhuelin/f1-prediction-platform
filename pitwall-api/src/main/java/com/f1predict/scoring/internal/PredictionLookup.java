@@ -1,11 +1,14 @@
 package com.f1predict.scoring.internal;
 
 import com.f1predict.prediction.api.PredictionDirectory;
+import com.f1predict.prediction.dto.InternalPredictionResponse;
 import com.f1predict.scoring.dto.BetData;
 import com.f1predict.scoring.dto.PredictionData;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Reads locked predictions for scoring.
@@ -30,14 +33,23 @@ public class PredictionLookup {
 
     public List<PredictionData> getPredictions(String raceId, String sessionType) {
         return predictions.getLockedPredictions(raceId, sessionType).stream()
-            .map(p -> new PredictionData(
-                p.userId(),
-                p.sessionType(),
-                p.rankedDriverCodes(),
-                p.bets().stream()
-                    .map(b -> new BetData(b.betType(), b.stake(), b.betValue()))
-                    .toList(),
-                p.updatedAt()))
+            .map(PredictionLookup::toData)
             .toList();
+    }
+
+    /** One player's prediction, without reading everyone else's. */
+    public Optional<PredictionData> findPrediction(UUID userId, String raceId, String sessionType) {
+        return predictions.findPrediction(userId, raceId, sessionType).map(PredictionLookup::toData);
+    }
+
+    private static PredictionData toData(InternalPredictionResponse p) {
+        return new PredictionData(
+            p.userId(),
+            p.sessionType(),
+            p.rankedDriverCodes(),
+            p.bets().stream()
+                .map(b -> new BetData(b.betType(), b.stake(), b.betValue()))
+                .toList(),
+            p.updatedAt());
     }
 }

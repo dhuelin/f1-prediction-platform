@@ -33,6 +33,7 @@
         "backgroundColor": "#0D0F11"
       },
       "package": "dev.huelin.pitwallguru",
+      "scheme": "dev.huelin.pitwallguru",
       "predictiveBackGestureEnabled": true,
       "intentFilters": [
         {

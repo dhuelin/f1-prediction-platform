@@ -47,7 +47,7 @@ async function fetchStats(userId: string): Promise<Stats> {
 
 /** Finished races the user predicted. */
 async function countPredictions(): Promise<number> {
-  const calendar = await f1dataApi.getCalendar()
+  const calendar = await f1dataApi.getPlayedCalendar()
   const predictions = await Promise.all(
     calendar.races.filter((r) => r.status === 'finished').map((r) => predictionsApi.getPrediction(r.id)),
   )

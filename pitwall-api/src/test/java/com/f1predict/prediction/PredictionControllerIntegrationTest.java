@@ -462,4 +462,16 @@ class PredictionControllerIntegrationTest {
                     """))
             .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void submit_withTheSameDriverTwice_isRefused() throws Exception {
+        mockMvc.perform(post("/predictions/" + raceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-User-Id", userId.toString())
+                .content("""
+                    {"rankedDriverCodes":["VER","VER","VER"]}
+                    """))
+            .andExpect(status().isUnprocessableEntity());
+        assertThat(predictionRepository.count()).isZero();
+    }
 }

@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { Calendar, Driver, DriverStandings, RaceResult } from './types'
+import type { Calendar, Driver, DriverStandings, Race, RaceResult } from './types'
 
 export async function getCalendar(): Promise<Calendar> {
   const { data } = await apiClient.get<Calendar>('/f1/calendar/current')
@@ -10,6 +10,26 @@ export async function getCalendar(): Promise<Calendar> {
 export async function getSeasonCalendar(season: number): Promise<Calendar> {
   const { data } = await apiClient.get<Calendar>(`/f1/calendar/${season}`)
   return data
+}
+
+/** True once something of the weekend has locked. */
+const hasLocked = (r: Race) => new Date(r.sprintLockDateTime ?? r.qualifyingDateTime ?? r.raceDateTime).getTime() <= Date.now()
+
+/** The season to look back on: the current one, or the last one until the current one's first lock. */
+export async function getPlayedCalendar(): Promise<Calendar> {
+  const calendar = await getCalendar()
+  if (calendar.races.some(hasLocked)) return calendar
+  const last = await getSeasonCalendar(calendar.season - 1)
+  return last.races.length > 0 ? last : calendar
+}
+
+/** Races still to finish, soonest first: the calendar's, or next season's once it has none left. */
+export async function getRacesAhead(calendar: Calendar): Promise<Race[]> {
+  const ahead = (c: Calendar) => c.races
+    .filter((r) => r.status === 'upcoming' || r.status === 'live')
+    .sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
+  const races = ahead(calendar)
+  return races.length > 0 ? races : ahead(await getSeasonCalendar(calendar.season + 1))
 }
 
 export async function getDrivers(): Promise<Driver[]> {

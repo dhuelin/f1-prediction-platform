@@ -37,12 +37,11 @@ services:
     # so a plain "8080:8080" is reachable from the internet even with ufw
     # denying it. nginx on the host is the only thing that should reach this.
     ports:
-      # deploy.yml overrides the bind with an unproxied port while it copies
-      # data from the old per-service databases, so no request can write to
-      # pitwall_db before the copy (see "Consolidate" in deploy.yml).
-      - "${PITWALL_API_BIND:-127.0.0.1:8080}:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       JWT_SECRET: "${JWT_SECRET}"
+      # Only the live web app; the default list also has localhost for development.
+      CORS_ALLOWED_ORIGINS: "https://app.pitwall.guru"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m -Xss512k"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID}"
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET}"
@@ -55,6 +54,8 @@ services:
       APNS_AUTH_KEY: "${APNS_AUTH_KEY}"
       APNS_PRODUCTION: "true"
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
+      # Fill a season without races right after a deploy, not at the next 6am sync (#367).
+      F1_SYNC_ON_STARTUP: "true"
       # Owner user ids allowed to rule a race half points or cancelled (#192); empty = nobody.
       PITWALL_ADMINS: "${PITWALL_ADMINS:-}"
       # Password-reset and verification emails (#177). Any SMTP relay; blank host = no mail.

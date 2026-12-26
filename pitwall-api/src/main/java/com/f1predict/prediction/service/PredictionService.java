@@ -230,6 +230,13 @@ public class PredictionService implements PredictionDirectory {
             .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<InternalPredictionResponse> findPrediction(UUID userId, String raceId, String sessionType) {
+        return predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
+            .map(PredictionService::toInternal);
+    }
+
     private static InternalPredictionResponse toInternal(Prediction p) {
         return new InternalPredictionResponse(
                 p.getUserId(),
@@ -247,6 +254,9 @@ public class PredictionService implements PredictionDirectory {
     }
 
     private List<PredictionEntry> buildEntries(List<String> driverCodes, Prediction prediction) {
+        if (Set.copyOf(driverCodes).size() != driverCodes.size()) {
+            throw new IllegalArgumentException("Each driver can be picked once");
+        }
         return IntStream.range(0, driverCodes.size())
             .mapToObj(i -> {
                 PredictionEntry entry = new PredictionEntry();

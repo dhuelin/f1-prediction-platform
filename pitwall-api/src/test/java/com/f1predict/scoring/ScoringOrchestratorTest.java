@@ -349,4 +349,19 @@ class ScoringOrchestratorTest {
         assertThat(scores).hasSize(1);
         assertThat(scores.get(0).getUserId()).isEqualTo(onTimeUser);
     }
+
+    @Test
+    void oneLeagueFailingLeavesTheOthersScored() {
+        UUID broken = UUID.randomUUID();
+        when(standingRepository.findDistinctLeagueIds()).thenReturn(List.of(broken, leagueId));
+        when(leagueClient.getMembers(broken)).thenThrow(new IllegalStateException("unreadable rules"));
+        when(predictionClient.getPredictions(anyString(), anyString())).thenReturn(List.of(
+            new PredictionData(userId, "RACE", List.of("VER"), List.of(), null)));
+
+        orchestrator.scoreRace("2026-05", SessionCompleteEvent.SessionType.RACE,
+            List.of(new RaceResultFinalEvent.DriverResult("VER", 1, RaceResultFinalEvent.DriverStatus.CLASSIFIED)),
+            "VER", 0, false, false, 5);
+
+        verify(standingsService).recalculate(leagueId, "2026-05", SessionCompleteEvent.SessionType.RACE);
+    }
 }

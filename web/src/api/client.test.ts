@@ -9,7 +9,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => void storage.set(k, v),
   removeItem: (k: string) => void storage.delete(k),
 })
-vi.stubGlobal('window', { location: { pathname: '/leagues', replace } })
+vi.stubGlobal('window', { location: { pathname: '/leagues', replace }, addEventListener: () => {} })
 vi.mock('@/debug/log', () => ({ recordRequests: () => {} }))
 
 const { apiClient } = await import('./client')
@@ -70,6 +70,12 @@ describe('an expired access token', () => {
     await expect(apiClient.get('/a')).rejects.toThrow()
     expect([...storage.keys()]).toEqual([])
     expect(replace).toHaveBeenCalledWith('/login?expired=1&next=%2Fleagues')
+  })
+
+  it('drops the answer of a refresh that a sign-out overtook', async () => {
+    refresh = () => { storage.clear(); return 200 }
+    await expect(apiClient.get('/a')).rejects.toThrow()
+    expect([...storage.keys()]).toEqual([])
   })
 
   it('uses the token another tab has already fetched', async () => {

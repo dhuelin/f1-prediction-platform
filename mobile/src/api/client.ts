@@ -32,12 +32,24 @@ apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) =>
 
 let refreshing: Promise<string> | null = null
 
+/** Signed out, or signed in again, while a refresh was under way: its answer belongs to nobody. */
+class SessionChanged extends Error {}
+
 async function refreshAccessToken(): Promise<string> {
+  const api = apiBaseUrl()
+  const sent = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)
+  const unchanged = async () => (await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)) === sent
   const { data } = await axios.post<RefreshTokenResponse>(
-    `${apiBaseUrl()}/auth/refresh`,
-    { refreshToken: await SecureStore.getItemAsync(REFRESH_TOKEN_KEY) },
+    `${api}/auth/refresh`,
+    { refreshToken: sent },
     { timeout: 15_000 },
-  )
+  ).catch(async (err: unknown) => {
+    throw (await unchanged()) ? err : new SessionChanged()
+  })
+  if (!(await unchanged())) {
+    axios.post(`${api}/auth/logout`, { refreshToken: data.refreshToken }).catch(() => {})
+    throw new SessionChanged()
+  }
   await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, data.accessToken)
   await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refreshToken)
   return data.accessToken

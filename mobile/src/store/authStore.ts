@@ -1,6 +1,8 @@
+import axios from 'axios'
 import { create } from 'zustand'
 import * as SecureStore from 'expo-secure-store'
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY } from '@/api/client'
+import { apiBaseUrl } from '@/lib/server'
 import type { User } from '@/api/types'
 
 interface AuthState {
@@ -75,6 +77,12 @@ export const useAuthStore = create<AuthState>((set) => ({
         clearTimeout(timer)
         abort.abort()
       }
+    }
+    const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)
+    if (refreshToken && !accountDeleted) {
+      // End the session on the server too; signing out doesn't wait for it or need it.
+      // Addressed now: the server can be switched right after this.
+      axios.post(`${apiBaseUrl()}/auth/logout`, { refreshToken }, { timeout: 10_000 }).catch(() => {})
     }
     await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)

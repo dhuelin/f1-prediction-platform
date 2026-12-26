@@ -15,6 +15,7 @@ const { apiClient } = await import('@/api/client')
 const { useAuthStore } = await import('./authStore')
 
 let refresh: number | 'offline'
+let loggedOut: string | undefined
 const profile = { id: 'u1', email: 'a@example.com', username: 'anna', emailVerified: true, createdAt: '' }
 
 const server: AxiosAdapter = async (config) => {
@@ -24,6 +25,10 @@ const server: AxiosAdapter = async (config) => {
     return response
   }
   if (refresh === 'offline') throw new AxiosError('Network Error', 'ERR_NETWORK', config)
+  if (config.url?.endsWith('/auth/logout')) {
+    loggedOut = JSON.parse(config.data as string).refreshToken
+    return answer(204, null)
+  }
   if (config.url?.endsWith('/auth/refresh')) return answer(refresh, { accessToken: 'new', refreshToken: 'new-refresh' })
   return answer(config.headers?.Authorization === 'Bearer new' ? 200 : 401, profile)
 }
@@ -59,4 +64,12 @@ describe('starting the app with an expired access token', () => {
     expect(useAuthStore.getState()).toMatchObject({ accessToken: null, user: null, isLoading: false })
     expect([...storage.keys()]).toEqual([])
   })
+})
+
+it('signing out ends the session on the server too', async () => {
+  refresh = 200
+  useAuthStore.setState({ accessToken: null })
+  await useAuthStore.getState().clearAuth()
+  await vi.waitFor(() => expect(loggedOut).toBe('old-refresh'))
+  expect([...storage.keys()]).toEqual([])
 })

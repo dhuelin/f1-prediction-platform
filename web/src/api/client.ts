@@ -31,17 +31,36 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config
 })
 
+// Another tab signed out: this one has no session either.
+window.addEventListener('storage', (e) => {
+  if (e.key === REFRESH_TOKEN_KEY && e.newValue === null && localStorage.getItem(AUTH_STATE_KEY)?.includes('"isAuthenticated":true')) {
+    localStorage.removeItem(AUTH_STATE_KEY)
+    window.location.replace('/login')
+  }
+})
+
 // ---------------------------------------------------------------
 // Response interceptor — handle 401 with token refresh
 // ---------------------------------------------------------------
 let refreshing: Promise<string> | null = null
 
+/** Signed out, or signed in again, while a refresh was under way: its answer belongs to nobody. */
+class SessionChanged extends Error {}
+
 async function refreshAccessToken(): Promise<string> {
+  const sent = localStorage.getItem(REFRESH_TOKEN_KEY)
+  const api = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
   const { data } = await axios.post<RefreshTokenResponse>(
-    `${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'}/auth/refresh`,
-    { refreshToken: localStorage.getItem(REFRESH_TOKEN_KEY) },
+    `${api}/auth/refresh`,
+    { refreshToken: sent },
     { timeout: 15_000 },
-  )
+  ).catch((err: unknown) => {
+    throw localStorage.getItem(REFRESH_TOKEN_KEY) === sent ? err : new SessionChanged()
+  })
+  if (localStorage.getItem(REFRESH_TOKEN_KEY) !== sent) {
+    axios.post(`${api}/auth/logout`, { refreshToken: data.refreshToken }).catch(() => {})
+    throw new SessionChanged()
+  }
   localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken)
   localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken)
   return data.accessToken

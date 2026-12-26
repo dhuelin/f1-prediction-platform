@@ -15,6 +15,7 @@ import { colors, radius, spacing, typography } from '@/theme/tokens'
 import { maybeAskForRating } from '@/review/ratingPrompt'
 import RaceReportCard from '@/components/RaceReportCard'
 import SeasonPicksCard from '@/components/SeasonPicksCard'
+import WeekendSchedule from '@/components/WeekendSchedule'
 import { getLastRound } from '@/api/scoring'
 import type { League, Prediction, Race, RoundReport } from '@/api/types'
 import { useT } from '@/i18n'
@@ -324,6 +325,8 @@ export default function HomeScreen() {
               <Text style={styles.heroBody}>{t('home.noPredictionLocked')}</Text>
             )}
           </View>
+
+          <WeekendSchedule race={heroRace} />
         </View>
       )}
 

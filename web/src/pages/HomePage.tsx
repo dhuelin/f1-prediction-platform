@@ -17,6 +17,7 @@ import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import { RaceReportCard } from '@/components/RaceReportCard'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
+import { WeekendSchedule } from '@/components/WeekendSchedule'
 import type { Race, Prediction, League } from '@/api/types'
 
 // ---------------------------------------------------------------------------
@@ -253,6 +254,8 @@ function RaceHero({
           )}
         </div>
       </div>
+
+      <WeekendSchedule race={race} />
     </section>
   )
 }

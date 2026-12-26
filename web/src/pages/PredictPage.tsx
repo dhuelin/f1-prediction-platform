@@ -173,12 +173,15 @@ function formatLockTime(iso: string): string {
 // Small pieces
 // ---------------------------------------------------------------------------
 /** Code and name behind a 4 px team-colour bar. No team name: the colour is the key. */
-function DriverChip({ driver }: { driver: Driver }) {
+function DriverChip({ driver, short = false }: { driver: Driver; short?: boolean }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span aria-hidden="true" className="h-7 w-1 shrink-0 rounded-full" style={{ backgroundColor: teamColor(driver.team) }} />
       <span className="w-9 shrink-0 font-display text-[15px] font-semibold tracking-wider text-text-secondary">{driver.code}</span>
-      <span className="truncate text-[15px] font-medium text-text-primary">{driver.name}</span>
+      <span className="truncate text-[15px] font-medium text-text-primary">
+        {/* Next to the row's buttons a phone has room for the surname only. */}
+        {short ? <><span className="sm:hidden">{driver.name.split(' ').pop()}</span><span className="hidden sm:inline">{driver.name}</span></> : driver.name}
+      </span>
     </div>
   )
 }
@@ -844,7 +847,7 @@ export function PredictPage() {
 
       {!editing && savedCodes ? (
         // Summary after a save
-        <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
           <Card
             header={<span className="font-semibold text-text-primary">{isLocked ? t('predict.lockedPrediction') : t('predict.yourTop', { count: savedCodes.length })}</span>}
             noPadding
@@ -920,7 +923,7 @@ export function PredictPage() {
             </p>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
             {/* Left: ranking */}
             <div className={cn('space-y-4', hasBets && step !== 'top' && 'hidden lg:block')}>
               <Card
@@ -992,7 +995,7 @@ export function PredictPage() {
                                       </span>
                                       <span className="w-7 text-center font-display text-xl font-bold tabular-nums text-text-primary">{idx + 1}</span>
                                       <div className="min-w-0 flex-1 pl-1">
-                                        {driver ? <DriverChip driver={driver} /> : <span className="font-display text-[15px] font-semibold tracking-wider">{driverId}</span>}
+                                        {driver ? <DriverChip driver={driver} short /> : <span className="font-display text-[15px] font-semibold tracking-wider">{driverId}</span>}
                                       </div>
                                       <button type="button" className={rowButton}
                                         onClick={() => movePick(idx, idx - 1)} disabled={idx === 0} aria-label={t('predict.moveUp', { name })}>

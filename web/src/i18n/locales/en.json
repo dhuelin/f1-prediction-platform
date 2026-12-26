@@ -2,6 +2,7 @@
   "login.pageTitle": "Sign in",
   "login.tagline": "Predict every race. Beat your friends.",
   "login.accountDeleted": "Your account and its data have been deleted.",
+  "login.sessionExpired": "Your session has expired. Please sign in again.",
   "login.emailLabel": "Email",
   "login.emailPlaceholder": "you@example.com",
   "login.passwordLabel": "Password",

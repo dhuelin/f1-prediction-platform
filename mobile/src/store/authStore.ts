@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import * as SecureStore from 'expo-secure-store'
-import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '@/api/client'
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY } from '@/api/client'
 import type { User } from '@/api/types'
 
 interface AuthState {
@@ -27,6 +27,19 @@ interface AuthState {
   loadFromStorage: () => Promise<void>
 }
 
+function rememberUser(user: User) {
+  SecureStore.setItemAsync(USER_KEY, JSON.stringify(user)).catch(() => {})
+}
+
+async function rememberedUser(): Promise<User | null> {
+  try {
+    const saved = await SecureStore.getItemAsync(USER_KEY)
+    return saved ? (JSON.parse(saved) as User) : null
+  } catch {
+    return null
+  }
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   accessToken: null,
@@ -38,6 +51,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken)
     const { getMe } = await import('@/api/auth')
     const user = await getMe()
+    rememberUser(user)
     set({ user, accessToken, accountDeleted: false })
     // Register for push after login — non-blocking; imported lazily to avoid circular dep
     import('@/notifications/push').then(m => m.registerForPushNotifications()).catch(console.warn)
@@ -64,12 +78,16 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)
+    await SecureStore.deleteItemAsync(USER_KEY)
     set({ user: null, accessToken: null, accountDeleted })
   },
 
   dismissAccountDeleted: () => set({ accountDeleted: false }),
 
-  setUser: (user) => set({ user }),
+  setUser: (user) => {
+    rememberUser(user)
+    set({ user })
+  },
 
   loadFromStorage: async () => {
     const token = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY)
@@ -77,13 +95,18 @@ export const useAuthStore = create<AuthState>((set) => ({
       try {
         const { getMe } = await import('@/api/auth')
         const user = await getMe()
-        set({ accessToken: token, user, isLoading: false })
+        rememberUser(user)
+        // A start can take a token refresh: keep the one stored now.
+        set({ accessToken: (await SecureStore.getItemAsync(ACCESS_TOKEN_KEY)) ?? token, user, isLoading: false })
         // Re-register on every start: the token may have rotated while the app was closed.
         import('@/notifications/push').then(m => m.registerForPushNotifications()).catch(console.warn)
       } catch {
-        await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
-        await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)
-        set({ accessToken: null, user: null, isLoading: false })
+        // The API client has already removed a session the server refused. A session
+        // that is still here only couldn't be checked: start with what is known, and
+        // the screens show that they can't load.
+        const stored = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)
+        const user = stored ? await rememberedUser() : null
+        set({ accessToken: user ? token : null, user, isLoading: false })
       }
     } else {
       set({ accessToken: null, isLoading: false })

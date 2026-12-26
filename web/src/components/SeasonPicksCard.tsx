@@ -144,7 +144,7 @@ export function SeasonPicksCard() {
         className="mt-4 grid gap-4 sm:grid-cols-2"
         onSubmit={(e) => { e.preventDefault(); void save(data.season) }}
       >
-        <fieldset className="space-y-2">
+        <fieldset className="min-w-0 space-y-2">
           <legend className="mb-1 text-sm font-medium text-text-primary">{t('season.drivers')}</legend>
           {PLACES.map((place, i) => (
             <PickSelect
@@ -156,7 +156,7 @@ export function SeasonPicksCard() {
             />
           ))}
         </fieldset>
-        <fieldset className="space-y-2">
+        <fieldset className="min-w-0 space-y-2">
           <legend className="mb-1 text-sm font-medium text-text-primary">{t('season.constructors')}</legend>
           {PLACES.map((place, i) => (
             <PickSelect

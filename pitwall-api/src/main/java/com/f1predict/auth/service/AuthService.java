@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
@@ -35,6 +36,9 @@ import java.util.UUID;
 @Service
 public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
+    /** A replaced refresh token still works this long: two tabs can use the same one at once. */
+    private static final Duration REPLACED_GRACE = Duration.ofSeconds(60);
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -160,7 +164,6 @@ public class AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new InvalidCredentialsException();
         }
-        refreshTokenRepository.deleteAllByUserId(user.getId());  // invalidate prior sessions
         String rawRefresh = generateRawRefreshToken();
         persistRefreshToken(user, rawRefresh);
         return new AuthResponse(jwtService.generateAccessToken(user), rawRefresh, accessTokenExpiry);
@@ -171,11 +174,16 @@ public class AuthService {
         String tokenHash = hashToken(request.refreshToken());
         RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
             .orElseThrow(InvalidTokenException::new);
-        if (stored.isRevoked() || stored.getExpiresAt().isBefore(Instant.now())) {
+        Instant now = Instant.now();
+        boolean justReplaced = stored.getReplacedAt() != null && stored.getReplacedAt().isAfter(now.minus(REPLACED_GRACE));
+        if ((stored.isRevoked() && !justReplaced) || stored.getExpiresAt().isBefore(now)) {
             throw new InvalidTokenException();
         }
-        stored.setRevoked(true);
-        refreshTokenRepository.save(stored);
+        if (!stored.isRevoked()) {
+            stored.setRevoked(true);
+            stored.setReplacedAt(now);
+            refreshTokenRepository.save(stored);
+        }
 
         User user = stored.getUser();
         String newRefreshRaw = generateRawRefreshToken();
@@ -202,12 +210,13 @@ public class AuthService {
             .ifPresent(stored -> {
                 stored.setRevoked(true);
                 refreshTokenRepository.save(stored);
+                // Nor by the token this one replaced a moment ago.
+                refreshTokenRepository.endGrace(stored.getUser().getId());
             });
     }
 
     @Transactional
     public AuthResponse issueTokens(User user) {
-        refreshTokenRepository.deleteAllByUserId(user.getId());  // invalidate prior sessions
         String rawRefresh = generateRawRefreshToken();
         persistRefreshToken(user, rawRefresh);
         return new AuthResponse(jwtService.generateAccessToken(user), rawRefresh, accessTokenExpiry);
@@ -219,7 +228,10 @@ public class AuthService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    /** One session per device: earlier ones stay, only their leftovers go (#371). */
     private void persistRefreshToken(User user, String rawRefreshToken) {
+        Instant now = Instant.now();
+        refreshTokenRepository.deleteUnusable(user.getId(), now, now.minus(REPLACED_GRACE));
         RefreshToken token = new RefreshToken();
         token.setUser(user);
         token.setTokenHash(hashToken(rawRefreshToken));

@@ -6,6 +6,8 @@ import { recordRequests } from '@/debug/log'
 
 export const ACCESS_TOKEN_KEY = 'f1_access_token'
 export const REFRESH_TOKEN_KEY = 'f1_refresh_token'
+/** Who is signed in, for a start without a connection. */
+export const USER_KEY = 'f1_user'
 
 export const apiClient = axios.create({
   baseURL: apiBaseUrl(),
@@ -28,27 +30,29 @@ apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) =>
   return config
 })
 
-type Subscriber = { resolve: (token: string) => void; reject: (err: unknown) => void }
-let isRefreshing = false
-let refreshSubscribers: Subscriber[] = []
+let refreshing: Promise<string> | null = null
 
-function subscribeToRefresh(resolve: (t: string) => void, reject: (e: unknown) => void) {
-  refreshSubscribers.push({ resolve, reject })
+async function refreshAccessToken(): Promise<string> {
+  const { data } = await axios.post<RefreshTokenResponse>(
+    `${apiBaseUrl()}/auth/refresh`,
+    { refreshToken: await SecureStore.getItemAsync(REFRESH_TOKEN_KEY) },
+    { timeout: 15_000 },
+  )
+  await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, data.accessToken)
+  await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refreshToken)
+  return data.accessToken
 }
 
-function notifyRefreshSubscribers(token: string) {
-  refreshSubscribers.forEach(s => s.resolve(token))
-  refreshSubscribers = []
-}
-
-function rejectRefreshSubscribers(err: unknown) {
-  refreshSubscribers.forEach(s => s.reject(err))
-  refreshSubscribers = []
+/** The server refused the refresh token. Anything else (offline, 502, 429) says nothing about the session. */
+function sessionEnded(refreshError: unknown): boolean {
+  const status = axios.isAxiosError(refreshError) ? refreshError.response?.status : undefined
+  return status === 401 || status === 403
 }
 
 async function clearAuth() {
   await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY)
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)
+  await SecureStore.deleteItemAsync(USER_KEY)
   // Leave the signed-in screens too (e.g. the account was deleted on another
   // device). Set state directly: the store's clearAuth would call the API
   // again to unregister push and land back here. Lazy import: the store
@@ -68,45 +72,25 @@ apiClient.interceptors.response.use(
     const isAuthEndpoint = req.url?.match(/\/auth\/(login|register|refresh)/)
 
     if (error.response?.status === 401 && !req._retry && !isAuthEndpoint) {
-      if (isRefreshing) {
-        // Queue this request until the in-flight refresh settles
-        return new Promise<string>((resolve, reject) => {
-          subscribeToRefresh(resolve, reject)
-        }).then(token => {
-          req._retry = true
-          if (req.headers) req.headers.Authorization = `Bearer ${token}`
-          return apiClient(req)
-        })
-      }
-
       req._retry = true
-      isRefreshing = true
 
-      const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)
-      if (!refreshToken) {
-        isRefreshing = false
-        rejectRefreshSubscribers(error)
-        await clearAuth()
-        return Promise.reject(error)
+      // The request interceptor puts the stored token on every retry.
+      const stored = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY)
+      const alreadyRefreshed = stored && req.headers.Authorization !== `Bearer ${stored}`
+      if (!alreadyRefreshed) {
+        if (!(await SecureStore.getItemAsync(REFRESH_TOKEN_KEY))) {
+          await clearAuth()
+          return Promise.reject(error)
+        }
+        try {
+          refreshing ??= refreshAccessToken().finally(() => { refreshing = null })
+          await refreshing
+        } catch (refreshError) {
+          if (sessionEnded(refreshError)) await clearAuth()
+          return Promise.reject(refreshError)
+        }
       }
-
-      try {
-        const { data } = await axios.post<RefreshTokenResponse>(`${apiBaseUrl()}/auth/refresh`, { refreshToken })
-        await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, data.accessToken)
-        await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refreshToken)
-        if (req.headers) req.headers.Authorization = `Bearer ${data.accessToken}`
-
-        // Clear flag BEFORE notifying subscribers so replayed requests don't re-queue
-        isRefreshing = false
-        notifyRefreshSubscribers(data.accessToken)
-
-        return apiClient(req)
-      } catch (refreshError) {
-        isRefreshing = false
-        rejectRefreshSubscribers(refreshError)
-        await clearAuth()
-        return Promise.reject(refreshError)
-      }
+      return apiClient(req)
     }
 
     return Promise.reject(error)

@@ -4,6 +4,8 @@ import { recordRequests } from '@/debug/log'
 
 const ACCESS_TOKEN_KEY = 'f1_access_token'
 const REFRESH_TOKEN_KEY = 'f1_refresh_token'
+/** Where the auth store keeps who is signed in. */
+const AUTH_STATE_KEY = 'f1_auth'
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080',
@@ -32,29 +34,37 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 // ---------------------------------------------------------------
 // Response interceptor — handle 401 with token refresh
 // ---------------------------------------------------------------
-let isRefreshing = false
-let refreshSubscribers: Array<(token: string) => void> = []
+let refreshing: Promise<string> | null = null
 
-function subscribeToTokenRefresh(cb: (token: string) => void) {
-  refreshSubscribers.push(cb)
+async function refreshAccessToken(): Promise<string> {
+  const { data } = await axios.post<RefreshTokenResponse>(
+    `${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'}/auth/refresh`,
+    { refreshToken: localStorage.getItem(REFRESH_TOKEN_KEY) },
+    { timeout: 15_000 },
+  )
+  localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken)
+  localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken)
+  return data.accessToken
 }
 
-function notifyRefreshSubscribers(token: string) {
-  refreshSubscribers.forEach((cb) => cb(token))
-  refreshSubscribers = []
+/** The server refused the refresh token. Anything else (offline, 502, 429) says nothing about the session. */
+function sessionEnded(refreshError: unknown): boolean {
+  const status = axios.isAxiosError(refreshError) ? refreshError.response?.status : undefined
+  return status === 401 || status === 403
 }
 
 function clearAuth() {
   localStorage.removeItem(ACCESS_TOKEN_KEY)
   localStorage.removeItem(REFRESH_TOKEN_KEY)
+  localStorage.removeItem(AUTH_STATE_KEY)
 }
 
 function redirectToLogin() {
   // Use location.replace so the current page isn't added to history. Keep the
   // page the session expired on (e.g. an invite link) so sign-in returns there.
   const here = window.location.pathname
-  const next = here !== '/' && here !== '/login' ? `?next=${encodeURIComponent(here)}` : ''
-  window.location.replace(`/login${next}`)
+  const next = here !== '/' && here !== '/login' ? `&next=${encodeURIComponent(here)}` : ''
+  window.location.replace(`/login?expired=1${next}`)
 }
 
 apiClient.interceptors.response.use(
@@ -79,58 +89,35 @@ apiClient.interceptors.response.use(
       originalRequest.url?.includes('/auth/verify-email')
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
-      if (isRefreshing) {
-        // Queue this request until refresh completes
-        return new Promise((resolve) => {
-          subscribeToTokenRefresh((token) => {
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = `Bearer ${token}`
-            }
-            resolve(apiClient(originalRequest))
-          })
-        })
-      }
-
       originalRequest._retry = true
-      isRefreshing = true
 
-      const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
-
-      if (!refreshToken) {
-        isRefreshing = false
+      const stored = localStorage.getItem(ACCESS_TOKEN_KEY)
+      let token: string
+      if (stored && originalRequest.headers.Authorization !== `Bearer ${stored}`) {
+        token = stored // refreshed while this request was under way, here or in another tab
+      } else if (!localStorage.getItem(REFRESH_TOKEN_KEY)) {
         clearAuth()
         redirectToLogin()
         return Promise.reject(error)
-      }
-
-      try {
-        const { data } = await axios.post<RefreshTokenResponse>(
-          `${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'}/auth/refresh`,
-          { refreshToken },
-        )
-
-        localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken)
-        localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken)
-
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${data.accessToken}`
+      } else {
+        try {
+          refreshing ??= refreshAccessToken().finally(() => { refreshing = null })
+          token = await refreshing
+        } catch (refreshError) {
+          if (!sessionEnded(refreshError)) return Promise.reject(refreshError)
+          clearAuth()
+          redirectToLogin()
+          return Promise.reject(error)
         }
-
-        notifyRefreshSubscribers(data.accessToken)
-        isRefreshing = false
-
-        return apiClient(originalRequest)
-      } catch {
-        isRefreshing = false
-        clearAuth()
-        redirectToLogin()
-        return Promise.reject(error)
       }
+
+      originalRequest.headers.Authorization = `Bearer ${token}`
+      return apiClient(originalRequest)
     }
 
     return Promise.reject(error)
   },
 )
 
-export { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY }
+export { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, AUTH_STATE_KEY }
 export default apiClient

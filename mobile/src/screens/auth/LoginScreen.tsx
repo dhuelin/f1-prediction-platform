@@ -3,7 +3,8 @@ import { AccessibilityInfo, Alert, Platform, StyleSheet, Text, TouchableOpacity,
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Google from 'expo-auth-session/providers/google'
-import { ResponseType } from 'expo-auth-session'
+import { exchangeCodeAsync } from 'expo-auth-session'
+import { isAxiosError } from 'axios'
 import * as WebBrowser from 'expo-web-browser'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, TextInput } from '@/components/ui'
@@ -45,11 +46,12 @@ export default function LoginScreen({ navigation }: Props) {
   const server = useServerStore(s => s.choice)
 
   // Google OAuth
-  const [, , promptGoogleAsync] = Google.useAuthRequest({
+  const [googleRequest, , promptGoogleAsync] = Google.useAuthRequest({
     iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
     androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-    responseType: ResponseType.IdToken,
+    // Exchanged below, where a failure can be shown.
+    shouldAutoExchangeCode: false,
   })
 
   const handleLogin = async () => {
@@ -74,11 +76,22 @@ export default function LoginScreen({ navigation }: Props) {
     }
   }
 
+  /** The server's own words ("already registered with a password"), never "status code 409". */
+  const providerError = (e: unknown): string =>
+    (isAxiosError(e) ? e.response?.data?.message : null) ?? t('common.tryAgain')
+
   const handleGoogleLogin = async () => {
     try {
       const result = await promptGoogleAsync()
       if (result?.type !== 'success') return
-      const idToken = result.params?.id_token
+      if (!googleRequest) return
+      // Google gives installed apps a code, never the token itself (#370).
+      const { idToken } = await exchangeCodeAsync({
+        clientId: googleRequest.clientId,
+        redirectUri: googleRequest.redirectUri,
+        code: result.params.code,
+        extraParams: { code_verifier: googleRequest.codeVerifier ?? '' },
+      }, Google.discovery)
       if (!idToken) {
         Alert.alert(t('login.googleFailedTitle'), t('login.googleNoToken'))
         return
@@ -86,7 +99,7 @@ export default function LoginScreen({ navigation }: Props) {
       const resp = await loginWithGoogle(idToken)
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      Alert.alert(t('login.googleFailedTitle'), e?.message ?? t('common.tryAgain'))
+      Alert.alert(t('login.googleFailedTitle'), providerError(e))
     }
   }
 
@@ -108,7 +121,7 @@ export default function LoginScreen({ navigation }: Props) {
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
       if (e.code !== 'ERR_CANCELED') {
-        Alert.alert(t('login.appleFailedTitle'), e.message)
+        Alert.alert(t('login.appleFailedTitle'), providerError(e))
       }
     }
   }

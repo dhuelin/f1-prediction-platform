@@ -24,7 +24,8 @@ on:
         default: false
 
 concurrency:
-  group: release-android-${{ github.ref }}
+  # A closed-test upload is never cancelled by an internal build.
+  group: release-android-${{ github.ref }}-${{ inputs.track || 'internal' }}
   cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
 
 permissions:

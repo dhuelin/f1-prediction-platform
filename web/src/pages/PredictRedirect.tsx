@@ -4,11 +4,12 @@ import * as f1Api from '@/api/f1data'
 import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
 import { errorMessage } from '@/lib/errors'
 import { useT } from '@/i18n'
+import { nextToLock } from '@/lib/weekend'
 import { usePageTitle } from '@/lib/usePageTitle'
 
-type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'none' } | { kind: 'race'; id: string }
+type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'none' } | { kind: 'race'; path: string }
 
-/** /predict: the Predict tab. Sends the player to the next race weekend's prediction. */
+/** /predict: the Predict tab. Sends the player to the next race weekend, on the session that locks next. */
 export function PredictRedirect() {
   const t = useT()
   usePageTitle(t('nav.predict'))
@@ -22,7 +23,9 @@ export function PredictRedirect() {
       .then(f1Api.getRacesAhead)
       .then(([next]) => {
         if (cancelled) return
-        setState(next ? { kind: 'race', id: next.id } : { kind: 'none' })
+        setState(next
+          ? { kind: 'race', path: `/predict/${next.id}${nextToLock(next)?.type === 'SPRINT' ? '?session=sprint' : ''}` }
+          : { kind: 'none' })
       })
       .catch((err: unknown) => {
         if (!cancelled) setState({ kind: 'error', message: errorMessage(err) })
@@ -30,7 +33,7 @@ export function PredictRedirect() {
     return () => { cancelled = true }
   }, [reload])
 
-  if (state.kind === 'race') return <Navigate to={`/predict/${state.id}`} replace />
+  if (state.kind === 'race') return <Navigate to={state.path} replace />
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       {state.kind === 'loading' ? (

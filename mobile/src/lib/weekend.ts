@@ -1,4 +1,4 @@
-import type { Race } from '@/api/types'
+import type { Race, SessionType } from '@/api/types'
 
 export type WeekendSessionType = 'sprintQualifying' | 'sprint' | 'qualifying' | 'race'
 
@@ -24,4 +24,24 @@ export function weekendSessions(race: Race): WeekendSession[] {
   return sessions
     .filter((s): s is WeekendSession => !!s.startsAt && !Number.isNaN(new Date(s.startsAt).getTime()))
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
+}
+
+export interface PredictSession {
+  type: SessionType
+  /** ISO-8601 time its predictions lock. */
+  locksAt: string
+}
+
+/** What a player predicts on a race weekend, in the order it locks (#382). */
+export function predictSessions(race: Race): PredictSession[] {
+  const grandPrix: PredictSession = { type: 'RACE', locksAt: race.qualifyingDateTime }
+  // Without a known sprint qualifying the sprint locks with the Grand Prix.
+  return race.sprintWeekend
+    ? [{ type: 'SPRINT', locksAt: race.sprintLockDateTime ?? race.qualifyingDateTime }, grandPrix]
+    : [grandPrix]
+}
+
+/** The session that locks next; null once the whole weekend is locked. */
+export function nextToLock(race: Race, now: number = Date.now()): PredictSession | null {
+  return predictSessions(race).find((s) => new Date(s.locksAt).getTime() > now) ?? null
 }

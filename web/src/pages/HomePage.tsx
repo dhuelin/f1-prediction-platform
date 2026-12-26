@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useEffect, useReducer, useState } from 'react'
 import { formatDate } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Link } from 'react-router-dom'
@@ -18,7 +18,8 @@ import * as leaguesApi from '@/api/leagues'
 import { RaceReportCard } from '@/components/RaceReportCard'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
 import { WeekendSchedule } from '@/components/WeekendSchedule'
-import type { Race, Prediction, League } from '@/api/types'
+import { predictSessions, type PredictSession } from '@/lib/weekend'
+import type { Race, Prediction, League, SessionType } from '@/api/types'
 
 // ---------------------------------------------------------------------------
 // Countdown hook
@@ -86,29 +87,24 @@ function CountdownTile({ label, value, tone }: { label: string; value: number; t
   )
 }
 
+/** Which session a text names; 'only' on a weekend without a sprint, where it just says "prediction". */
+type SessionLabel = SessionType | 'only'
+
 /** Rendered only once the race has loaded, so the countdown never starts from epoch 0. */
-function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: () => void }) {
+function LockCountdown({ targetIso, session, onExpire }: { targetIso: string; session: SessionLabel; onExpire: () => void }) {
   const t = useT()
   const countdown = useCountdown(targetIso)
   useEffect(() => {
     if (countdown.expired) onExpire()
   }, [countdown.expired, onExpire])
-  if (countdown.expired) {
-    return (
-      <div className="flex items-center gap-3">
-        <Badge variant="locked">{t('home.locked')}</Badge>
-        <span className="text-sm text-text-secondary">{t('home.lockedBody')}</span>
-      </div>
-    )
-  }
   // Under a day the digits turn amber, under an hour red: the lock is close.
   const tone = countdown.days > 0 ? 'text-text-primary' : countdown.hours > 0 ? 'text-warning' : 'text-brand'
   return (
     <div>
       <p className="mb-2 font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted">
-        {t('home.locksIn')}
+        {t('home.locksIn', { session })}
       </p>
-      <p className="sr-only">{t('home.countdownLabel', { days: countdown.days, hours: countdown.hours, minutes: countdown.minutes })}</p>
+      <p className="sr-only">{t('home.countdownLabel', { days: countdown.days, hours: countdown.hours, minutes: countdown.minutes, session })}</p>
       <div className="flex gap-2" aria-hidden="true">
         <CountdownTile label={t('home.days')} value={countdown.days} tone={tone} />
         <CountdownTile label={t('home.hours')} value={countdown.hours} tone={tone} />
@@ -176,28 +172,80 @@ function LeagueRow({ league, snapshot }: { league: League; snapshot: LeagueSnaps
   )
 }
 
-function isBeforeLock(race: Race): boolean {
-  return new Date(race.qualifyingDateTime).getTime() > Date.now()
+/** One session's prediction as the server has it; `failed` when it couldn't be loaded. */
+interface SessionPrediction {
+  prediction: Prediction | null
+  failed: boolean
 }
+/** Null while loading. */
+type WeekendPredictions = Partial<Record<SessionType, SessionPrediction>> | null
 
-type PredictionStatus = 'submitted' | 'not-submitted' | 'locked' | 'loading' | 'error'
+const predictLink = (race: Race, type: SessionType) => `/predict/${race.id}${type === 'SPRINT' ? '?session=sprint' : ''}`
+
+/** One session's prediction: saved, still to make, or missed. */
+function SessionStatus({ race, type, state, open, next }: {
+  race: Race
+  type: SessionType
+  state: SessionPrediction | undefined
+  open: boolean
+  /** The first session still to predict: it gets the red button. */
+  next: boolean
+}) {
+  const t = useT()
+  const count = state?.prediction?.rankedDriverCodes.length ?? 0
+  const session: SessionLabel = race.sprintWeekend ? type : 'only'
+
+  if (!state?.prediction && !race.sprintWeekend) {
+    return open ? (
+      <LinkButton to={predictLink(race, type)} variant="primary" size="lg" className="w-full">{t('home.predictNow')}</LinkButton>
+    ) : (
+      <p className="text-sm text-text-secondary">{t('home.noPredictionLocked')}</p>
+    )
+  }
+  return (
+    <div className="flex items-center gap-3">
+      {state?.prediction && <Icon name="check" size={20} className="shrink-0 text-success" />}
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-text-primary">
+          {state?.prediction ? t('home.predictionSaved', { session }) : t(open ? 'home.notPredicted' : 'home.missed', { session })}
+        </p>
+        {count > 0 && <p className="text-[13px] text-text-muted">{t('home.topRanked', { count })}</p>}
+      </div>
+      {!open ? (
+        <Badge variant="locked">{t('home.locked')}</Badge>
+      ) : (
+        <LinkButton
+          to={predictLink(race, type)}
+          variant={next ? 'primary' : 'outline'}
+          size="md"
+          aria-label={race.sprintWeekend ? t(state?.prediction ? 'home.editA11y' : 'home.predictA11y', { session }) : undefined}
+        >
+          {t(state?.prediction ? 'home.edit' : 'home.predict')}
+        </LinkButton>
+      )}
+    </div>
+  )
+}
 
 /**
  * The next race weekend. Stays dark in light mode (`ink`). The big title is the
  * country; the race name stays in plain text (docs/DESIGN.md, visual direction).
  */
 function RaceHero({
-  race, prediction, status, canPredict, onLockExpired, onRetryPrediction,
+  race, predictions, isOpen, onLockExpired, onRetryPrediction,
 }: {
   race: Race
-  prediction: Prediction | null
-  status: PredictionStatus
-  canPredict: boolean
+  predictions: WeekendPredictions
+  isOpen: (session: PredictSession) => boolean
   onLockExpired: () => void
   onRetryPrediction: () => void
 }) {
   const t = useT()
   const live = race.status === 'live'
+  const sessions = predictSessions(race)
+  // The countdown runs to the next lock; on a sprint weekend that is the sprint's first.
+  const nextLock = sessions.find(isOpen)
+  const toPredict = sessions.find((s) => isOpen(s) && !predictions?.[s.type]?.prediction)
   return (
     <section className="ink relative overflow-hidden rounded-2xl bg-surface p-5 lg:p-7" aria-labelledby="next-race">
       <Stripes className="h-[150px] w-[150px] lg:h-[250px] lg:w-[250px]" />
@@ -214,11 +262,23 @@ function RaceHero({
         {t('home.raceLine', { name: race.name, circuit: race.circuitName, city: race.city })}
       </p>
 
-      <div className={cn('relative mt-6 flex flex-col gap-5 lg:flex-row lg:gap-8', live ? 'lg:items-center' : 'lg:items-end')}>
+      <div className={cn('relative mt-6 flex flex-col gap-5 lg:flex-row lg:gap-8', live ? 'lg:items-center' : 'lg:items-end',
+        // Two rows of buttons: keep them clear of the stripes.
+        race.sprintWeekend && 'lg:mt-12')}>
         {live ? (
           <p className="max-w-sm text-sm text-text-secondary">{t('home.liveBody')}</p>
+        ) : nextLock ? (
+          <LockCountdown
+            key={nextLock.type}
+            targetIso={nextLock.locksAt}
+            session={race.sprintWeekend ? nextLock.type : 'only'}
+            onExpire={onLockExpired}
+          />
         ) : (
-          <LockCountdown targetIso={race.qualifyingDateTime} onExpire={onLockExpired} />
+          <div className="flex items-center gap-3">
+            <Badge variant="locked">{t('home.locked')}</Badge>
+            <span className="text-sm text-text-secondary">{t('home.lockedBody')}</span>
+          </div>
         )}
 
         <div className={cn('border-t border-border pt-4 lg:ml-auto lg:w-[360px] lg:border-t-0 lg:pt-0', !live && 'lg:pb-6')}>
@@ -226,31 +286,23 @@ function RaceHero({
             <LinkButton to={`/races/${race.id}/live`} variant="primary" size="lg" className="w-full">
               {t('home.followLive')}
             </LinkButton>
-          ) : status === 'loading' ? (
+          ) : predictions === null ? (
             <Skeleton className="h-10 w-full" />
-          ) : status === 'error' ? (
+          ) : sessions.some(({ type }) => predictions[type]?.failed) ? (
             <ErrorState message={t('home.predictionError')} onRetry={onRetryPrediction} />
-          ) : status === 'submitted' || status === 'locked' ? (
-            <div className="flex items-center gap-3">
-              <Icon name="check" size={20} className="text-success" />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-text-primary">{t('home.predictionSaved')}</p>
-                {prediction && prediction.rankedDriverCodes.length > 0 && (
-                  <p className="text-[13px] text-text-muted">{t('home.topRanked', { count: prediction.rankedDriverCodes.length })}</p>
-                )}
-              </div>
-              {canPredict && status === 'submitted' ? (
-                <LinkButton to={`/predict/${race.id}`} variant="outline" size="md">{t('home.edit')}</LinkButton>
-              ) : (
-                <Badge variant="locked">{t('home.locked')}</Badge>
-              )}
-            </div>
-          ) : !canPredict ? (
-            <p className="text-sm text-text-secondary">{t('home.noPredictionLocked')}</p>
           ) : (
-            <LinkButton to={`/predict/${race.id}`} variant="primary" size="lg" className="w-full">
-              {t('home.predictNow')}
-            </LinkButton>
+            <div className="space-y-4">
+              {sessions.map((s) => (
+                <SessionStatus
+                  key={s.type}
+                  race={race}
+                  type={s.type}
+                  state={predictions[s.type]}
+                  open={isOpen(s)}
+                  next={s === toPredict}
+                />
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -305,18 +357,17 @@ export function HomePage() {
   /** The whole season, for the race report. */
   const [races, setRaces] = useState<Race[]>([])
   const [raceReload, setRaceReload] = useState(0)
-  const [prediction, setPrediction] = useState<Prediction | null>(null)
-  const [predictionStatus, setPredictionStatus] = useState<PredictionStatus>('loading')
+  const [predictions, setPredictions] = useState<WeekendPredictions>(null)
   const [predictionReload, setPredictionReload] = useState(0)
   const [leagues, setLeagues] = useState<Loadable<League[]>>({ state: 'loading' })
   const [leaguesReload, setLeaguesReload] = useState(0)
   const [snapshots, setSnapshots] = useState<Map<string, LeagueSnapshot>>(new Map())
 
   const nextRace = upcoming.state === 'ready' ? upcoming.data[0] ?? null : null
-  // Flipped by the countdown at lock time so the CTA disappears without a reload.
-  const [lockPassed, setLockPassed] = useState(false)
-  const handleLockExpired = useCallback(() => setLockPassed(true), [])
-  const canPredict = nextRace !== null && !lockPassed && isBeforeLock(nextRace)
+  // Drawn again when a countdown ends, so its button disappears without a reload.
+  const [, handleLockExpired] = useReducer((n: number) => n + 1, 0)
+  const isOpen = (s: PredictSession) =>
+    new Date(s.locksAt).getTime() > Date.now() && !predictions?.[s.type]?.prediction?.locked
 
   // Calendar: next race, the strip, and the race report's round.
   useEffect(() => {
@@ -328,7 +379,6 @@ export function HomePage() {
         const ahead = await f1Api.getRacesAhead(calendar)
         if (cancelled) return
         const byDate = [...calendar.races].sort((a, b) => new Date(a.raceDateTime).getTime() - new Date(b.raceDateTime).getTime())
-        setLockPassed(false)
         setUpcoming({ state: 'ready', data: ahead })
         setRaces(byDate)
       })
@@ -339,25 +389,19 @@ export function HomePage() {
     return () => { cancelled = true }
   }, [raceReload])
 
-  // Fetch prediction status
+  // Fetch the prediction of each session
   useEffect(() => {
     if (!nextRace) return
     let cancelled = false
-    setPredictionStatus('loading')
+    setPredictions(null)
 
-    predictionsApi.getPrediction(nextRace.id)
-      .then((p) => {
-        if (cancelled) return
-        setPrediction(p)
-        // No prediction yet reads as not-submitted rather than an error.
-        setPredictionStatus(p === null ? 'not-submitted' : p.locked ? 'locked' : 'submitted')
-      })
-      .catch(() => {
-        if (cancelled) return
-        // getPrediction already maps "none yet" (404) to null, so this is a real failure.
-        setPrediction(null)
-        setPredictionStatus('error')
-      })
+    Promise.all(predictSessions(nextRace).map(async ({ type }) => {
+      // "None yet" (404) comes back as null, so a rejection is a real failure.
+      const state = await predictionsApi.getPrediction(nextRace.id, type)
+        .then((prediction): SessionPrediction => ({ prediction, failed: false }))
+        .catch((): SessionPrediction => ({ prediction: null, failed: true }))
+      return [type, state] as const
+    })).then((entries) => { if (!cancelled) setPredictions(Object.fromEntries(entries)) })
 
     return () => { cancelled = true }
   }, [nextRace, predictionReload])
@@ -437,9 +481,8 @@ export function HomePage() {
           ) : (
             <RaceHero
               race={nextRace}
-              prediction={prediction}
-              status={predictionStatus}
-              canPredict={canPredict}
+              predictions={predictions}
+              isOpen={isOpen}
               onLockExpired={handleLockExpired}
               onRetryPrediction={() => setPredictionReload((n) => n + 1)}
             />

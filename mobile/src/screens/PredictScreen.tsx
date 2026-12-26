@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { haptics } from '@/lib/haptics'
+import { nextToLock } from '@/lib/weekend'
 import { askForPushAfterPrediction } from '@/notifications/push'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useReload } from '@/hooks/useReload'
@@ -157,7 +158,8 @@ export default function PredictScreen() {
   // Grand Prix or sprint. The sprint only exists on a sprint weekend; the ref
   // lets load() read the choice without being re-created for it.
   const [session, setSession] = useState<SessionType>('RACE')
-  const sessionRef = useRef<SessionType>('RACE')
+  // Null until the player or a reminder picks one: then the session that locks next.
+  const sessionRef = useRef<SessionType | null>(null)
   // Leagues that score sprints (null = some configs didn't load).
   const [sprintLeagueCount, setSprintLeagueCount] = useState<number | null>(null)
   // Each league's rules, for "How points work".
@@ -226,7 +228,9 @@ export default function PredictScreen() {
         const nums = bal.flatMap(b => (b.status === 'fulfilled' ? [b.value] : []))
         lowestBalance = nums.length === l.length ? Math.min(...nums) : null
       }
-      const st: SessionType = r?.sprintWeekend ? sessionRef.current : 'RACE'
+      // A choice made for the last weekend says nothing about this one.
+      if (raceRef.current !== null && raceRef.current !== r?.id) sessionRef.current = null
+      const st: SessionType = r?.sprintWeekend ? sessionRef.current ?? nextToLock(r)?.type ?? 'RACE' : 'RACE'
       const existing = r ? await getPrediction(r.id, st) : null
       const existingBets = r && existing ? await getBets(r.id, st) : []
       if (stale()) return
@@ -269,7 +273,9 @@ export default function PredictScreen() {
   }, [userId])
 
   const switchSession = (next: SessionType) => {
-    if (next === session || saving) return
+    if (saving) return
+    // Already on screen. During a first load `session` isn't known yet, so that one starts over.
+    if (next === session && !spinning.current) { sessionRef.current = next; return }
     const go = () => {
       sessionRef.current = next
       dirty.current = false

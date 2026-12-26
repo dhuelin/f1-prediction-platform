@@ -47,8 +47,8 @@ the message. Our server is hosted by Hetzner.
 Delete your account in the app on iPhone, Android or the web (Profile → Delete
 account). This removes your account, predictions, bets, scores, usage
 days and device tokens right away; copies in our server backups are removed within 30 days. If
-you no longer have the app, email privacy@pitwall.guru from your account's
+you no longer have the app, email support@pitwall.guru from your account's
 address and we delete it within 30 days.
 
 ## Contact
-privacy@pitwall.guru
+support@pitwall.guru

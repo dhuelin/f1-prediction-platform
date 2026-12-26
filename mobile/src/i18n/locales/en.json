@@ -260,6 +260,7 @@
   "predict.roundSprint": "Round {round} · Sprint",
   "predict.sprintTitle": "{race} Sprint",
   "predict.lockUnknown": "{race} · lock time to be confirmed",
+  "predict.lockedUnknown": "{race} · locked",
   "predict.editUntilUnknown": "You can edit until predictions lock.",
   "predict.locksAt": "{race} · locks at qualifying, {time} ({left})",
   "predict.locksAtSprint": "{race} · locks at sprint qualifying, {time} ({left})",

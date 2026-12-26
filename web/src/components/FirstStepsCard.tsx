@@ -39,7 +39,7 @@ export function FirstStepsCard({ steps, race, leagues, onSeasonPicks }: {
       >
         {done && <Icon name="check" size={18} />}
       </span>
-      <span className={cn('min-w-0 flex-1', done ? 'text-text-muted' : 'font-medium text-text-primary')}>{label(id)}</span>
+      <span className={cn('min-w-0 flex-1', done || (id === 'invite' && !league) ? 'text-text-muted' : 'font-medium text-text-primary')}>{label(id)}</span>
       {done && <span className="sr-only">{t('firstSteps.done')}</span>}
     </>
   )

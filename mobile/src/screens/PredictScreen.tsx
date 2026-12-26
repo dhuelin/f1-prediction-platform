@@ -583,7 +583,7 @@ export default function PredictScreen() {
   const closed = hasLocked(race, session)
   const lockText = lockIso ? formatLockTime(lockIso) : ''
   const soon = !closed && lockMs < 3600_000
-  const lockLine = !lockIso ? t('predict.lockUnknown', { race: race.name }) : closed
+  const lockLine = !lockIso ? t(closed ? 'predict.lockedUnknown' : 'predict.lockUnknown', { race: race.name }) : closed
     ? t(isSprint ? 'predict.lockedAtSprint' : 'predict.lockedAt', { race: race.name, time: lockText })
     : t(isSprint ? 'predict.locksAtSprint' : 'predict.locksAt', { race: race.name, time: lockText, left: formatRelative(lockMs) })
   const leagueLine = isSprint

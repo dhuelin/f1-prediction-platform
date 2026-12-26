@@ -26,7 +26,11 @@ describe('firstSteps', () => {
     expect(open(firstSteps({ ...fresh, season: null }))).not.toContain('season')
   })
 
-  it('leaves players alone once the season runs', () => {
-    expect(firstSteps({ ...fresh, played: true, season: { ...season, locked: true } })).toBeNull()
+  it('leaves players with a scored race alone, also between seasons', () => {
+    expect(firstSteps({ ...fresh, played: true })).toBeNull()
+  })
+
+  it('does not come back for round 2 while the opener is being scored', () => {
+    expect(firstSteps({ ...fresh, season: { ...season, locked: true }, leagues: [{ ...mine, memberCount: 2 }] })).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native'
+import { AccessibilityInfo, findNodeHandle, Platform, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { Emblem, Stripes, Wordmark } from '@/components/brand/Brand'
@@ -284,13 +284,20 @@ export default function HomeScreen() {
 
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null)
   const seasonY = useRef(0)
-  const showSeasonPicks = () => scroll.current?.scrollTo({ y: seasonY.current, animated: true })
+  const seasonBox = useRef<React.ComponentRef<typeof View>>(null)
+  const showSeasonPicks = () => {
+    scroll.current?.scrollTo({ y: seasonY.current, animated: true })
+    const node = Platform.OS === 'web' ? null : findNodeHandle(seasonBox.current)
+    if (node) AccessibilityInfo.setAccessibilityFocus(node)
+  }
   // From Predict without a race: once the cards above have their height.
   const { params } = useRoute<RouteProp<HomeStackParamList, 'Home'>>()
   const settled = !loading && season !== undefined
+  const scrolledFor = useRef<number | undefined>(undefined)
   useEffect(() => {
-    if (params?.section !== 'seasonPicks' || !settled) return
-    const timer = setTimeout(showSeasonPicks, 100)
+    // Once per request: a retry must not jump here again.
+    if (params?.section !== 'seasonPicks' || !settled || scrolledFor.current === params.at) return
+    const timer = setTimeout(() => { scrolledFor.current = params.at; showSeasonPicks() }, 100)
     return () => clearTimeout(timer)
   }, [params?.section, params?.at, settled])
 
@@ -432,7 +439,7 @@ export default function HomeScreen() {
         />
       )}
 
-      <View style={{ marginTop: spacing.md }} onLayout={e => { seasonY.current = e.nativeEvent.layout.y }}>
+      <View ref={seasonBox} style={{ marginTop: spacing.md }} onLayout={e => { seasonY.current = e.nativeEvent.layout.y }}>
         <SeasonPicksCard onLoaded={setSeason} />
       </View>
 

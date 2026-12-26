@@ -34,23 +34,36 @@ export default function FirstStepsCard({ steps, country, hasLeague, onStep }: {
       </View>
       {steps.map(({ id, done }) => {
         const tappable = !done && (id !== 'invite' || hasLeague)
-        return (
-          <Pressable
-            key={id}
-            onPress={() => onStep(id)}
-            disabled={!tappable}
-            accessible
-            accessibilityRole={tappable ? 'button' : 'text'}
-            accessibilityLabel={done ? `${label(id)}, ${t('firstSteps.done')}` : label(id)}
-            android_ripple={{ color: c.surface3 }}
-            style={({ pressed }) => [styles.row, { borderTopColor: c.border }, pressed && { backgroundColor: c.surfaceElevated }]}
-          >
+        const content = (
+          <>
             <View style={[styles.mark, { borderColor: done ? 'transparent' : c.borderStrong }]}>
               {done && <Icon name="check" color={c.success} size={18} />}
             </View>
-            <Text style={[styles.label, { color: done ? c.textMuted : c.textPrimary, fontWeight: done ? '400' : '500' }]}>{label(id)}</Text>
+            <Text style={[styles.label, { color: tappable ? c.textPrimary : c.textMuted, fontWeight: tappable ? '500' : '400' }]}>{label(id)}</Text>
             {tappable && <Icon name="chevronRight" color={c.textMuted} size={18} />}
+          </>
+        )
+        // Plain rows, not disabled buttons: screen readers would call a finished step "disabled".
+        return tappable ? (
+          <Pressable
+            key={id}
+            onPress={() => onStep(id)}
+            accessibilityRole="button"
+            accessibilityLabel={label(id)}
+            android_ripple={{ color: c.surface3 }}
+            style={({ pressed }) => [styles.row, { borderTopColor: c.border }, pressed && { backgroundColor: c.surfaceElevated }]}
+          >
+            {content}
           </Pressable>
+        ) : (
+          <View
+            key={id}
+            accessible
+            accessibilityLabel={done ? `${label(id)}, ${t('firstSteps.done')}` : label(id)}
+            style={[styles.row, { borderTopColor: c.border }]}
+          >
+            {content}
+          </View>
         )
       })}
     </Card>

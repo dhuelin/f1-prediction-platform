@@ -382,9 +382,13 @@ export function HomePage() {
   const [season, setSeason] = useState<SeasonPicks | null | undefined>(undefined)
   /** Whether the player has a scored race; null until known. */
   const [played, setPlayed] = useState<boolean | null>(null)
+  const [scoresAsked, setScoresAsked] = useState(false)
   useEffect(() => {
     let cancelled = false
-    getMyRaceScores().then((s) => { if (!cancelled) setPlayed(s.length > 0) }).catch(() => {})
+    getMyRaceScores()
+      .then((s) => { if (!cancelled) setPlayed(s.length > 0) })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setScoresAsked(true) })
     return () => { cancelled = true }
   }, [])
   const ready = upcoming.state === 'ready' && leagues.state === 'ready' && season !== undefined && played !== null
@@ -403,11 +407,16 @@ export function HomePage() {
     seasonRef.current?.focus({ preventScroll: true })
   }
   // /#season-picks, from Predict without a race: once what is above the card has its height.
-  const { hash } = useLocation()
-  const settled = season !== undefined && upcoming.state !== 'loading' && leagues.state !== 'loading'
+  const { hash, key: visit } = useLocation()
+  const scrolledFor = useRef<string | null>(null)
+  const settled = season !== undefined && scoresAsked && upcoming.state !== 'loading' && leagues.state !== 'loading'
+    && (nextRace === null || predictions !== null)
   useEffect(() => {
-    if (hash === '#season-picks' && settled) showSeasonPicks()
-  }, [hash, settled])
+    // Once per visit: a retry further up must not jump here again.
+    if (hash !== '#season-picks' || !settled || scrolledFor.current === visit) return
+    scrolledFor.current = visit
+    showSeasonPicks()
+  }, [hash, visit, settled])
 
   // Calendar: next race, the strip, and the race report's round.
   useEffect(() => {
@@ -536,7 +545,7 @@ export function HomePage() {
               leagues={leagues.state === 'ready' ? leagues.data : null}
             />
           )}
-          <div ref={seasonRef} tabIndex={-1} className="scroll-mt-20 focus:outline-none">
+          <div ref={seasonRef} tabIndex={-1} role="group" aria-label={t('season.title')} className="scroll-mt-20 focus:outline-none">
             <SeasonPicksCard onLoaded={setSeason} />
           </div>
         </div>

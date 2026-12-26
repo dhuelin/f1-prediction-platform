@@ -677,8 +677,10 @@ export function PredictPage() {
   // Deadline
   // Null while the time isn't known yet: open, "to be confirmed" (#381).
   const lockIso = race ? lockTime(race, sessionType) : null
-  const secsLeft = useSecondsLeft(lockIso)
-  const deadlineExpired = race !== null && (secsLeft === 0 || hasLocked(race, sessionType))
+  // Without it the page still closes when the race starts, as in hasLocked().
+  const secsToClose = useSecondsLeft(lockIso ?? race?.raceDateTime ?? null)
+  const secsLeft = lockIso ? secsToClose : null
+  const deadlineExpired = race !== null && (secsToClose === 0 || hasLocked(race, sessionType))
   const deadlineUrgent = secsLeft !== null && secsLeft > 0 && secsLeft < 3600
 
   if (loading) {
@@ -778,7 +780,7 @@ export function PredictPage() {
               {race ? t('predict.titleRound', { country: race.country, round: race.round }) : t('nav.predict')}
             </h1>
             <p className="mt-0.5 text-[13px] text-text-muted">
-              {!lockIso ? t('predict.lockUnknown', { race: race.name }) : deadlineExpired
+              {!lockIso ? t(deadlineExpired ? 'predict.lockedUnknown' : 'predict.lockUnknown', { race: race.name }) : deadlineExpired
                 ? t(isSprint ? 'predict.lockedAtSprint' : 'predict.lockedAt', { race: race?.name ?? '', time: lockText })
                 : t(isSprint ? 'predict.locksAtSprint' : 'predict.locksAt', { race: race?.name ?? '', time: lockText })}
             </p>

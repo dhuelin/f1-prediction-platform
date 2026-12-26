@@ -48,8 +48,9 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
   the repository variable `PITWALL_ADMINS` to the server's list; to remove one, edit both.
 - Reported names (#387): `https://app.pitwall.guru/admin/names`, for the same
   accounts. "Reset name" gives the player or league a neutral name, "Keep"
-  closes the reports. Each new report also mails `support@pitwall.guru`
-  (`SUPPORT_EMAIL`), once there is a mail server and that mailbox. The refused
+  closes the reports. New reports are also announced to `support@pitwall.guru`
+  (`SUPPORT_EMAIL`), at most every ten minutes, once there is a mail server and
+  that mailbox. The refused
   words are in `pitwall-api/src/main/resources/name-filter.txt`.
 - Usage numbers (#351): `https://app.pitwall.guru/admin/usage`, for the same
   `PITWALL_ADMINS` accounts. Opened with another account, the page shows the

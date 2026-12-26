@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useT } from '@/i18n'
 import { reportName, type NameKind } from '@/api/names'
 import { Button } from '@/components/ui/Button'
@@ -19,7 +19,11 @@ export function ReportNameModal({ names, open, onClose }: { names: ReportableNam
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // An answer that arrives after closing belongs to nobody.
+  const opening = useRef(0)
+
   function close() {
+    opening.current += 1
     onClose()
     setChosen('')
     setSent(false)
@@ -29,13 +33,14 @@ export function ReportNameModal({ names, open, onClose }: { names: ReportableNam
   async function send() {
     const target = names.find((n) => n.id === chosen)
     if (!target) return
+    const mine = opening.current
     setSending(true)
     setError(null)
     try {
       await reportName(target.kind, target.id)
-      setSent(true)
+      if (mine === opening.current) setSent(true)
     } catch (err: unknown) {
-      setError(errorMessage(err, { 429: t('reportName.tooMany') }))
+      if (mine === opening.current) setError(errorMessage(err, { 429: t('reportName.tooMany') }))
     } finally {
       setSending(false)
     }
@@ -54,7 +59,7 @@ export function ReportNameModal({ names, open, onClose }: { names: ReportableNam
               <select
                 value={chosen}
                 onChange={(e) => setChosen(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-border-strong bg-surface-elevated px-3 text-base text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 text-base text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill"
               >
                 <option value="">{t('reportName.choose')}</option>
                 {names.map((n) => (

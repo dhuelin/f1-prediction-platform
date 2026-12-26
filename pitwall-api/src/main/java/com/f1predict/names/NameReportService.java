@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,8 +24,8 @@ import java.util.UUID;
 
 /**
  * Reported player and league names (#387): players report them, the owner resets
- * or keeps them. A mail tells support that there is one; the report itself is in
- * the database, so it is not lost while there is no mail server.
+ * or keeps them. A mail tells support about new ones; until there is a mail server
+ * they wait in the database and on the owner's page.
  */
 @Service
 public class NameReportService {
@@ -65,8 +66,18 @@ public class NameReportService {
             """, UUID.randomUUID(), kind.name(), id, name, reporter, Timestamp.from(Instant.now()));
         if (added > 0) {
             log.info("Name of {} {} reported", kind, id);
-            mailer.sendNameReport(kind == NameKind.PLAYER ? "player" : "league", name);
         }
+    }
+
+    /** One mail for all new reports, so a burst of them can neither flood the inbox nor go unnoticed. */
+    @Scheduled(initialDelay = 60_000, fixedDelay = 600_000)
+    @Transactional
+    public void mailNewReports() {
+        if (!mailer.isConfigured()) return;
+        // Only these rows are marked: a report that arrives meanwhile gets the next mail.
+        List<UUID> fresh = jdbc.queryForList("SELECT id FROM name_reports WHERE NOT mailed FOR UPDATE", UUID.class);
+        if (fresh.isEmpty() || !mailer.sendNameReports(fresh.size())) return;
+        fresh.forEach(id -> jdbc.update("UPDATE name_reports SET mailed = TRUE WHERE id = ?", id));
     }
 
     /** Open reports, the most reported first. */

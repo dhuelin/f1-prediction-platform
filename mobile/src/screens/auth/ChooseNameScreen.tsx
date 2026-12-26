@@ -20,7 +20,9 @@ export default function ChooseNameScreen() {
   const t = useT()
   const setUser = useAuthStore(s => s.setUser)
   const clearAuth = useAuthStore(s => s.clearAuth)
-  const [name, setName] = useState('')
+  // An older made-up name can be the player's own by now; "Player 482913" is nobody's.
+  const current = useAuthStore(s => s.user?.username ?? '')
+  const [name, setName] = useState(/^Player \d+$/.test(current) ? '' : current)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
 

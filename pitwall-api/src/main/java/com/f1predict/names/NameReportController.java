@@ -13,9 +13,12 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
-/** Reporting an offensive name, and what the owner does about it (#387). */
+/**
+ * Reporting an offensive name, and what the owner does about it (#387). Under
+ * /leagues, where names are seen: nginx already sends that prefix to the API.
+ */
 @RestController
-@RequestMapping("/names/reports")
+@RequestMapping("/leagues/names/reports")
 public class NameReportController {
 
     public record Target(@NotNull NameKind kind, @NotNull UUID id) {}

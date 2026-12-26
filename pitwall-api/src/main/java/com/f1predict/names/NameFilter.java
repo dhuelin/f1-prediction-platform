@@ -16,18 +16,30 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Refuses offensive player and league names (#387). Everyone sees every name in
  * the global league, and both stores ask for a filter. It catches the usual
- * spellings (accents, "h1tler", "f.u.c.k", "fuuuck"); what gets past it can be
+ * spellings (accents, "h1tler", "f.u.c.k", "fuuuck", "Sieg Heil"); what gets past it can be
  * reported. The words are in name-filter.txt.
  */
 public final class NameFilter {
 
     static final String REFUSED = "This name isn't allowed. Please choose another one.";
+    static final String INVISIBLE = "A name can't contain line breaks or invisible signs.";
 
-    private static final List<String> ANYWHERE = new ArrayList<>();
+    /** Line breaks and signs that turn the text around could fake another name or line. */
+    private static final Pattern UNSEEN = Pattern.compile("[\\p{Cc}\\p{Zl}\\p{Zp}\u202A-\u202E\u2066-\u2069]");
+
+    /** Cyrillic, Greek and Turkish letters that look like Latin ones. */
+    private static final String LOOKALIKES = "\u0430\u0435\u043E\u0440\u0441\u0445\u0443\u0456\u043A\u043D\u0442\u03B1\u03B5\u03BF\u03C1\u03B9\u03BA\u03C5\u0131";
+    private static final String LATIN      = "aeopcxyikhtaeopikui";
+
+    /** Words refused anywhere in a name, with any letter repeated: "fuuuck". */
+    private static final List<Pattern> ANYWHERE = new ArrayList<>();
+    /** Words refused on their own only. */
     private static final Set<String> WORDS = new HashSet<>();
 
     static {
@@ -38,7 +50,8 @@ public final class NameFilter {
                 line = line.strip();
                 if (line.isEmpty() || line.startsWith("#")) continue;
                 if (line.startsWith("[")) anywhere = line.equals("[anywhere]");
-                else if (anywhere) ANYWHERE.add(line);
+                // "gg" needs at least two, so Niger stays allowed.
+                else if (anywhere) ANYWHERE.add(Pattern.compile(line.replaceAll("(.)(?!\\1)", "$1+")));
                 else WORDS.add(line);
             }
         } catch (IOException e) {
@@ -50,40 +63,56 @@ public final class NameFilter {
 
     /** 400 with a message for the player when the name is not allowed. */
     public static void check(String name) {
+        if (UNSEEN.matcher(name).find()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVISIBLE);
         if (!allows(name)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, REFUSED);
     }
 
     public static boolean allows(String name) {
-        for (String word : wordsOf(name)) {
-            for (String spelling : spellings(word)) {
-                if (WORDS.contains(spelling) || ANYWHERE.stream().anyMatch(spelling::contains)) return false;
+        String plain = latin(name);
+        String split = plain.replaceAll("(\\p{Ll})(\\p{Lu})", "$1 $2");
+        // '@', '$' and '!' are letters in "a$$hole" and signs in "Go!".
+        return Stream.of(plain, split, plain.replaceAll("[@$!]", " ")).allMatch(NameFilter::allowsText);
+    }
+
+    private static boolean allowsText(String text) {
+        List<String> words = wordsOf(text);
+        for (int i = 0; i < words.size(); i++) {
+            for (String spelling : spellings(words.get(i))) {
+                if (WORDS.contains(spelling) || ANYWHERE.stream().anyMatch(p -> p.matcher(spelling).find())) return false;
             }
-            // "fuuck": only against the unmistakable words.
-            String single = word.replaceAll("(.)\\1+", "$1");
-            if (ANYWHERE.stream().anyMatch(unleet(single)::contains)) return false;
+            // "Sieg Heil", "14/88", "fu ck": two neighbours that make up exactly one word.
+            if (i > 0) {
+                String pair = unleet(words.get(i - 1) + words.get(i));
+                if (ANYWHERE.stream().anyMatch(p -> p.matcher(pair).matches())
+                    || (words.get(i - 1) + words.get(i)).equals("1488")) return false;
+            }
         }
         return true;
     }
 
-    /** The words of a name, split at spaces, signs and "camelCase"; single letters in a row count as one word. */
-    private static Set<String> wordsOf(String name) {
-        String plain = Normalizer.normalize(name, Normalizer.Form.NFKD).replaceAll("[\\p{M}\\p{Cf}]", "");
-        Set<String> words = new LinkedHashSet<>();
-        // '@', '$' and '!' stand in for letters inside a word.
-        for (String text : List.of(plain, plain.replaceAll("(\\p{Ll})(\\p{Lu})", "$1 $2"))) {
-            StringBuilder letters = new StringBuilder();
-            for (String word : text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}@$!]+")) {
-                if (word.length() == 1) {
-                    letters.append(word);
-                    continue;
-                }
-                words.add(letters.toString());
-                letters.setLength(0);
-                words.add(word);
-            }
-            words.add(letters.toString());
+    /** Without accents, invisible signs and look-alike letters. */
+    private static String latin(String name) {
+        StringBuilder out = new StringBuilder(Normalizer.normalize(name, Normalizer.Form.NFKD).replaceAll("[\\p{M}\\p{Cf}]", ""));
+        for (int i = 0; i < out.length(); i++) {
+            int at = LOOKALIKES.indexOf(Character.toLowerCase(out.charAt(i)));
+            if (at >= 0) out.setCharAt(i, LATIN.charAt(at));
         }
-        words.remove("");
+        return out.toString();
+    }
+
+    /** The words of a text, lower case; single letters in a row count as one word ("f.u.c.k"). */
+    private static List<String> wordsOf(String text) {
+        List<String> words = new ArrayList<>();
+        StringBuilder letters = new StringBuilder();
+        for (String word : (text.toLowerCase(Locale.ROOT) + " ").split("[^\\p{L}\\p{N}@$!]+", -1)) {
+            if (word.length() == 1) {
+                letters.append(word);
+                continue;
+            }
+            if (!letters.isEmpty()) words.add(letters.toString());
+            letters.setLength(0);
+            if (!word.isEmpty()) words.add(word);
+        }
         return words;
     }
 

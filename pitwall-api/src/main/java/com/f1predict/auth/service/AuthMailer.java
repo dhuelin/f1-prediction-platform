@@ -88,32 +88,37 @@ public class AuthMailer {
             """.formatted(link("/verify-email", rawToken)));
     }
 
-    /** Tells support about a reported name (#387). At most one mail a minute; the page lists them all. */
-    public void sendNameReport(String kind, String name) {
-        send(supportEmail, "A name was reported on Pitwall Guru", """
-            A player reported this %s name: %s
+    public boolean isConfigured() {
+        return configured;
+    }
 
-            All open reports, to reset or keep the names:
+    /** Tells support that players reported names (#387). Without the names: they are other people's text. */
+    public boolean sendNameReports(int count) {
+        return send(supportEmail, "Reported names on Pitwall Guru", """
+            New reports of offensive names: %d
+
+            Reset or keep the names here:
             %s
-            """.formatted(kind, name, webBaseUrl + "/admin/names"));
+            """.formatted(count, webBaseUrl + "/admin/names"));
     }
 
     String link(String path, String rawToken) {
         return webBaseUrl + path + "?token=" + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
     }
 
-    private void send(String to, String subject, String body) {
+    /** False when nothing goes out: no mail server, or another mail to this address a moment ago. */
+    private boolean send(String to, String subject, String body) {
         JavaMailSender sender = configured ? mailSender.getIfAvailable() : null;
         if (sender == null) {
             log.warn("No mail server configured (SPRING_MAIL_HOST); skipped '{}'", subject);
-            return;
+            return false;
         }
         String key = to.toLowerCase(Locale.ROOT);
         Instant now = Instant.now();
         Instant previous = lastSent.get(key);
         if (previous != null && previous.plus(COOLDOWN).isAfter(now)) {
             log.info("Skipped '{}': another mail went to this address under {}s ago", subject, COOLDOWN.toSeconds());
-            return;
+            return false;
         }
         lastSent.put(key, now);
         Runnable task = () -> deliver(sender, to, subject, body);
@@ -127,6 +132,7 @@ public class AuthMailer {
         } else {
             executor.execute(task);
         }
+        return true;
     }
 
     private void deliver(JavaMailSender sender, String to, String subject, String body) {

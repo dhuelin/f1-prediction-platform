@@ -53,6 +53,7 @@ class NamesIntegrationTest {
     @Autowired AuthService auth;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
+    @Autowired NameReportService reports;
     @MockBean AuthMailer mailer;
 
     @BeforeEach
@@ -112,28 +113,37 @@ class NamesIntegrationTest {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(NameFilter.REFUSED));
         send("/leagues", player("Marco").getId(), "{\"name\":\"fuck you all\"}")
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(NameFilter.REFUSED));
+        send("/leagues", player("Nico").getId(), "{\"name\":\"two\\nlines\"}").andExpect(status().isBadRequest());
         assertThat(users.findByEmail("x@example.com")).isEmpty();
     }
 
     @Test
     void reportedPlayerNameReachesSupportAndTheOwnerResetsIt() throws Exception {
         UUID rude = player("Rude name").getId(), a = player("Anna").getId(), b = player("Bert").getId();
-        send("/names/reports", a, target("PLAYER", rude)).andExpect(status().isNoContent());
-        send("/names/reports", a, target("PLAYER", rude)).andExpect(status().isNoContent());
-        send("/names/reports", b, target("PLAYER", rude)).andExpect(status().isNoContent());
-        verify(mailer, times(2)).sendNameReport("player", "Rude name");
+        send("/leagues/names/reports", a, target("PLAYER", rude)).andExpect(status().isNoContent());
+        send("/leagues/names/reports", a, target("PLAYER", rude)).andExpect(status().isNoContent());
+        send("/leagues/names/reports", b, target("PLAYER", rude)).andExpect(status().isNoContent());
 
-        mvc.perform(get("/names/reports").header("X-User-Id", a)).andExpect(status().isForbidden());
-        mvc.perform(get("/names/reports").header("X-User-Id", OWNER)).andExpect(status().isOk())
+        // Without a mail server the reports wait; then one mail tells about all new ones, once.
+        reports.mailNewReports();
+        verify(mailer, never()).sendNameReports(anyInt());
+        when(mailer.isConfigured()).thenReturn(true);
+        when(mailer.sendNameReports(anyInt())).thenReturn(true);
+        reports.mailNewReports();
+        reports.mailNewReports();
+        verify(mailer, times(1)).sendNameReports(2);
+
+        mvc.perform(get("/leagues/names/reports").header("X-User-Id", a)).andExpect(status().isForbidden());
+        mvc.perform(get("/leagues/names/reports").header("X-User-Id", OWNER)).andExpect(status().isOk())
             .andExpect(jsonPath("$", hasSize(1)))
             .andExpect(jsonPath("$[0].name").value("Rude name"))
             .andExpect(jsonPath("$[0].reports").value(2));
 
-        send("/names/reports/reset", a, target("PLAYER", rude)).andExpect(status().isForbidden());
-        send("/names/reports/reset", OWNER, target("PLAYER", rude)).andExpect(status().isOk())
+        send("/leagues/names/reports/reset", a, target("PLAYER", rude)).andExpect(status().isForbidden());
+        send("/leagues/names/reports/reset", OWNER, target("PLAYER", rude)).andExpect(status().isOk())
             .andExpect(jsonPath("$.name").value(org.hamcrest.Matchers.startsWith("Player ")));
         assertThat(users.findById(rude).orElseThrow().isUsernameChosen()).isFalse();
-        mvc.perform(get("/names/reports").header("X-User-Id", OWNER)).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(get("/leagues/names/reports").header("X-User-Id", OWNER)).andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
@@ -144,19 +154,19 @@ class NamesIntegrationTest {
         UUID open = jdbc.queryForObject("SELECT id FROM leagues WHERE name = 'Odd league'", UUID.class);
         UUID secret = jdbc.queryForObject("SELECT id FROM leagues WHERE name = 'Secret league'", UUID.class);
 
-        send("/names/reports", other, target("LEAGUE", secret)).andExpect(status().isNotFound());
-        send("/names/reports", other, target("LEAGUE", UUID.randomUUID())).andExpect(status().isNotFound());
-        send("/names/reports", other, target("LEAGUE", open)).andExpect(status().isNoContent());
-        send("/names/reports/keep", OWNER, target("LEAGUE", open)).andExpect(status().isNoContent());
-        mvc.perform(get("/names/reports").header("X-User-Id", OWNER)).andExpect(jsonPath("$", hasSize(0)));
-        send("/names/reports/reset", OWNER, target("LEAGUE", open)).andExpect(jsonPath("$.name").value(org.hamcrest.Matchers.startsWith("League ")));
+        send("/leagues/names/reports", other, target("LEAGUE", secret)).andExpect(status().isNotFound());
+        send("/leagues/names/reports", other, target("LEAGUE", UUID.randomUUID())).andExpect(status().isNotFound());
+        send("/leagues/names/reports", other, target("LEAGUE", open)).andExpect(status().isNoContent());
+        send("/leagues/names/reports/keep", OWNER, target("LEAGUE", open)).andExpect(status().isNoContent());
+        mvc.perform(get("/leagues/names/reports").header("X-User-Id", OWNER)).andExpect(jsonPath("$", hasSize(0)));
+        send("/leagues/names/reports/reset", OWNER, target("LEAGUE", open)).andExpect(jsonPath("$.name").value(org.hamcrest.Matchers.startsWith("League ")));
     }
 
     @Test
     void reportsGoWithTheAccounts() throws Exception {
         UUID a = player("Anna").getId(), b = player("Bert").getId(), c = player("Carl").getId();
-        send("/names/reports", a, target("PLAYER", b));
-        send("/names/reports", b, target("PLAYER", c));
+        send("/leagues/names/reports", a, target("PLAYER", b));
+        send("/leagues/names/reports", b, target("PLAYER", c));
         auth.deleteAccount(b);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM name_reports", Integer.class)).isZero();
     }
@@ -165,8 +175,8 @@ class NamesIntegrationTest {
     void onePlayerCannotFloodTheList() throws Exception {
         UUID a = player("Anna").getId();
         for (int i = 0; i < NameReportService.MAX_OPEN_PER_PLAYER; i++) {
-            send("/names/reports", a, target("PLAYER", player("Other " + i).getId())).andExpect(status().isNoContent());
+            send("/leagues/names/reports", a, target("PLAYER", player("Other " + i).getId())).andExpect(status().isNoContent());
         }
-        send("/names/reports", a, target("PLAYER", player("One more").getId())).andExpect(status().isTooManyRequests());
+        send("/leagues/names/reports", a, target("PLAYER", player("One more").getId())).andExpect(status().isTooManyRequests());
     }
 }

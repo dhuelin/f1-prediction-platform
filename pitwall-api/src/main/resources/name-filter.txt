@@ -3,6 +3,11 @@
 # word or place contains. "word": only as a word of its own ("Scunthorpe",
 # "Therapist" and "Grape" are fine). Lower case, without accents.
 [anywhere]
+arsehole
+bullshit
+cuntface
+fvck
+shithead
 arschloch
 asshole
 bitch
@@ -26,6 +31,10 @@ vaffanculo
 whore
 wichser
 [word]
+dickhead
+ficke
+shitty
+slutty
 1488
 connard
 cunt

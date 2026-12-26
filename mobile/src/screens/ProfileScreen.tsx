@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { useThemeStore, type ThemePreference } from '@/store/themeStore'
 import { haptics } from '@/lib/haptics'
+import { openPage, PRIVACY_URL, SUPPORT_URL } from '@/lib/links'
 import { deleteAccount, getMe, updateProfile } from '@/api/auth'
 import apiClient from '@/api/client'
 import { radius, spacing, typography } from '@/theme/tokens'
@@ -296,6 +297,22 @@ export default function ProfileScreen() {
         >
           <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{t('profile.signOut')}</Text>
         </Pressable>
+      </View>
+
+      <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.help')}</Text>
+      <View style={groupStyle}>
+        {([['profile.support', SUPPORT_URL], ['profile.privacy', PRIVACY_URL]] as const).map(([label, url], i) => (
+          <Pressable
+            key={url}
+            onPress={() => openPage(url)}
+            accessibilityRole="link"
+            android_ripple={{ color: c.surface3 }}
+            style={({ pressed }) => [styles.row, i > 0 && divider, pressed && { backgroundColor: c.surfaceElevated }]}
+          >
+            <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{t(label)}</Text>
+            <Icon name="chevronRight" color={c.textMuted} size={18} />
+          </Pressable>
+        ))}
       </View>
 
       {/* Destructive = outline, never a filled red button (redesign rule). */}

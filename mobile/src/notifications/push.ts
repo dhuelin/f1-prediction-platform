@@ -197,7 +197,11 @@ export function handleNotificationResponse(
 
   switch (data.type) {
     case 'PREDICTION_REMINDER':
-      navigate('Predict', { screen: 'PredictHome' })
+      // `at` makes a second reminder a new request, even for the same session.
+      navigate('Predict', {
+        screen: 'PredictHome',
+        params: { session: data.sessionType === 'SPRINT' ? 'SPRINT' : 'RACE', at: response.notification.date },
+      })
       break
     case 'RESULTS_PUBLISHED':
     case 'SCORE_AMENDED':

@@ -1,12 +1,14 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { haptics } from '@/lib/haptics'
 import { askForPushAfterPrediction } from '@/notifications/push'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
+import { useReload } from '@/hooks/useReload'
 import { useTheme } from '@/hooks/useTheme'
+import type { PredictStackParamList } from '@/navigation/AppNavigator'
 import { byChampionship, getCurrentSeasonCalendar, getDriverStandings, getDrivers, getNextRace, getRaceResults } from '@/api/f1data'
 import { getBets, getPrediction, replaceBets, submitPrediction, updatePrediction } from '@/api/predictions'
 import { getConfig, getMyLeagues } from '@/api/leagues'
@@ -276,7 +278,40 @@ export default function PredictScreen() {
   }
 
   // Reload when the tab gains focus, so a league joined elsewhere counts.
-  useFocusEffect(useCallback(() => { if (!dirty.current) void load() }, [load]))
+  // Coming back to the app counts too, so a lock that passed meanwhile shows.
+  useReload(useCallback(() => { if (!dirty.current) void load() }, [load]))
+
+  // A reminder names its session: open that one, unless there are unsaved edits.
+  const { params } = useRoute<RouteProp<PredictStackParamList, 'PredictHome'>>()
+  const asked = params?.session
+  const askedAt = params?.at
+  useEffect(() => {
+    if (!asked || dirty.current || sessionRef.current === asked) return
+    sessionRef.current = asked
+    void load()
+  }, [asked, askedAt, load])
+
+  // Close at the lock while the screen is open: draw it again when the time comes.
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const lockAt = race ? (session === 'SPRINT' ? race.sprintLockDateTime : null) ?? race.qualifyingDateTime : null
+  useEffect(() => {
+    if (!lockAt) return
+    const lock = new Date(lockAt).getTime()
+    if (lock <= Date.now()) return
+    // Also keeps "locks in" current. Timers sleep in the background and run on return.
+    const id = setInterval(() => {
+      if (Date.now() >= lock) {
+        clearInterval(id)
+        if (dirty.current) {
+          dirty.current = false
+          setNotice(t('predict.closedUnsaved'))
+        }
+      }
+      redraw()
+    }, lock - Date.now() < 3600_000 ? 1_000 : 30_000)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockAt])
 
   const driverByCode = useMemo(() => {
     const m = new Map<string, Driver>()
@@ -733,6 +768,7 @@ export default function PredictScreen() {
                 t('predict.betsHelp'),
                 stakeMax !== null ? t('predict.maxStake', { points: stakeMax }) : null,
                 balance !== null ? t('predict.yourPoints', { points: balance }) : null,
+                balance === 0 ? t('predict.zeroPoints') : null,
               ].filter(Boolean).join(' ')}
             </Text>
             {BET_TYPES.filter(type => enabledBets.has(type)).map(type => {

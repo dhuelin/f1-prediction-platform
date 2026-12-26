@@ -23,6 +23,9 @@ claim removed from `listing.json`, before the first submission:
 | Reminder before the lock, only if not picked | Backend in PR #214; pushes do not reach phones yet | #208, #220 |
 | `pitwall.guru/privacy` and `/support` pages live | Not yet | #212 |
 
+**Submit only builds made from a `vX.Y.Z` tag.** Nightly and manual builds
+still let testers switch to the test server (Profile, Debug); tag builds do not.
+
 If bets ship, re-check the age rating level (bets come every race, so
 "Frequent/Intense" may fit better than "Infrequent/Mild").
 

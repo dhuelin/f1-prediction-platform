@@ -3,12 +3,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { Emblem, Stripes, Wordmark } from '@/components/brand/Brand'
+import { useReload } from '@/hooks/useReload'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { getCurrentSeasonCalendar, getNextRace } from '@/api/f1data'
 import { getMembers, getMyLeagues, getStandings } from '@/api/leagues'
 import { getPrediction } from '@/api/predictions'
-import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { colors, radius, spacing, typography } from '@/theme/tokens'
@@ -193,12 +194,11 @@ export default function HomeScreen() {
   }
 
   // The spinner only on the first visit; coming back refreshes in place.
-  useFocusEffect(
-    useCallback(() => {
-      if (!loaded.current) setLoading(true)
-      load()
-    }, [])
-  )
+  useReload(useCallback(() => {
+    if (!loaded.current) setLoading(true)
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []))
   const refresh = () => { setRefreshing(true); load() }
 
   const onLockExpired = useCallback(() => setLockPassed(true), [])
@@ -206,6 +206,7 @@ export default function HomeScreen() {
   const tabs = navigation.getParent() as { navigate: (name: string, params?: object) => void } | undefined
   const openPredict = () => tabs?.navigate('Predict')
   const openLeagues = () => tabs?.navigate('LeaguesTab')
+  const browseLeagues = () => tabs?.navigate('LeaguesTab', { screen: 'BrowseLeagues', initial: false })
   const openLeague = (league: League) =>
     tabs?.navigate('LeaguesTab', {
       screen: 'LeagueDetail',
@@ -361,7 +362,7 @@ export default function HomeScreen() {
         <Card>
           <Text style={[styles.stateTitle, { color: c.textPrimary }]}>{t('home.noLeaguesTitle')}</Text>
           <Text style={[styles.stateText, { color: c.textSecondary }]}>{t('home.noLeaguesBody')}</Text>
-          <Button label={t('home.browseLeagues')} onPress={openLeagues} variant="outline" style={{ marginTop: spacing.md }} />
+          <Button label={t('home.browseLeagues')} onPress={browseLeagues} variant="outline" style={{ marginTop: spacing.md }} />
         </Card>
       ) : (
         <Card style={{ padding: 0, overflow: 'hidden' }}>

@@ -185,6 +185,14 @@ export default function HomeScreen() {
       // getNextRace() answers null on any failure, so offline looks like "no race":
       // with the calendar gone too, treat it as a load error.
       if (!race && !calendar) throw new Error('offline')
+      const sessions = await Promise.all((race ? predictSessions(race) : []).map(async ({ type }) => {
+        const state = await getPrediction(race!.id, type)
+          .then((p): SessionPrediction => ({ prediction: p && p.rankedDriverCodes.length > 0 ? p : null, failed: false }))
+          .catch((): SessionPrediction => ({ prediction: null, failed: true }))
+        return [type, state] as const
+      }))
+      // Together with the race: never one race with the other's predictions.
+      setPredictions(Object.fromEntries(sessions))
       setNextRace(race)
       setRaces(calendar?.races ?? [])
       setReport(lastRound.report)
@@ -192,14 +200,6 @@ export default function HomeScreen() {
       // Without the calendar the report can't name its race.
       setReportFailed(lastRound.failed || (lastRound.report !== null && calendar === null))
       setLiveRace(calendar?.races.find((r) => r.status === 'live') ?? null)
-
-      const sessions = await Promise.all((race ? predictSessions(race) : []).map(async ({ type }) => {
-        const state = await getPrediction(race!.id, type)
-          .then((p): SessionPrediction => ({ prediction: p && p.rankedDriverCodes.length > 0 ? p : null, failed: false }))
-          .catch((): SessionPrediction => ({ prediction: null, failed: true }))
-        return [type, state] as const
-      }))
-      setPredictions(Object.fromEntries(sessions))
 
       const snaps = await Promise.all(
         myLeagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
@@ -254,8 +254,8 @@ export default function HomeScreen() {
   const refresh = () => { setRefreshing(true); load() }
 
   const tabs = navigation.getParent() as { navigate: (name: string, params?: object) => void } | undefined
-  const openPredict = (session: SessionType) =>
-    tabs?.navigate('Predict', { screen: 'PredictHome', params: { session, at: Date.now() } })
+  const openPredict = (session: SessionType, raceId: string) =>
+    tabs?.navigate('Predict', { screen: 'PredictHome', params: { session, raceId, at: Date.now() } })
   const openLeagues = () => tabs?.navigate('LeaguesTab')
   const browseLeagues = () => tabs?.navigate('LeaguesTab', { screen: 'BrowseLeagues', initial: false })
   const openLeague = (league: League) =>
@@ -283,7 +283,7 @@ export default function HomeScreen() {
     new Date(s.locksAt).getTime() > Date.now() && !predictions[s.type]?.prediction?.locked
   // The countdown runs to the next lock; on a sprint weekend that is the sprint's first.
   const nextLock = sessions.find(isOpen)
-  const toPredict = sessions.find(s => isOpen(s) && !predictions[s.type]?.prediction)
+  const toPredict = sessions.find(s => isOpen(s) && !predictions[s.type]?.failed && !predictions[s.type]?.prediction)
 
   return (
     <ScreenWrapper scrollable padded onRefresh={refresh} refreshing={refreshing}>
@@ -350,20 +350,20 @@ export default function HomeScreen() {
                 onPress={() => navigation.navigate('LiveRace', { raceId: liveRace.id, raceNumber: liveRace.round })}
                 fullWidth
               />
-            ) : sessions.some(({ type }) => predictions[type]?.failed) ? (
-              <View style={styles.savedRow}>
-                <Text accessibilityRole="alert" style={[styles.heroBody, { flex: 1 }]}>{t('home.predictionError')}</Text>
-                <Pressable
-                  onPress={() => { setLoading(true); load() }}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
-                >
-                  <Text style={styles.heroOutlineText}>{t('common.retry')}</Text>
-                </Pressable>
-              </View>
             ) : (
               <View style={{ gap: spacing.md }}>
-                {sessions.map(s => (
+                {sessions.map(s => predictions[s.type]?.failed ? (
+                  <View key={s.type} style={styles.savedRow}>
+                    <Text accessibilityRole="alert" style={[styles.heroBody, { flex: 1 }]}>{t('home.predictionError', { session: heroRace.sprintWeekend ? s.type : 'only' })}</Text>
+                    <Pressable
+                      onPress={() => { setLoading(true); load() }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
+                    >
+                      <Text style={styles.heroOutlineText}>{t('common.retry')}</Text>
+                    </Pressable>
+                  </View>
+                ) : (
                   <SessionStatus
                     key={s.type}
                     race={heroRace}
@@ -371,7 +371,7 @@ export default function HomeScreen() {
                     prediction={predictions[s.type]?.prediction ?? null}
                     open={isOpen(s)}
                     next={s === toPredict}
-                    onPredict={() => openPredict(s.type)}
+                    onPredict={() => openPredict(s.type, heroRace.id)}
                   />
                 ))}
               </View>

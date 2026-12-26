@@ -245,7 +245,7 @@ function RaceHero({
   const sessions = predictSessions(race)
   // The countdown runs to the next lock; on a sprint weekend that is the sprint's first.
   const nextLock = sessions.find(isOpen)
-  const toPredict = sessions.find((s) => isOpen(s) && !predictions?.[s.type]?.prediction)
+  const toPredict = sessions.find((s) => isOpen(s) && !predictions?.[s.type]?.failed && !predictions?.[s.type]?.prediction)
   return (
     <section className="ink relative overflow-hidden rounded-2xl bg-surface p-5 lg:p-7" aria-labelledby="next-race">
       <Stripes className="h-[150px] w-[150px] lg:h-[250px] lg:w-[250px]" />
@@ -288,11 +288,15 @@ function RaceHero({
             </LinkButton>
           ) : predictions === null ? (
             <Skeleton className="h-10 w-full" />
-          ) : sessions.some(({ type }) => predictions[type]?.failed) ? (
-            <ErrorState message={t('home.predictionError')} onRetry={onRetryPrediction} />
           ) : (
             <div className="space-y-4">
-              {sessions.map((s) => (
+              {sessions.map((s) => predictions[s.type]?.failed ? (
+                <ErrorState
+                  key={s.type}
+                  message={t('home.predictionError', { session: race.sprintWeekend ? s.type : 'only' })}
+                  onRetry={onRetryPrediction}
+                />
+              ) : (
                 <SessionStatus
                   key={s.type}
                   race={race}

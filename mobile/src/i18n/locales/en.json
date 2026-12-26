@@ -56,7 +56,7 @@
   "home.editA11y": "{session, select, SPRINT {Edit your sprint prediction} other {Edit your Grand Prix prediction}}",
   "home.notPredicted": "{session, select, SPRINT {No sprint prediction yet} other {No Grand Prix prediction yet}}",
   "home.missed": "{session, select, SPRINT {No sprint prediction} other {No Grand Prix prediction}}",
-  "home.predictionError": "Couldn’t load your prediction.",
+  "home.predictionError": "{session, select, SPRINT {Couldn’t load your sprint prediction.} RACE {Couldn’t load your Grand Prix prediction.} other {Couldn’t load your prediction.}}",
   "home.calendarError": "Couldn’t load the race calendar. Check your connection.",
   "home.noRaceTitle": "No upcoming races",
   "home.noRaceBody": "No upcoming races on the calendar yet. Predictions open when the next race is scheduled.",

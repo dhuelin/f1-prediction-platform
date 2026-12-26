@@ -6,8 +6,10 @@ import com.f1predict.scoring.dto.DriverResult;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Pure scoring engine for top-N proximity predictions.
@@ -40,8 +42,10 @@ public class ProximityScoreEngine {
 
         int total = 0;
         int limit = Math.min(predictedDriverCodes.size(), depth);
+        Set<String> counted = new HashSet<>();
         for (int i = 0; i < limit; i++) {
             String driver = predictedDriverCodes.get(i);
+            if (!counted.add(driver)) continue; // a driver scores once, at the first position picked
             int predictedPos = i + 1;
 
             Integer actualPos = actualPositions.get(driver);

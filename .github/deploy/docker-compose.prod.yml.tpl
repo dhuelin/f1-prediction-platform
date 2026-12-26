@@ -43,6 +43,8 @@ services:
       - "${PITWALL_API_BIND:-127.0.0.1:8080}:8080"
     environment:
       JWT_SECRET: "${JWT_SECRET}"
+      # Only the live web app; the default list also has localhost for development.
+      CORS_ALLOWED_ORIGINS: "https://app.pitwall.guru"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m -Xss512k"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID}"
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET}"

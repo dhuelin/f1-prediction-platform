@@ -23,7 +23,8 @@ claim removed from `listing.json`, before the first submission:
 | Reminder before the lock, only if not picked | Backend in PR #214; pushes do not reach phones yet | #208, #220 |
 | `pitwall.guru/privacy/` and `/support/` pages live | Yes, and linked from the app | #212 |
 
-**Submit only builds made from a `vX.Y.Z` tag.** Nightly and manual builds
+**Submit only builds made from a `vX.Y.Z` tag** (the closed test: a manual Android
+run with track `closed`). Other nightly and manual builds
 still let testers switch to the test server (Profile, Debug); tag builds do not.
 
 If bets ship, re-check the age rating level (bets come every race, so
@@ -84,6 +85,11 @@ season the next race card shows the next season's first race." Review account
 | Target audience | 18 and over (simulated gambling; avoids the Families policy) |
 | News app / government / financial / health | No |
 | Data safety | Export the console's CSV first and fill only the response column. Collected, not shared, encrypted in transit, deletion in the app and at `https://pitwall.guru/privacy#delete`: email, name, user IDs, device IDs (push token), other user content (predictions, bets), purpose app functionality; and App activity → App interactions (days active, kept 90 days, #351), purpose analytics, required (no opt-out in the app). No third-party analytics SDK. No location, contacts, payment info or advertising ID |
+
+## Closed test before production
+
+The owner's Play account needs one (confirmed 2026-12-26, #373): see
+[closed-test.md](closed-test.md) for the dates, the steps and the invitation.
 
 ## Graphics
 

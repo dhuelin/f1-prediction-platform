@@ -38,10 +38,12 @@ export default function LeagueMembersScreen() {
     try {
       await transferAdmin(leagueId, m.userId)
       // No longer the admin: this list is not theirs any more.
-      navigation.goBack()
+      if (navigation.isFocused()) navigation.goBack()
     } catch {
       setBusyId(null)
       Alert.alert(t('league.makeAdmin'), t('league.makeAdminError'))
+      // They may have left, or the league changed hands elsewhere.
+      void load()
     }
   }
   const remove = async (m: LeagueMember) => {
@@ -51,6 +53,7 @@ export default function LeagueMembersScreen() {
       await load()
     } catch {
       Alert.alert(t('league.removeMember'), t('league.removeMemberError'))
+      void load()
     } finally {
       setBusyId(null)
     }

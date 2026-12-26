@@ -15,7 +15,7 @@ import { getConfig, getMyLeagues } from '@/api/leagues'
 import { getUserBalance } from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
 import { radius, spacing, typography } from '@/theme/tokens'
-import { useT, type MessageId } from '@/i18n'
+import { LOCALE, useT, type MessageId } from '@/i18n'
 import type { BetType, BonusBet, Driver, League, LeagueScoringConfig, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
 import RankingList from '@/components/RankingList'
@@ -105,7 +105,7 @@ function betTypeOfMessage(message: string): BetType | null {
 
 /** "Sat 13 Dec, 07:00" in the phone's time zone. */
 function formatLockTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return new Date(iso).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 function apiMessage(e: unknown, fallback: string): string {
@@ -168,17 +168,33 @@ export default function PredictScreen() {
 
   // Unsaved edits: a tab switch must not reload over them.
   const dirty = useRef(false)
+  // Counts edits, so a reload that started before one never lands on top of it.
+  const edits = useRef(0)
+  const touch = () => { dirty.current = true; edits.current += 1 }
   // Each load gets an id; a slower, older load never overwrites a newer one.
   const loadId = useRef(0)
+  const spinning = useRef(false)
+  // The race on screen, for load() and the lock.
+  const raceRef = useRef<string | null>(null)
+  const lockRef = useRef<number | null>(null)
 
-  const load = useCallback(async () => {
+  // `quiet`: the race on screen stays, with its message, until the new data is
+  // there, also when the connection fails. Phones often come back without one.
+  const load = useCallback(async (quiet = false) => {
+    const keep = quiet && raceRef.current !== null
+    // A load with the spinner is under way: it brings the same data.
+    if (keep && spinning.current) return
     const id = ++loadId.current
-    const stale = () => id !== loadId.current
-    setLoading(true)
-    setLoadError(null)
-    setNotice(null)
-    setFormError(null)
-    setBetErrors({})
+    const editsBefore = edits.current
+    const stale = () => id !== loadId.current || (keep && edits.current !== editsBefore)
+    if (!keep) {
+      spinning.current = true
+      setLoading(true)
+      setLoadError(null)
+      setNotice(null)
+      setFormError(null)
+      setBetErrors({})
+    }
     try {
       const [r, d, l, cal, championship] = await Promise.all([
         getNextRace(),
@@ -189,73 +205,65 @@ export default function PredictScreen() {
         getDriverStandings().catch(() => null),
       ])
       if (stale()) return
-      setRace(r)
-      setDrivers(byChampionship(d, championship))
-      setLeagues(l)
       const prev = r && cal
         ? cal.races.filter(x => x.round < r.round && x.status === 'finished').sort((a, b) => b.round - a.round)[0] ?? null
         : null
-      setPreviousRace(prev)
 
       const configs = await Promise.allSettled(l.map(league => getConfig(league.id)))
       if (stale()) return
       const ok = configs.flatMap(cfg => (cfg.status === 'fulfilled' ? [cfg.value] : []))
-      setLeagueRules(l.flatMap((league, i) => {
-        const cfg = configs[i]
-        return cfg.status === 'fulfilled' ? [{ id: league.id, name: league.name, config: cfg.value }] : []
-      }))
       const dep = ok.length > 0 ? Math.min(MAX_DEPTH, Math.max(1, ...ok.map(x => x.predictionDepth))) : DEFAULT_DEPTH
-      setDepth(dep)
       const caps = ok.flatMap(x => (x.maxStakePerBet != null ? [x.maxStakePerBet] : []))
-      setMaxStake(caps.length > 0 ? Math.min(...caps) : null)
       const types = new Set<BetType>()
       for (const cfg of ok) {
         let active: Record<string, unknown> = {}
         try { active = JSON.parse(cfg.activeBets || '{}') as Record<string, unknown> } catch { /* none */ }
         for (const type of BET_TYPES) if (active[ACTIVE_BET_KEYS[type]] !== false) types.add(type)
       }
-      setEnabledBets(types)
-      setSprintLeagueCount(ok.length === l.length ? ok.filter(x => x.sprintScoringEnabled).length : null)
+      let lowestBalance: number | null = null
       if (userId && l.length > 0) {
         const bal = await Promise.allSettled(l.map(league => getUserBalance(userId, league.id)))
         const nums = bal.flatMap(b => (b.status === 'fulfilled' ? [b.value] : []))
-        if (stale()) return
-        setBalance(nums.length === l.length ? Math.min(...nums) : null)
-      } else {
-        setBalance(null)
+        lowestBalance = nums.length === l.length ? Math.min(...nums) : null
       }
-
-      dirty.current = false
-
-      setPicks([])
-      setBets(emptyBets())
-      setHasPrediction(false)
-      setIsLocked(false)
-      setSavedCodes(null)
-      setSavedBets([])
-      setShowSummary(false)
-      setStep('top')
       const st: SessionType = r?.sprintWeekend ? sessionRef.current : 'RACE'
+      const existing = r ? await getPrediction(r.id, st) : null
+      const existingBets = r && existing ? await getBets(r.id, st) : []
+      if (stale()) return
+
+      // Everything at once: a quiet reload must not show half of the new state.
+      if (keep && raceRef.current !== r?.id) setNotice(null)
+      raceRef.current = r?.id ?? null
+      dirty.current = false
+      setLoadError(null)
+      setFormError(null)
+      setBetErrors({})
+      setRace(r)
+      setDrivers(byChampionship(d, championship))
+      setLeagues(l)
+      setPreviousRace(prev)
+      setLeagueRules(l.flatMap((league, i) => {
+        const cfg = configs[i]
+        return cfg.status === 'fulfilled' ? [{ id: league.id, name: league.name, config: cfg.value }] : []
+      }))
+      setDepth(dep)
+      setMaxStake(caps.length > 0 ? Math.min(...caps) : null)
+      setEnabledBets(types)
+      setSprintLeagueCount(ok.length === l.length ? ok.filter(x => x.sprintScoringEnabled).length : null)
+      setBalance(lowestBalance)
       setSession(st)
-      if (r) {
-        const existing = await getPrediction(r.id, st)
-        if (stale()) return
-        if (existing) {
-          setHasPrediction(true)
-          setIsLocked(existing.locked)
-          setSavedCodes(existing.rankedDriverCodes)
-          setPicks(existing.rankedDriverCodes.slice(0, dep))
-          const existingBets = await getBets(r.id, st)
-          if (stale()) return
-          setSavedBets(existingBets)
-          setBets(betsFromServer(existingBets))
-          setShowSummary(true)
-        }
-      }
+      setHasPrediction(existing !== null)
+      setIsLocked(existing?.locked ?? false)
+      setSavedCodes(existing?.rankedDriverCodes ?? null)
+      setPicks(existing?.rankedDriverCodes.slice(0, dep) ?? [])
+      setSavedBets(existingBets)
+      setBets(betsFromServer(existingBets))
+      setShowSummary(existing !== null)
+      setStep('top')
     } catch (e) {
-      if (!stale()) setLoadError(apiMessage(e, t('predict.loadError')))
+      if (!keep && !stale()) setLoadError(apiMessage(e, t('predict.loadError')))
     } finally {
-      if (!stale()) setLoading(false)
+      if (id === loadId.current) { spinning.current = false; setLoading(false) }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
@@ -279,39 +287,45 @@ export default function PredictScreen() {
 
   // Reload when the tab gains focus, so a league joined elsewhere counts.
   // Coming back to the app counts too, so a lock that passed meanwhile shows.
-  useReload(useCallback(() => { if (!dirty.current) void load() }, [load]))
+  // Picks still being edited stay, until their lock has passed.
+  const closeAtLock = useCallback(() => {
+    if (lockRef.current === null || Date.now() < lockRef.current) return
+    if (dirty.current) {
+      dirty.current = false
+      setNotice(t('predict.closedUnsaved'))
+    }
+  }, [t])
+  useReload(useCallback(() => {
+    closeAtLock()
+    if (!dirty.current) void load(true)
+  }, [load, closeAtLock]))
 
-  // A reminder names its session: open that one, unless there are unsaved edits.
+  // A reminder names its session: open that one, asking first when there are unsaved edits.
   const { params } = useRoute<RouteProp<PredictStackParamList, 'PredictHome'>>()
   const asked = params?.session
   const askedAt = params?.at
   useEffect(() => {
-    if (!asked || dirty.current || sessionRef.current === asked) return
-    sessionRef.current = asked
-    void load()
-  }, [asked, askedAt, load])
+    if (asked && sessionRef.current !== asked) switchSession(asked)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, askedAt])
 
   // Close at the lock while the screen is open: draw it again when the time comes.
   const [, redraw] = useReducer((n: number) => n + 1, 0)
   const lockAt = race ? (session === 'SPRINT' ? race.sprintLockDateTime : null) ?? race.qualifyingDateTime : null
+  lockRef.current = lockAt ? new Date(lockAt).getTime() : null
   useEffect(() => {
     if (!lockAt) return
     const lock = new Date(lockAt).getTime()
-    if (lock <= Date.now()) return
+    let timer: ReturnType<typeof setTimeout>
     // Also keeps "locks in" current. Timers sleep in the background and run on return.
-    const id = setInterval(() => {
-      if (Date.now() >= lock) {
-        clearInterval(id)
-        if (dirty.current) {
-          dirty.current = false
-          setNotice(t('predict.closedUnsaved'))
-        }
-      }
-      redraw()
-    }, lock - Date.now() < 3600_000 ? 1_000 : 30_000)
-    return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lockAt])
+    const next = () => {
+      const left = lock - Date.now()
+      if (left > 0) timer = setTimeout(tick, Math.min(left, left < 3600_000 ? 1_000 : 30_000))
+    }
+    const tick = () => { closeAtLock(); redraw(); next() }
+    next()
+    return () => clearTimeout(timer)
+  }, [lockAt, closeAtLock])
 
   const driverByCode = useMemo(() => {
     const m = new Map<string, Driver>()
@@ -323,12 +337,12 @@ export default function PredictScreen() {
 
   const addPick = (code: string) => {
     haptics.select()
-    dirty.current = true
+    touch()
     setFormError(null)
     setPicks(prev => (prev.length >= depth || prev.includes(code) ? prev : [...prev, code]))
   }
-  const removePick = (i: number) => { haptics.select(); dirty.current = true; setPicks(prev => prev.filter((_, j) => j !== i)) }
-  const movePick = (from: number, to: number) => { haptics.tap(); dirty.current = true; setPicks(prev => {
+  const removePick = (i: number) => { haptics.select(); touch(); setPicks(prev => prev.filter((_, j) => j !== i)) }
+  const movePick = (from: number, to: number) => { haptics.tap(); touch(); setPicks(prev => {
     if (to < 0 || to >= prev.length) return prev
     const next = [...prev]
     const [m] = next.splice(from, 1)
@@ -355,7 +369,7 @@ export default function PredictScreen() {
       const onGrid = codes.filter(code => driverByCode.has(code))
       const unique = onGrid.filter((code, i) => onGrid.indexOf(code) === i).slice(0, depth)
       if (unique.length === 0) throw new Error(t('predict.nothingToCopy'))
-      dirty.current = true
+      touch()
       setPicks(unique)
       setFormError(null)
       setNotice(unique.length < depth
@@ -381,12 +395,12 @@ export default function PredictScreen() {
 
   const updateBets = (type: BetType, patch: Partial<BetsState>) => {
     haptics.select()
-    dirty.current = true
+    touch()
     setBets(b => ({ ...b, ...patch }))
     setBetErrors(e => ({ ...e, [type]: undefined }))
   }
   const setStake = (type: BetType, n: number) => {
-    dirty.current = true
+    touch()
     const clamped = Math.max(1, stakeMax === null ? n : Math.min(stakeMax, n))
     setBets(b => ({ ...b, stakes: { ...b.stakes, [type]: clamped } }))
     setBetErrors(e => ({ ...e, [type]: undefined }))
@@ -677,7 +691,7 @@ export default function PredictScreen() {
           {!isLocked && !closed && (
             <View style={styles.section}>
               <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{t('predict.editUntil', { time: lockText })}</Text>
-              <Button label={t('predict.edit')} variant="outline" onPress={() => { setShowSummary(false); setNotice(null); setStep('top') }} fullWidth />
+              <Button label={t('predict.edit')} variant="outline" onPress={() => { edits.current += 1; setShowSummary(false); setNotice(null); setStep('top') }} fullWidth />
             </View>
           )}
         </ScrollView>

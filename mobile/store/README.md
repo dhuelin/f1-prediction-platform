@@ -21,7 +21,7 @@ claim removed from `listing.json`, before the first submission:
 | Private leagues with invite codes, own scoring rules | Leagues created public, rules read-only | #221, #179 |
 | Live projected score | Screen exists, no way to reach it | #181 |
 | Reminder before the lock, only if not picked | Backend in PR #214; pushes do not reach phones yet | #208, #220 |
-| `pitwall.guru/privacy` and `/support` pages live | Not yet | #212 |
+| `pitwall.guru/privacy/` and `/support/` pages live | Yes, and linked from the app | #212 |
 
 **Submit only builds made from a `vX.Y.Z` tag.** Nightly and manual builds
 still let testers switch to the test server (Profile, Debug); tag builds do not.

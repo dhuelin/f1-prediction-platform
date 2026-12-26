@@ -110,10 +110,13 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const loaded = useRef(false)
+  /** A load has succeeded, so there is something to keep. */
+  const shown = useRef(false)
   const [error, setError] = useState(false)
   const [lockPassed, setLockPassed] = useState(false)
 
-  const load = async () => {
+  /** `quiet`: coming back to the screen, when a dropped connection keeps what is shown. */
+  const load = async (quiet = false) => {
     try {
       setLeaguesFailed(false)
       const [race, myLeagues, calendar, lastRound] = await Promise.all([
@@ -180,12 +183,13 @@ export default function HomeScreen() {
       )
       setSnapshots(snaps)
       setError(false)
+      shown.current = true
       // Points in any league mean at least one race has been scored for this player.
       // Asked after the screen has rendered, so the sheet never covers the loader.
       const hasScoredRace = snaps.some((s) => (s.points ?? 0) > 0)
       setTimeout(() => void maybeAskForRating(hasScoredRace), 1500)
     } catch {
-      setError(true)
+      if (!quiet || !shown.current) setError(true)
     } finally {
       loaded.current = true
       setLoading(false)
@@ -196,7 +200,7 @@ export default function HomeScreen() {
   // The spinner only on the first visit; coming back refreshes in place.
   useReload(useCallback(() => {
     if (!loaded.current) setLoading(true)
-    void load()
+    void load(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []))
   const refresh = () => { setRefreshing(true); load() }

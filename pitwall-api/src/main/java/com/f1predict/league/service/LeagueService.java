@@ -16,6 +16,8 @@ import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
 import com.f1predict.league.repository.ScoringConfigRepository;
+import com.f1predict.names.NameFilter;
+import com.f1predict.names.NeutralNames;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -68,6 +70,7 @@ public class LeagueService implements LeagueDirectory {
 
     @Transactional
     public LeagueResponse createLeague(UUID adminUserId, CreateLeagueRequest req) {
+        NameFilter.check(req.name());
         if (leagueRepository.findByName(req.name()).isPresent()) {
             throw new IllegalStateException("League name already taken");
         }
@@ -508,5 +511,20 @@ public class LeagueService implements LeagueDirectory {
                 c.getMaxStakePerBet(),
                 c.isSeasonPicksEnabled(),
                 c.getSeasonPickPoints()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> getName(UUID leagueId) {
+        return leagueRepository.findById(leagueId).map(League::getName);
+    }
+
+    @Override
+    @Transactional
+    public String resetName(UUID leagueId) {
+        League league = leagueRepository.findById(leagueId).orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (league.isGlobal()) throw new NoSuchElementException("The global league keeps its name");
+        league.setName(NeutralNames.next("League", name -> leagueRepository.findByName(name).isPresent()));
+        return leagueRepository.save(league).getName();
     }
 }

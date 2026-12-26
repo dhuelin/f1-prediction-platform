@@ -62,6 +62,7 @@ public class EdgeFilter extends OncePerRequestFilter {
         "/scores",
         "/notifications",
         "/analytics",
+        "/names",
         "/sim",
         "/ws"
     );

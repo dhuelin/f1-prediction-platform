@@ -388,11 +388,17 @@ export default function LeagueDetailScreen() {
           </Card>
         )}
         ListFooterComponent={
-          !league.global && (isMember || members.length === 0) ? (
-            <View style={styles.footer}>
+          <View style={styles.footer}>
+            {!league.global && (isMember || members.length === 0) && (
               <Button label={t('league.leave')} variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
-            </View>
-          ) : undefined
+            )}
+            <Button
+              label={t('reportName.title')}
+              variant="ghost"
+              onPress={() => navigation.navigate('ReportName', { leagueId: league.id, leagueName: league.name, global: !!league.global })}
+              fullWidth
+            />
+          </View>
         }
       />
       {config && (
@@ -455,5 +461,5 @@ const styles = StyleSheet.create({
   state: { marginTop: spacing.sm, alignItems: 'center', paddingVertical: spacing.lg },
   stateTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
   stateText: { fontSize: 14, textAlign: 'center', marginTop: 4 },
-  footer: { marginTop: spacing.xl },
+  footer: { marginTop: spacing.xl, gap: spacing.sm },
 })

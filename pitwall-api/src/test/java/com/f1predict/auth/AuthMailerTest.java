@@ -18,7 +18,7 @@ class AuthMailerTest {
     private AuthMailer mailer(JavaMailSender sender) {
         ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(sender);
-        return new AuthMailer(provider, "https://pitwall.guru/", "Pitwall Guru <no-reply@pitwall.guru>", "smtp.example.com");
+        return new AuthMailer(provider, "https://pitwall.guru/", "Pitwall Guru <no-reply@pitwall.guru>", "support@pitwall.guru", "smtp.example.com");
     }
 
     @Test
@@ -42,7 +42,7 @@ class AuthMailerTest {
         JavaMailSender sender = mock(JavaMailSender.class);
         ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(sender);
-        new AuthMailer(provider, "https://pitwall.guru", "x@pitwall.guru", "").sendPasswordReset("a@example.com", "t");
+        new AuthMailer(provider, "https://pitwall.guru", "x@pitwall.guru", "support@pitwall.guru", "").sendPasswordReset("a@example.com", "t");
         verifyNoInteractions(sender);
     }
 

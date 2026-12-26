@@ -16,6 +16,7 @@ import { LeagueDetailPage } from '@/pages/LeagueDetailPage'
 import { HistoryPage } from '@/pages/HistoryPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { UsagePage } from '@/pages/UsagePage'
+import { ReportedNamesPage } from '@/pages/ReportedNamesPage'
 import { DebugPage } from '@/pages/DebugPage'
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -121,6 +122,15 @@ export const router = createBrowserRouter([
     element: (
       <Protected>
         <UsagePage />
+      </Protected>
+    ),
+  },
+  // Owner only (#387), the same way.
+  {
+    path: '/admin/names',
+    element: (
+      <Protected>
+        <ReportedNamesPage />
       </Protected>
     ),
   },

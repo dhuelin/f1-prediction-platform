@@ -69,6 +69,7 @@ services:
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
       MAIL_FROM: "${MAIL_FROM:-Pitwall Guru <no-reply@pitwall.guru>}"
+      SUPPORT_EMAIL: "${SUPPORT_EMAIL:-support@pitwall.guru}"
       APP_WEB_BASE_URL: "${APP_WEB_BASE_URL:-https://app.pitwall.guru}"
 
   # Full web app is dev-only (Cloudflare Pages serves it in production)

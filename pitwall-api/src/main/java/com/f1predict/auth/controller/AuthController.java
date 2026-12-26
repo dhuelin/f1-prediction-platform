@@ -131,7 +131,7 @@ public class AuthController {
             throw new InvalidTokenException();   // 401, not 500, for a bad or expired token
         }
         return oauth2Service.handleOAuth(
-            claims.email(), claims.emailVerified(), claims.subject(), OAuthAccount.OAuthProvider.GOOGLE, claims.name());
+            claims.email(), claims.emailVerified(), claims.subject(), OAuthAccount.OAuthProvider.GOOGLE);
     }
 
     @PostMapping("/oauth/apple/callback")
@@ -143,7 +143,6 @@ public class AuthController {
             throw new InvalidTokenException();
         }
         return oauth2Service.handleOAuth(
-            claims.email(), claims.emailVerified(), claims.subject(), OAuthAccount.OAuthProvider.APPLE,
-            claims.name() != null ? claims.name() : "Apple User");
+            claims.email(), claims.emailVerified(), claims.subject(), OAuthAccount.OAuthProvider.APPLE);
     }
 }

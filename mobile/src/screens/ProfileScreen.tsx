@@ -117,8 +117,11 @@ export default function ProfileScreen() {
       setUser(updated as User)
       setEditingName(false)
     } catch (err) {
-      const taken = isAxiosError(err) && err.response?.status === 409
-      Alert.alert(t('profile.nameTitle'), t(taken ? 'profile.nameTaken' : 'profile.nameSaveError'))
+      const res = isAxiosError(err) ? err.response : undefined
+      Alert.alert(t('profile.nameTitle'),
+        res?.status === 409 ? t('profile.nameTaken')
+          // The server says why it refuses a name.
+          : res?.status === 400 && res.data?.message ? res.data.message : t('profile.nameSaveError'))
     } finally {
       setSavingName(false)
     }

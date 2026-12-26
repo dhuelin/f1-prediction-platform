@@ -45,6 +45,7 @@ public class AuthMailer {
     private final ObjectProvider<JavaMailSender> mailSender;
     private final String webBaseUrl;
     private final String from;
+    private final String supportEmail;
     private final boolean configured;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "auth-mailer");
@@ -57,12 +58,14 @@ public class AuthMailer {
     public AuthMailer(ObjectProvider<JavaMailSender> mailSender,
                       @Value("${app.web-base-url}") String webBaseUrl,
                       @Value("${app.mail-from}") String from,
+                      @Value("${app.support-email}") String supportEmail,
                       // Compose passes SPRING_MAIL_HOST="" when unset; treat blank as "no mail server".
                       @Value("${spring.mail.host:}") String mailHost) {
         this.mailSender = mailSender;
         this.configured = mailHost != null && !mailHost.isBlank();
         this.webBaseUrl = webBaseUrl.replaceAll("/+$", "");
         this.from = from;
+        this.supportEmail = supportEmail;
     }
 
     public void sendPasswordReset(String to, String rawToken) {
@@ -83,6 +86,16 @@ public class AuthMailer {
             Confirm your email address here (the link works for 24 hours):
             %s
             """.formatted(link("/verify-email", rawToken)));
+    }
+
+    /** Tells support about a reported name (#387). At most one mail a minute; the page lists them all. */
+    public void sendNameReport(String kind, String name) {
+        send(supportEmail, "A name was reported on Pitwall Guru", """
+            A player reported this %s name: %s
+
+            All open reports, to reset or keep the names:
+            %s
+            """.formatted(kind, name, webBaseUrl + "/admin/names"));
     }
 
     String link(String path, String rawToken) {

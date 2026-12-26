@@ -19,6 +19,7 @@ import com.f1predict.auth.repository.EmailVerificationTokenRepository;
 import com.f1predict.auth.repository.PasswordResetTokenRepository;
 import com.f1predict.auth.repository.RefreshTokenRepository;
 import com.f1predict.auth.repository.UserRepository;
+import com.f1predict.names.NameFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -100,8 +101,7 @@ public class AuthService {
     // #161 — Get current user profile by ID (ID set by the edge filter from the JWT)
     public Optional<UserProfileResponse> getProfile(UUID userId) {
         return userRepository.findById(userId)
-            .map(u -> new UserProfileResponse(u.getId(), u.getEmail(), u.getUsername(),
-                                              u.isEmailVerified(), u.getCreatedAt()));
+            .map(AuthService::profile);
     }
 
     /** #177 — change the display name (username). Same uniqueness rule as registration. */
@@ -110,14 +110,21 @@ public class AuthService {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new java.util.NoSuchElementException("User not found"));
         String username = request.username();
+        // An older name stays valid when it is saved again unchanged.
+        if (!username.equals(user.getUsername())) NameFilter.check(username);
         if (!username.equals(user.getUsername()) && userRepository.existsByUsername(username)) {
             throw new UsernameAlreadyExistsException(username);
         }
         user.setUsername(username);
+        user.setUsernameChosen(true);
         user.setUpdatedAt(java.time.Instant.now());
         userRepository.save(user);
-        return new UserProfileResponse(user.getId(), user.getEmail(), user.getUsername(),
-                                       user.isEmailVerified(), user.getCreatedAt());
+        return profile(user);
+    }
+
+    private static UserProfileResponse profile(User u) {
+        return new UserProfileResponse(u.getId(), u.getEmail(), u.getUsername(), u.isUsernameChosen(),
+                                       u.isEmailVerified(), u.getCreatedAt());
     }
 
     /**
@@ -136,6 +143,7 @@ public class AuthService {
     }
 
     public AuthResponse register(RegisterRequest request) {
+        NameFilter.check(request.username());
         if (userRepository.existsByEmail(request.email())) {
             throw new EmailAlreadyExistsException(request.email());
         }

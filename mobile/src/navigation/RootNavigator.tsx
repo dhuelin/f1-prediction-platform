@@ -8,6 +8,7 @@ import { inviteKeyOf, usePendingInvite } from '@/lib/pendingInvite'
 import { useAuthStore } from '@/store/authStore'
 import AuthNavigator from './AuthNavigator'
 import AppNavigator from './AppNavigator'
+import ChooseNameScreen from '@/screens/auth/ChooseNameScreen'
 import { colors } from '@/theme/tokens'
 import { useTheme } from '@/hooks/useTheme'
 import { useThemeStore } from '@/store/themeStore'
@@ -21,6 +22,8 @@ import { useSimStore } from '@/sim/simStore'
 
 export default function RootNavigator() {
   const { accessToken, isLoading, loadFromStorage } = useAuthStore()
+  // Waiting taps and invites open after it: there is no navigation until then.
+  const needsName = useAuthStore(s => s.user?.usernameChosen === false)
   const navRef = useRef<NavigationContainerRef<any>>(null)
   const insets = useSafeAreaInsets()
   const testSeason = useIsTestSeason()
@@ -120,7 +123,7 @@ export default function RootNavigator() {
       // Used once: a later remount (sign-out, sign-in) starts fresh.
       onReady={() => { savedState.current = undefined }}
     >
-      {accessToken ? <AppNavigator /> : <AuthNavigator />}
+      {!accessToken ? <AuthNavigator /> : needsName ? <ChooseNameScreen /> : <AppNavigator />}
     </NavigationContainer>
   )
 

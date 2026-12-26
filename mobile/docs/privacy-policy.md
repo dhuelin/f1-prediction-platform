@@ -2,7 +2,7 @@
 
 <!-- Published at https://pitwall.guru/privacy from dhuelin/pitwall-launch (src/pages/privacy.astro). Change both together. -->
 
-*Last updated: 2026-12-22*
+*Last updated: 2026-12-26*
 
 Pitwall Guru is run by Denis Huelin. This policy covers the iOS and Android
 apps and the website at pitwall.guru.
@@ -22,6 +22,8 @@ apps and the website at pitwall.guru.
   saving picks; those totals are not linked to you. This is counted on our own
   server when the app talks to it. Nothing extra is stored on your device. To
   object, email us at the address below.
+- **Reports:** if you report an offensive name, that name and that you reported
+  it, until we have looked at it. The other player is not told who it was.
 - **Waitlist:** if you join the waitlist on the website, your email address. It
   is stored by Formspree (a US service) and used only to tell you when the app
   is available; we delete the list after launch, or sooner if you email us.

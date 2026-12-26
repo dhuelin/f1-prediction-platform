@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { User } from '@/api/types'
 import * as authApi from '@/api/auth'
+import { AUTH_STATE_KEY, REFRESH_TOKEN_KEY } from '@/api/client'
 import { errorMessage } from '@/lib/errors'
 
 interface AuthState {
@@ -71,12 +72,15 @@ export const useAuthStore = create<AuthStore>()(
       clearError: () => set({ error: null }),
     }),
     {
-      name: 'f1_auth',
+      name: AUTH_STATE_KEY,
       // Only persist user identity — tokens live in localStorage directly
       partialize: (state) => ({
         user: state.user,
         isAuthenticated: state.isAuthenticated,
       }),
+      // Someone without a session is signed out, whatever was saved.
+      merge: (saved, current) =>
+        localStorage.getItem(REFRESH_TOKEN_KEY) ? { ...current, ...(saved as Partial<AuthStore>) } : current,
     },
   ),
 )

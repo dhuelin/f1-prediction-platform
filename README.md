@@ -291,7 +291,8 @@ A push to `main` starts `deploy.yml`:
    with throwaway containers.
 4. **Smoke tests** against the public site, then the **web app** (`deploy-web.yml`).
 
-Going back works as long as migrations only add tables and columns. Remove or rename a
+The server's `.env` is not rolled back, and a second deploy of the same commit replaces
+that commit's image. Going back works as long as migrations only add tables and columns. Remove or rename a
 column in the release after the one that stopped using it.
 
 ### Rate limiting

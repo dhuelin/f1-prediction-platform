@@ -10,6 +10,8 @@
 
 set -euo pipefail
 
+SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+
 STACK_DIR="${STACK_DIR:-/opt/f1predict}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/actuator/health}"
 WAIT_SECONDS="${WAIT_SECONDS:-360}"
@@ -17,11 +19,22 @@ GOOD=.last-good
 
 cd "$STACK_DIR"
 
+# Do the work in a process of its own, so that a dropped SSH connection or a cancelled
+# job cannot stop it halfway, with neither version running. This one only follows along.
+if [ -z "${START_API_DETACHED:-}" ]; then
+  : > last-start.log
+  START_API_DETACHED=1 setsid "$SELF" >> last-start.log 2>&1 < /dev/null &
+  worker=$!
+  tail -n +1 -f --pid="$worker" last-start.log
+  status=0; wait "$worker" || status=$?
+  exit "$status"
+fi
+
 compose() { docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"; }
 
 start_and_wait() {
   compose up -d --remove-orphans postgres pitwall-api || return 1
-  local id waited=0 restarts state
+  local id waited=0 info restarts state
   id=$(compose ps -a -q pitwall-api)
   while [ "$waited" -lt "$WAIT_SECONDS" ]; do
     if curl -fsS --max-time 5 "$HEALTH_URL" >/dev/null 2>&1; then
@@ -29,7 +42,8 @@ start_and_wait() {
       return 0
     fi
     # A version that keeps exiting will not get better: stop waiting early.
-    read -r restarts state < <(docker inspect -f '{{.RestartCount}} {{.State.Status}}' "$id" 2>/dev/null || echo "0 gone")
+    info=$(docker inspect -f '{{.RestartCount}} {{.State.Status}}' "$id" 2>/dev/null) || info="0 gone"
+    read -r restarts state <<<"$info"
     if [ "$restarts" -ge 2 ] || [ "$state" = "exited" ] || [ "$state" = "gone" ]; then
       echo "  pitwall-api: keeps stopping (state $state, $restarts restarts)"
       return 1

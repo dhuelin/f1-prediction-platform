@@ -49,7 +49,9 @@ contents() {
     || ', ' || (SELECT count(*) FROM predictions) || ' predictions'
     || ', newest prediction ' || COALESCE((SELECT max(updated_at)::text FROM predictions), 'none')"
 }
-echo "  in the dump: $(contents "$NEW")"
+IN_DUMP=$(contents "$NEW") && [ -n "$IN_DUMP" ] \
+  || { echo "ERROR: $DUMP is not a complete dump of $DB. Nothing was changed."; exit 1; }
+echo "  in the dump: $IN_DUMP"
 echo "  live now:    $(contents "$DB" 2>/dev/null || echo 'cannot be read')"
 
 if [ "$CHECK" = 1 ]; then
@@ -61,9 +63,9 @@ if [ "$YES" != 1 ]; then
   [ "$answer" = restore ] || { echo "nothing changed"; exit 1; }
 fi
 
-docker stop "$API" >/dev/null
 # From here on the API comes back whatever happens.
 trap 'docker start "$API" >/dev/null; drop_new' EXIT
+docker stop "$API" >/dev/null
 docker exec -i "$CONTAINER" psql -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 -q <<SQL
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$DB', '$NEW') \g /dev/null
 BEGIN;

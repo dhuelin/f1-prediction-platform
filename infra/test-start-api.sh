@@ -49,6 +49,12 @@ version two 'exit 1'
 expect "a broken version is rolled back" "$(running)" one
 expect "its log is kept" "$(ls failed-start-*.log | wc -l | tr -d ' ')" 2
 
+version four 'exit 1'
+"$HERE/start-api.sh" >/dev/null 2>&1 &
+follower=$!; sleep 1; kill -9 "$follower"
+for _ in $(seq 1 40); do grep -q "Rolled back" last-start.log && break; sleep 1; done
+expect "a lost connection does not stop the rollback" "$(running)" one
+
 version three "$SERVE"
 "$HERE/start-api.sh"
 expect "the next good version goes live" "$(running)" three

@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,7 @@ public interface PredictionRepository extends JpaRepository<Prediction, UUID> {
                                                             @Param("raceId") String raceId,
                                                             @Param("sessionType") String sessionType);
     List<Prediction> findByRaceIdAndSessionType(String raceId, String sessionType);
+    List<Prediction> findByRaceIdAndSessionTypeAndUserIdIn(String raceId, String sessionType, Collection<UUID> userIds);
     List<Prediction> findByRaceId(String raceId);
     List<Prediction> findByUserId(UUID userId);
     List<Prediction> findByRaceIdAndSessionTypeAndLockedTrue(String raceId, String sessionType);

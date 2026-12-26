@@ -43,6 +43,8 @@ services:
       - "${PITWALL_API_BIND:-127.0.0.1:8080}:8080"
     environment:
       JWT_SECRET: "${JWT_SECRET}"
+      # Only the live web app; the default list also has localhost for development.
+      CORS_ALLOWED_ORIGINS: "https://app.pitwall.guru"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m -Xss512k"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID}"
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET}"
@@ -55,6 +57,8 @@ services:
       APNS_AUTH_KEY: "${APNS_AUTH_KEY}"
       APNS_PRODUCTION: "true"
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
+      # Fill a season without races right after a deploy, not at the next 6am sync (#367).
+      F1_SYNC_ON_STARTUP: "true"
       # Owner user ids allowed to rule a race half points or cancelled (#192); empty = nobody.
       PITWALL_ADMINS: "${PITWALL_ADMINS:-}"
       # Password-reset and verification emails (#177). Any SMTP relay; blank host = no mail.
@@ -65,6 +69,7 @@ services:
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
       MAIL_FROM: "${MAIL_FROM:-Pitwall Guru <no-reply@pitwall.guru>}"
+      SUPPORT_EMAIL: "${SUPPORT_EMAIL:-support@pitwall.guru}"
       APP_WEB_BASE_URL: "${APP_WEB_BASE_URL:-https://app.pitwall.guru}"
 
   # Full web app is dev-only (Cloudflare Pages serves it in production)

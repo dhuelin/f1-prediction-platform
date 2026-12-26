@@ -1,11 +1,11 @@
 name: Android release
 
-# Builds the Expo app on Linux and uploads it to Google Play's internal track,
+# Builds the Expo app on Linux and uploads it to a Google Play testing track,
 # without EAS or an Expo account (#318). Expo generates the Gradle project
 # (`expo prebuild`); the AAB is signed with the stored upload key, and Play App
 # Signing re-signs it for users.
-#   manual run (any branch) -> signed AAB as a run artifact (+ internal track)
-#   vX.Y.Z tag on main      -> the same
+#   manual run (any branch) -> signed AAB as a run artifact (+ the chosen track)
+#   vX.Y.Z tag on main      -> the same, internal track
 # Without the keystore secrets the run skips with a notice; without the Play
 # key it only keeps the AAB (the first upload of a new app is manual anyway).
 on:
@@ -13,6 +13,11 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
+      track:
+        description: Play track. "closed" is Google's 14-day test (#373) and gets a store build, without the test-season switch
+        type: choice
+        options: [internal, closed]
+        default: internal
       dry-run:
         description: Build with a throwaway key and upload nothing (checks the pipeline before the upload key exists)
         type: boolean
@@ -93,6 +98,7 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
           # Firebase config of the Android app (push notifications, #336).
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          TRACK: ${{ inputs.track }}
         run: |
           npm ci
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
@@ -108,6 +114,9 @@ jobs:
           node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env
           # Shown in the app's debug mode (#350).
           echo "EXPO_PUBLIC_COMMIT=$(git rev-parse --short HEAD)" >> .env
+          # Builds from a version tag and closed-test builds are store builds; the others
+          # can switch to the test season in debug mode (#388).
+          [ "$GITHUB_REF_TYPE" = tag ] || [ "$TRACK" = closed ] || echo "EXPO_PUBLIC_INTERNAL_BUILD=1" >> .env
           node -e "const f='./app.json', j=require(f); j.expo.android.versionCode=Number(process.env.VERSION_CODE)+100; require('fs').writeFileSync(f, JSON.stringify(j,null,2))"
           npx expo prebuild --platform android --clean --no-install
 
@@ -155,14 +164,16 @@ jobs:
           path: mobile/android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
 
-      - name: Upload to Play internal track
+      - name: Upload to Play
         if: needs.secrets.outputs.upload == 'true'
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_KEY }}
+          # Play calls its default closed testing track "alpha".
+          TRACK: ${{ inputs.track == 'closed' && 'alpha' || 'internal' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/play" && . "$RUNNER_TEMP/play/bin/activate"
           python3 -m pip install --quiet google-api-python-client==2.154.0 google-auth==2.36.0
           python3 mobile/tools/play_upload.py \
             --package dev.huelin.pitwallguru \
             --aab mobile/android/app/build/outputs/bundle/release/app-release.aab \
-            --track internal
+            --track "$TRACK"

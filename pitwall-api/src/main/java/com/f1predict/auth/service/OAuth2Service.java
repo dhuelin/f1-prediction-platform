@@ -7,6 +7,7 @@ import com.f1predict.auth.model.OAuthAccount;
 import com.f1predict.auth.model.User;
 import com.f1predict.auth.repository.OAuthAccountRepository;
 import com.f1predict.auth.repository.UserRepository;
+import com.f1predict.names.NeutralNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,7 +37,7 @@ public class OAuth2Service {
      */
     @Transactional
     public AuthResponse handleOAuth(String email, boolean emailVerified, String providerSubject,
-                                    OAuthAccount.OAuthProvider provider, String name) {
+                                    OAuthAccount.OAuthProvider provider) {
         return oauthAccountRepository
             .findByProviderAndProviderSubject(provider, providerSubject)
             .map(oauthAccount -> authService.issueTokens(oauthAccount.getUser()))
@@ -58,14 +59,14 @@ public class OAuth2Service {
                         .orElseGet(() -> {
                             User newUser = new User();
                             newUser.setEmail(email);
-                            newUser.setUsername(generateUsername(name));
+                            neutralName(newUser);
                             newUser.setEmailVerified(true);
                             return registered(userRepository.save(newUser));
                         });
                 } else {
                     // No email — create a user without email (should not normally happen on first Apple login)
                     User newUser = new User();
-                    newUser.setUsername(generateUsername(name));
+                    neutralName(newUser);
                     newUser.setEmailVerified(true);
                     user = registered(userRepository.save(newUser));
                 }
@@ -78,10 +79,10 @@ public class OAuth2Service {
             });
     }
 
-    private String generateUsername(String name) {
-        String base = (name != null ? name : "user").toLowerCase().replaceAll("[^a-z0-9]", "");
-        if (base.isEmpty()) base = "user";
-        return base + "_" + (int)(Math.random() * 9999);
+    /** Not the provider's name: everyone in the global league would see it. The app asks for one (#380). */
+    private void neutralName(User user) {
+        user.setUsername(NeutralNames.next("Player", userRepository::existsByUsername));
+        user.setUsernameChosen(false);
     }
 
     /** A new account: tell other domains (the global league adds it, #316). */

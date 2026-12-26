@@ -46,6 +46,12 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
   (signed in; the session is re-scored). Only user ids in `PITWALL_ADMINS`
   (server `.env`, comma-separated) may call it. The deploy adds the ids of
   the repository variable `PITWALL_ADMINS` to the server's list; to remove one, edit both.
+- Reported names (#387): `https://app.pitwall.guru/admin/names`, for the same
+  accounts. "Reset name" gives the player or league a neutral name, "Keep"
+  closes the reports. New reports are also announced to `support@pitwall.guru`
+  (`SUPPORT_EMAIL`), at most every ten minutes, once there is a mail server and
+  that mailbox. The refused
+  words are in `pitwall-api/src/main/resources/name-filter.txt`.
 - Usage numbers (#351): `https://app.pitwall.guru/admin/usage`, for the same
   `PITWALL_ADMINS` accounts. Opened with another account, the page shows the
   id to add. Counted by `pitwall-api` from the apps' own requests, so there is
@@ -107,6 +113,7 @@ and alerts on Telegram.
 - [ ] **APNs key**: Apple Developer → Keys → create a key with Apple Push Notifications service (and Sign in with Apple if a server-side Apple flow is added). Download the `.p8` once and store it as a secret. Set `APNS_KEY_ID`, `APNS_TEAM_ID=P46W22T3X8` and the key on the server.
 - [ ] **Invite links open the app (iOS)** (#329): the app now has the Associated Domains entitlement (`applinks:app.pitwall.guru`). Automatic signing adds the capability to the App ID; if a TestFlight build fails on provisioning, enable Associated Domains on `dev.huelin.pitwallguru` in Apple Developer → Identifiers. Check `https://app.pitwall.guru/.well-known/apple-app-site-association` serves JSON.
 - [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).
+- [ ] **Google Play closed test** (#373): the rule applies to this account (owner, 2026-12-26). Start about 11 January, 25 January at the latest: `mobile/store/closed-test.md`.
 - [ ] **Google sign-in on Android, device check** (#336): sign in with Google on a Play internal build. If Google answers "Custom URI scheme is not enabled", turn on Advanced settings → "Enable custom URI scheme" on the Play signing Android client.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
 - [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play sign-in details (review account and password, owner only), target audience, then submit the data safety draft. Fill them once the issues in the "Before submission" table of `mobile/store/README.md` have shipped in mobile (#180, #181, #208, #220, #221).

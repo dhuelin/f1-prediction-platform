@@ -9,6 +9,8 @@ export interface User {
   id: string
   email: string
   username: string
+  /** False while the server made the name up: the app asks for one (#380). Missing from older servers. */
+  usernameChosen?: boolean
   emailVerified: boolean
   createdAt: string
 }

@@ -28,7 +28,7 @@ reviewer agent per PR, one word per state, lean CI. Workflows that exist in
   `vX.Y.Z` tag or a manual run; `ios-nightly.yml` builds `dev` at night when
   `mobile/` changed. Android builds without EAS too: `release-android.yml`
   (`expo prebuild`, Gradle `bundleRelease` signed with the upload key, Play
-  internal track) on a tag or a manual run; it skips without the keystore
+  internal track, or the closed test by choice) on a tag or a manual run; it skips without the keystore
   secrets. CI fails if `version` in `mobile/app.json` or
   `mobile/package.json` differs from `VERSION`.
 - Until the first App Store / Play release, `VERSION` stays `1.0.0`:

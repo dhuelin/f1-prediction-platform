@@ -24,6 +24,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 class LeaguePicksControllerTest {
 
@@ -58,7 +59,7 @@ class LeaguePicksControllerTest {
 
         assertThat(res.getStatusCode().value()).isEqualTo(403);
         assertThat(((LeaguePicksController.Refusal) res.getBody()).code()).isEqualTo("NOT_LOCKED");
-        verify(predictions, never()).getPredictions(any(), any());
+        verify(predictions, never()).getPredictions(any(), any(), any());
     }
 
     @Test
@@ -75,7 +76,7 @@ class LeaguePicksControllerTest {
     @Test
     void afterTheLockEveryMembersPicksWithPoints() {
         when(f1.getPredictionDeadline("2027-01", "RACE")).thenReturn(NOW.minusSeconds(60));
-        when(predictions.getPredictions("2027-01", "RACE")).thenReturn(List.of(
+        when(predictions.getPredictions(eq("2027-01"), eq("RACE"), any())).thenReturn(List.of(
             new InternalPredictionResponse(ME, "RACE", List.of("VER", "NOR"), List.of(
                 new InternalPredictionResponse.InternalBetData("FASTEST_LAP", 10, "VER")), NOW.minusSeconds(120)),
             new InternalPredictionResponse(FRIEND, "RACE", List.of("NOR", "VER"), List.of(), NOW.minusSeconds(120)),
@@ -107,7 +108,7 @@ class LeaguePicksControllerTest {
     void sprintUsesTheSprintDeadline() {
         when(f1.getPredictionDeadline("2027-01", "SPRINT")).thenReturn(NOW.minusSeconds(60));
         when(f1.getPredictionDeadline("2027-01", "RACE")).thenReturn(NOW.plusSeconds(86_400));
-        when(predictions.getPredictions("2027-01", "SPRINT")).thenReturn(List.of(
+        when(predictions.getPredictions(eq("2027-01"), eq("SPRINT"), any())).thenReturn(List.of(
             new InternalPredictionResponse(FRIEND, "SPRINT", List.of("PIA"), List.of(), NOW.minusSeconds(3600))));
         when(scoring.getRacePoints(LEAGUE, "2027-01", "SPRINT")).thenReturn(Map.of());
 
@@ -119,7 +120,7 @@ class LeaguePicksControllerTest {
     void aPredictionChangedAfterTheDeadlineIsNotShown() {
         // Scoring ignores it too: it never counted.
         when(f1.getPredictionDeadline("2027-01", "RACE")).thenReturn(NOW.minusSeconds(60));
-        when(predictions.getPredictions("2027-01", "RACE")).thenReturn(List.of(
+        when(predictions.getPredictions(eq("2027-01"), eq("RACE"), any())).thenReturn(List.of(
             new InternalPredictionResponse(FRIEND, "RACE", List.of("NOR"), List.of(), NOW.minusSeconds(30))));
         when(scoring.getRacePoints(LEAGUE, "2027-01", "RACE")).thenReturn(Map.of());
 

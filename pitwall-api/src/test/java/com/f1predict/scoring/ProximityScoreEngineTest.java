@@ -1,5 +1,8 @@
 package com.f1predict.scoring;
 
+import com.f1predict.scoring.dto.ScoringConfigData;
+import com.f1predict.scoring.dto.OffsetTier;
+import com.f1predict.scoring.dto.DriverResult;
 import com.f1predict.scoring.dto.*;
 import com.f1predict.scoring.service.ProximityScoreEngine;
 import org.junit.jupiter.api.Test;
@@ -133,5 +136,14 @@ class ProximityScoreEngineTest {
             results("VER", "HAM", "LEC", "NOR", "PIA"),
             shallowConfig);
         assertThat(score).isEqualTo(20); // VER exact (10) + HAM exact (10)
+    }
+
+    @Test
+    void aRepeatedDriverScoresOnce() {
+        ScoringConfigData config = new ScoringConfigData(10, 10,
+            List.of(new OffsetTier(1, 7), new OffsetTier(2, 2)), 1, new java.math.BigDecimal("2.0"),
+            true, true, true, true, true, null);
+        assertThat(new com.f1predict.scoring.service.ProximityScoreEngine().scoreTopN(
+            List.of("VER", "VER", "VER", "VER"), List.of(new DriverResult("VER")), config)).isEqualTo(10);
     }
 }

@@ -42,8 +42,8 @@ export type HomeStackParamList = {
 }
 
 export type PredictStackParamList = {
-  /** From a reminder: the session it is about, and when it arrived. */
-  PredictHome: { session?: 'RACE' | 'SPRINT'; at?: number } | undefined
+  /** From Home or a reminder: the session and race to open, and when that was asked. */
+  PredictHome: { session?: 'RACE' | 'SPRINT'; raceId?: string; at?: number } | undefined
 }
 
 export type LeagueStackParamList = {

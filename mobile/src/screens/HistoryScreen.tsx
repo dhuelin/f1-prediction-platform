@@ -11,15 +11,21 @@ import { getPrediction } from '@/api/predictions'
 import { getMyRaceScores } from '@/api/scoring'
 import { spacing, typography } from '@/theme/tokens'
 import { LOCALE, useT } from '@/i18n'
-import type { MyRaceScore, Prediction, Race, RaceResult } from '@/api/types'
+import type { MyRaceScore, Prediction, Race, RaceResult, SessionType } from '@/api/types'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
 
-interface Round {
-  race: Race
+interface SessionDetail {
+  type: SessionType
   prediction: Prediction | null
   results: RaceResult[]
   predictionFailed: boolean
   resultsFailed: boolean
+}
+
+interface Round {
+  race: Race
+  /** The Grand Prix, then the sprint on a sprint weekend. */
+  sessions: SessionDetail[]
   /** This race's scores, every league and session. */
   scores: MyRaceScore[]
 }
@@ -69,6 +75,28 @@ function exactCount(prediction: Prediction | null, results: RaceResult[]): numbe
   return prediction.rankedDriverCodes.filter((code, i) => finished.get(code) === i + 1).length
 }
 
+/** A session's picks and result; each one missing on its own when it couldn't be loaded. */
+async function loadSession(raceId: string, type: SessionType): Promise<SessionDetail> {
+  const [prediction, results] = await Promise.allSettled([
+    getPrediction(raceId, type),
+    getRaceResults(raceId, type),
+  ])
+  return {
+    type,
+    prediction: prediction.status === 'fulfilled' ? prediction.value : null,
+    results: results.status === 'fulfilled' ? results.value : [],
+    predictionFailed: prediction.status === 'rejected',
+    resultsFailed: results.status === 'rejected',
+  }
+}
+
+/** A sprint without picks or a result (none was run, or it isn't in yet) has nothing to show. */
+const hasContent = (s: SessionDetail) =>
+  s.type === 'RACE' || s.prediction !== null || s.results.length > 0 || s.predictionFailed || s.resultsFailed
+
+const loadSessions = (race: Race): Promise<SessionDetail[]> =>
+  Promise.all((race.sprintWeekend ? ['RACE', 'SPRINT'] as const : ['RACE'] as const).map((type) => loadSession(race.id, type)))
+
 /** The league table is the one source for totals: it includes catch-up points and season picks. */
 async function loadTotals(userId: string | undefined): Promise<LeagueTotal[]> {
   const mine = await getMyLeagues()
@@ -90,17 +118,11 @@ async function loadHistory(userId: string | undefined, raceId: string | undefine
   const [leagues, drivers, rounds] = await Promise.all([
     loadTotals(userId).catch(() => null),
     getDrivers().catch(() => []),
-    Promise.all(past.map(async (race): Promise<Round> => {
-      const [prediction, results] = await Promise.allSettled([getPrediction(race.id), getRaceResults(race.id)])
-      return {
-        race,
-        prediction: prediction.status === 'fulfilled' ? prediction.value : null,
-        results: results.status === 'fulfilled' ? results.value : [],
-        predictionFailed: prediction.status === 'rejected',
-        resultsFailed: results.status === 'rejected',
-        scores: (scores ?? []).filter(s => s.raceId === race.id),
-      }
-    })),
+    Promise.all(past.map(async (race): Promise<Round> => ({
+      race,
+      sessions: await loadSessions(race),
+      scores: (scores ?? []).filter(s => s.raceId === race.id),
+    }))),
   ])
   return {
     // Newest first: the last race is the one people come to check.
@@ -231,9 +253,10 @@ function RoundRow({ round, history, open, first, onToggle }: {
 }) {
   const { colors: c } = useTheme()
   const t = useT()
-  const { race, prediction, results, scores, predictionFailed, resultsFailed } = round
+  const { race, sessions, scores } = round
+  const predicted = sessions.some(s => s.prediction)
+  const predictionFailed = sessions.some(s => s.predictionFailed)
   const { leagues, driverNames, scoresState } = history
-  const exact = exactCount(prediction, results)
 
   // One prediction, scored by each league's rules: a range when they differ.
   const values = pointsByLeague(scores)
@@ -244,12 +267,16 @@ function RoundRow({ round, history, open, first, onToggle }: {
       : t('history.pointsRange', { from: signed(min), to: signed(max) })
   const noPoints = scoresState === 'failed' || predictionFailed ? t('history.pointsUnavailable')
     : scoresState === 'no-leagues' ? t('history.noLeague')
-      : prediction ? t('history.notScored') : t('history.noPoints')
+      : predicted ? t('history.notScored') : t('history.noPoints')
   const summary = [
     date.format(new Date(race.raceDateTime)),
-    !prediction && !predictionFailed ? t('history.noPrediction')
-      : prediction && exact !== null ? t('history.exact', { count: exact, total: prediction.rankedDriverCodes.length })
-        : null,
+    !predicted && !predictionFailed ? t('history.noPrediction') : null,
+    ...sessions.map(({ type, prediction, results }) => {
+      const exact = exactCount(prediction, results)
+      return prediction && exact !== null
+        ? t(type === 'SPRINT' ? 'history.sprintExact' : 'history.exact', { count: exact, total: prediction.rankedDriverCodes.length })
+        : null
+    }),
     // Breaks only between the parts, never inside "7 of 10 exact".
   ].flatMap(part => (part ? [part.replaceAll(' ', '\u00a0')] : [])).join('\u00a0· ')
 
@@ -287,20 +314,24 @@ function RoundRow({ round, history, open, first, onToggle }: {
               <PointsBreakdown scores={scores} leagues={leagues} />
             </View>
           )}
-          <View>
-            <SectionLabel>{t(prediction ? 'history.pickVsResult' : 'history.result')}</SectionLabel>
-            {predictionFailed || resultsFailed ? (
-              <Text style={[styles.body, { color: c.textSecondary }]}>
-                {t(predictionFailed ? 'history.predictionError' : 'history.resultsError')}
-              </Text>
-            ) : results.length === 0 ? (
-              <Text style={[styles.body, { color: c.textSecondary }]}>{t('history.noResults')}</Text>
-            ) : prediction ? (
-              <Comparison prediction={prediction} results={results} driverNames={driverNames} />
-            ) : (
-              <ResultList results={results} driverNames={driverNames} />
-            )}
-          </View>
+          {sessions.filter(hasContent).map(({ type, prediction, results, predictionFailed, resultsFailed }) => (
+            <View key={type}>
+              <SectionLabel>
+                {t(prediction ? 'history.pickVsResult' : 'history.result', { session: race.sprintWeekend ? type : 'only' })}
+              </SectionLabel>
+              {predictionFailed || resultsFailed ? (
+                <Text style={[styles.body, { color: c.textSecondary }]}>
+                  {t(predictionFailed ? 'history.predictionError' : 'history.resultsError')}
+                </Text>
+              ) : results.length === 0 ? (
+                <Text style={[styles.body, { color: c.textSecondary }]}>{t('history.noResults')}</Text>
+              ) : prediction ? (
+                <Comparison prediction={prediction} results={results} driverNames={driverNames} />
+              ) : (
+                <ResultList results={results} driverNames={driverNames} />
+              )}
+            </View>
+          ))}
         </View>
       )}
     </View>

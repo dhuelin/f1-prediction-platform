@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
@@ -18,7 +18,8 @@ import RaceReportCard from '@/components/RaceReportCard'
 import SeasonPicksCard from '@/components/SeasonPicksCard'
 import WeekendSchedule from '@/components/WeekendSchedule'
 import { getLastRound } from '@/api/scoring'
-import type { League, Prediction, Race, RoundReport } from '@/api/types'
+import { predictSessions, type PredictSession } from '@/lib/weekend'
+import type { League, Prediction, Race, RoundReport, SessionType } from '@/api/types'
 import { useT } from '@/i18n'
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'Home'>
@@ -37,13 +38,21 @@ interface LeagueSnapshot {
   lastRound: number | null
 }
 
-type PredictionStatus = 'saved' | 'none' | 'error'
+/** One session's prediction as the server has it; `failed` when it couldn't be loaded. */
+interface SessionPrediction {
+  prediction: Prediction | null
+  failed: boolean
+}
+type WeekendPredictions = Partial<Record<SessionType, SessionPrediction>>
+
+/** Which session a text names; 'only' on a weekend without a sprint, where it just says "prediction". */
+type SessionLabel = SessionType | 'only'
 
 const DAY = 86_400_000
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /** Days, hours, minutes and seconds until the lock; ticks every second. */
-function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: () => void }) {
+function LockCountdown({ targetIso, session, onExpire }: { targetIso: string; session: SessionLabel; onExpire: () => void }) {
   const t = useT()
   const target = new Date(targetIso).getTime()
   const [left, setLeft] = useState(() => Math.max(0, target - Date.now()))
@@ -73,9 +82,9 @@ function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: (
     <View
       accessible
       accessibilityRole="timer"
-      accessibilityLabel={t('home.countdownLabel', { days, hours, minutes })}
+      accessibilityLabel={t('home.countdownLabel', { days, hours, minutes, session })}
     >
-      <Text style={styles.heroLabel}>{t('home.locksIn')}</Text>
+      <Text style={styles.heroLabel}>{t('home.locksIn', { session })}</Text>
       <View style={styles.tiles}>
         {tiles.map(([value, label]) => (
           <View key={label} style={styles.tile}>
@@ -90,6 +99,54 @@ function LockCountdown({ targetIso, onExpire }: { targetIso: string; onExpire: (
   )
 }
 
+/** One session's prediction: saved, still to make, or missed. */
+function SessionStatus({ race, type, prediction, open, next, onPredict }: {
+  race: Race
+  type: SessionType
+  prediction: Prediction | null
+  open: boolean
+  /** The first session still to predict: it gets the red button. */
+  next: boolean
+  onPredict: () => void
+}) {
+  const t = useT()
+  const session: SessionLabel = race.sprintWeekend ? type : 'only'
+  if (!prediction && !race.sprintWeekend) {
+    return open
+      ? <Button label={t('home.predictNow')} onPress={onPredict} fullWidth />
+      : <Text style={styles.heroBody}>{t('home.noPredictionLocked')}</Text>
+  }
+  return (
+    <View style={styles.savedRow}>
+      {prediction && <Icon name="check" color={colors.success} size={20} />}
+      <View style={{ flex: 1 }}>
+        <Text style={styles.savedTitle}>
+          {prediction ? t('home.predictionSaved', { session }) : t(open ? 'home.notPredicted' : 'home.missed', { session })}
+        </Text>
+        {prediction && <Text style={styles.savedSub}>{t('home.topRanked', { count: prediction.rankedDriverCodes.length })}</Text>}
+      </View>
+      {open ? (
+        <Pressable
+          onPress={onPredict}
+          accessibilityRole="button"
+          accessibilityLabel={race.sprintWeekend ? t(prediction ? 'home.editA11y' : 'home.predictA11y', { session }) : undefined}
+          style={({ pressed }) => [
+            styles.heroOutline,
+            next && styles.heroPrimary,
+            pressed && (next ? { opacity: 0.7 } : { backgroundColor: colors.surface3 }),
+          ]}
+        >
+          <Text style={[styles.heroOutlineText, next && { color: '#fff' }]}>{t(prediction ? 'home.edit' : 'home.predict')}</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.lockedPill}>
+          <Text style={styles.lockedPillText}>{t('home.locked')}</Text>
+        </View>
+      )}
+    </View>
+  )
+}
+
 export default function HomeScreen() {
   const { colors: c } = useTheme()
   const t = useT()
@@ -98,8 +155,7 @@ export default function HomeScreen() {
   const [nextRace, setNextRace] = useState<Race | null>(null)
   /** The race running now, if any (#181). /f1/races/next skips started races. */
   const [liveRace, setLiveRace] = useState<Race | null>(null)
-  const [prediction, setPrediction] = useState<Prediction | null>(null)
-  const [predictionStatus, setPredictionStatus] = useState<PredictionStatus>('none')
+  const [predictions, setPredictions] = useState<WeekendPredictions>({})
   const [snapshots, setSnapshots] = useState<LeagueSnapshot[]>([])
   /** All of them, for the race report; the list below shows three. */
   const [leagues, setLeagues] = useState<League[]>([])
@@ -113,7 +169,8 @@ export default function HomeScreen() {
   /** A load has succeeded, so there is something to keep. */
   const shown = useRef(false)
   const [error, setError] = useState(false)
-  const [lockPassed, setLockPassed] = useState(false)
+  // Drawn again when a countdown ends, so its button disappears without a reload.
+  const [, onLockExpired] = useReducer((n: number) => n + 1, 0)
 
   /** `quiet`: coming back to the screen, when a dropped connection keeps what is shown. */
   const load = async (quiet = false) => {
@@ -128,30 +185,21 @@ export default function HomeScreen() {
       // getNextRace() answers null on any failure, so offline looks like "no race":
       // with the calendar gone too, treat it as a load error.
       if (!race && !calendar) throw new Error('offline')
+      const sessions = await Promise.all((race ? predictSessions(race) : []).map(async ({ type }) => {
+        const state = await getPrediction(race!.id, type)
+          .then((p): SessionPrediction => ({ prediction: p && p.rankedDriverCodes.length > 0 ? p : null, failed: false }))
+          .catch((): SessionPrediction => ({ prediction: null, failed: true }))
+        return [type, state] as const
+      }))
+      // Together with the race: never one race with the other's predictions.
+      setPredictions(Object.fromEntries(sessions))
       setNextRace(race)
-      setLockPassed(race ? new Date(race.qualifyingDateTime).getTime() <= Date.now() : false)
       setRaces(calendar?.races ?? [])
       setReport(lastRound.report)
       setLeagues(myLeagues)
       // Without the calendar the report can't name its race.
       setReportFailed(lastRound.failed || (lastRound.report !== null && calendar === null))
       setLiveRace(calendar?.races.find((r) => r.status === 'live') ?? null)
-
-      if (!race) {
-        setPrediction(null)
-        setPredictionStatus('none')
-      } else {
-        try {
-          const p = await getPrediction(race.id)
-          setPrediction(p)
-          setPredictionStatus(p && p.rankedDriverCodes.length > 0 ? 'saved' : 'none')
-          // The server's lock wins over the device clock.
-          if (p?.locked) setLockPassed(true)
-        } catch {
-          setPrediction(null)
-          setPredictionStatus('error')
-        }
-      }
 
       const snaps = await Promise.all(
         myLeagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
@@ -205,10 +253,9 @@ export default function HomeScreen() {
   }, []))
   const refresh = () => { setRefreshing(true); load() }
 
-  const onLockExpired = useCallback(() => setLockPassed(true), [])
-
   const tabs = navigation.getParent() as { navigate: (name: string, params?: object) => void } | undefined
-  const openPredict = () => tabs?.navigate('Predict')
+  const openPredict = (session: SessionType, raceId: string) =>
+    tabs?.navigate('Predict', { screen: 'PredictHome', params: { session, raceId, at: Date.now() } })
   const openLeagues = () => tabs?.navigate('LeaguesTab')
   const browseLeagues = () => tabs?.navigate('LeaguesTab', { screen: 'BrowseLeagues', initial: false })
   const openLeague = (league: League) =>
@@ -230,7 +277,13 @@ export default function HomeScreen() {
   if (loading) return <Loader />
 
   const heroRace = liveRace ?? nextRace
-  const canPredict = !!nextRace && !liveRace && !lockPassed
+  const sessions = heroRace ? predictSessions(heroRace) : []
+  // The server's lock wins over the device clock.
+  const isOpen = (s: PredictSession) =>
+    new Date(s.locksAt).getTime() > Date.now() && !predictions[s.type]?.prediction?.locked
+  // The countdown runs to the next lock; on a sprint weekend that is the sprint's first.
+  const nextLock = sessions.find(isOpen)
+  const toPredict = sessions.find(s => isOpen(s) && !predictions[s.type]?.failed && !predictions[s.type]?.prediction)
 
   return (
     <ScreenWrapper scrollable padded onRefresh={refresh} refreshing={refreshing}>
@@ -275,13 +328,18 @@ export default function HomeScreen() {
           <View style={{ marginTop: spacing.lg }}>
             {liveRace ? (
               <Text style={styles.heroBody}>{t('home.liveBody')}</Text>
-            ) : lockPassed ? (
+            ) : nextLock ? (
+              <LockCountdown
+                key={nextLock.type}
+                targetIso={nextLock.locksAt}
+                session={heroRace.sprintWeekend ? nextLock.type : 'only'}
+                onExpire={onLockExpired}
+              />
+            ) : (
               <View style={styles.lockedRow}>
                 <Icon name="lock" color={colors.warning} size={20} />
                 <Text style={styles.heroBody}>{t('home.lockedBody')}</Text>
               </View>
-            ) : (
-              <LockCountdown targetIso={heroRace.qualifyingDateTime} onExpire={onLockExpired} />
             )}
           </View>
 
@@ -292,42 +350,31 @@ export default function HomeScreen() {
                 onPress={() => navigation.navigate('LiveRace', { raceId: liveRace.id, raceNumber: liveRace.round })}
                 fullWidth
               />
-            ) : predictionStatus === 'error' ? (
-              <View style={styles.savedRow}>
-                <Text accessibilityRole="alert" style={[styles.heroBody, { flex: 1 }]}>{t('home.predictionError')}</Text>
-                <Pressable
-                  onPress={() => { setLoading(true); load() }}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
-                >
-                  <Text style={styles.heroOutlineText}>{t('common.retry')}</Text>
-                </Pressable>
-              </View>
-            ) : predictionStatus === 'saved' ? (
-              <View style={styles.savedRow}>
-                <Icon name="check" color={colors.success} size={20} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.savedTitle}>{t('home.predictionSaved')}</Text>
-                  <Text style={styles.savedSub}>{t('home.topRanked', { count: prediction?.rankedDriverCodes.length ?? 0 })}</Text>
-                </View>
-                {canPredict ? (
-                  <Pressable
-                    onPress={openPredict}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
-                  >
-                    <Text style={styles.heroOutlineText}>{t('home.edit')}</Text>
-                  </Pressable>
-                ) : (
-                  <View style={styles.lockedPill}>
-                    <Text style={styles.lockedPillText}>{t('home.locked')}</Text>
-                  </View>
-                )}
-              </View>
-            ) : canPredict ? (
-              <Button label={t('home.predictNow')} onPress={openPredict} fullWidth />
             ) : (
-              <Text style={styles.heroBody}>{t('home.noPredictionLocked')}</Text>
+              <View style={{ gap: spacing.md }}>
+                {sessions.map(s => predictions[s.type]?.failed ? (
+                  <View key={s.type} style={styles.savedRow}>
+                    <Text accessibilityRole="alert" style={[styles.heroBody, { flex: 1 }]}>{t('home.predictionError', { session: heroRace.sprintWeekend ? s.type : 'only' })}</Text>
+                    <Pressable
+                      onPress={() => { setLoading(true); load() }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
+                    >
+                      <Text style={styles.heroOutlineText}>{t('common.retry')}</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <SessionStatus
+                    key={s.type}
+                    race={heroRace}
+                    type={s.type}
+                    prediction={predictions[s.type]?.prediction ?? null}
+                    open={isOpen(s)}
+                    next={s === toPredict}
+                    onPredict={() => openPredict(s.type, heroRace.id)}
+                  />
+                ))}
+              </View>
             )}
           </View>
 
@@ -439,6 +486,7 @@ const styles = StyleSheet.create({
     minHeight: 44, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1,
     borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center',
   },
+  heroPrimary: { backgroundColor: colors.primary, borderColor: colors.primary },
   heroOutlineText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
 
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm, paddingHorizontal: 4 },

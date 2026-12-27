@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { haptics } from '@/lib/haptics'
+import { nextToLock } from '@/lib/weekend'
 import { askForPushAfterPrediction } from '@/notifications/push'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useReload } from '@/hooks/useReload'
@@ -157,7 +158,13 @@ export default function PredictScreen() {
   // Grand Prix or sprint. The sprint only exists on a sprint weekend; the ref
   // lets load() read the choice without being re-created for it.
   const [session, setSession] = useState<SessionType>('RACE')
-  const sessionRef = useRef<SessionType>('RACE')
+  // The session asked for by the player, Home or a reminder, and for which race
+  // (null: whichever is next). Without one, the session that locks next opens.
+  const chosen = useRef<{ session: SessionType; raceId: string | null } | null>(null)
+  /** The session on screen, for load() and the lock. */
+  const shownRef = useRef<SessionType>('RACE')
+  /** Picks were just closed by the lock: the next reload stays, so its message is read. */
+  const stay = useRef(false)
   // Leagues that score sprints (null = some configs didn't load).
   const [sprintLeagueCount, setSprintLeagueCount] = useState<number | null>(null)
   // Each league's rules, for "How points work".
@@ -226,13 +233,25 @@ export default function PredictScreen() {
         const nums = bal.flatMap(b => (b.status === 'fulfilled' ? [b.value] : []))
         lowestBalance = nums.length === l.length ? Math.min(...nums) : null
       }
-      const st: SessionType = r?.sprintWeekend ? sessionRef.current : 'RACE'
+      let st: SessionType = 'RACE'
+      if (r?.sprintWeekend) {
+        const next = nextToLock(r)
+        const choice = chosen.current
+        // A choice made for another weekend says nothing about this one. Coming back
+        // to the tab, one that has locked gives way to the session still open.
+        const otherRace = choice !== null && choice.raceId !== null && choice.raceId !== r.id
+        const lockedNow = choice?.session === 'SPRINT' && next?.type === 'RACE'
+        if (otherRace || (keep && lockedNow && !stay.current)) chosen.current = null
+        stay.current = false
+        if (chosen.current) chosen.current.raceId = r.id
+        st = chosen.current?.session ?? next?.type ?? 'RACE'
+      }
       const existing = r ? await getPrediction(r.id, st) : null
       const existingBets = r && existing ? await getBets(r.id, st) : []
       if (stale()) return
 
       // Everything at once: a quiet reload must not show half of the new state.
-      if (keep && raceRef.current !== r?.id) setNotice(null)
+      if (keep && (raceRef.current !== r?.id || shownRef.current !== st)) setNotice(null)
       raceRef.current = r?.id ?? null
       dirty.current = false
       setLoadError(null)
@@ -251,6 +270,7 @@ export default function PredictScreen() {
       setEnabledBets(types)
       setSprintLeagueCount(ok.length === l.length ? ok.filter(x => x.sprintScoringEnabled).length : null)
       setBalance(lowestBalance)
+      shownRef.current = st
       setSession(st)
       setHasPrediction(existing !== null)
       setIsLocked(existing?.locked ?? false)
@@ -268,10 +288,15 @@ export default function PredictScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
 
-  const switchSession = (next: SessionType) => {
-    if (next === session || saving) return
+  const switchSession = (next: SessionType, raceId: string | null = raceRef.current) => {
+    if (saving) return
+    // Already on screen. During a first load `session` isn't known yet, so that one starts over.
+    if (next === session && !spinning.current && (raceId === null || raceId === raceRef.current)) {
+      chosen.current = { session: next, raceId }
+      return
+    }
     const go = () => {
-      sessionRef.current = next
+      chosen.current = { session: next, raceId }
       dirty.current = false
       void load()
     }
@@ -293,6 +318,8 @@ export default function PredictScreen() {
     if (dirty.current) {
       dirty.current = false
       setNotice(t('predict.closedUnsaved'))
+      chosen.current = { session: shownRef.current, raceId: raceRef.current }
+      stay.current = true
     }
   }, [t])
   useReload(useCallback(() => {
@@ -300,14 +327,15 @@ export default function PredictScreen() {
     if (!dirty.current) void load(true)
   }, [load, closeAtLock]))
 
-  // A reminder names its session: open that one, asking first when there are unsaved edits.
+  // Home and reminders name a session: open that one, asking first when there are unsaved edits.
   const { params } = useRoute<RouteProp<PredictStackParamList, 'PredictHome'>>()
   const asked = params?.session
   const askedAt = params?.at
+  const askedRace = params?.raceId ?? null
   useEffect(() => {
-    if (asked && sessionRef.current !== asked) switchSession(asked)
+    if (asked) switchSession(asked, askedRace)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asked, askedAt])
+  }, [asked, askedAt, askedRace])
 
   // Close at the lock while the screen is open: draw it again when the time comes.
   const [, redraw] = useReducer((n: number) => n + 1, 0)
@@ -445,6 +473,8 @@ export default function PredictScreen() {
       const status = apiStatus(e)
       if (status === 409) {
         dirty.current = false
+        // Stay on the session the message is about, also when the other one is open now.
+        chosen.current = { session, raceId: race.id }
         await load()
         setNotice(t('predict.conflict'))
       } else if (rankingSaved) {

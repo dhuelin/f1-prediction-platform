@@ -9,6 +9,7 @@ import { getPlayedCalendar, getRaceResults } from '@/api/f1data'
 import { getLeaguePicks } from '@/api/leagues'
 import { radius, spacing, typography } from '@/theme/tokens'
 import { useT, type MessageId } from '@/i18n'
+import { lockTime } from '@/lib/weekend'
 import type { BetType, LeaguePicks, MemberPicks, Race, SessionType } from '@/api/types'
 import type { LeagueStackParamList } from '@/navigation/AppNavigator'
 
@@ -21,8 +22,8 @@ const BET_LABELS: Record<BetType, MessageId> = {
   SC_COUNT: 'picks.bet.scCount',
 }
 
-const lockOf = (race: Race, session: SessionType) =>
-  new Date(session === 'SPRINT' ? race.sprintLockDateTime ?? race.qualifyingDateTime : race.qualifyingDateTime).getTime()
+/** When a session's predictions lock; the race start while that isn't known. */
+const lockOf = (race: Race, session: SessionType) => new Date(lockTime(race, session) ?? race.raceDateTime).getTime()
 
 const defaultSession = (race: Race): SessionType =>
   race.sprintWeekend && lockOf(race, 'RACE') > Date.now() ? 'SPRINT' : 'RACE'

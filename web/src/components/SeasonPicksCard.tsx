@@ -26,7 +26,10 @@ function putAt(values: string[], i: number, value: string): string[] {
  * Season picks (#216): the top 3 of both championships, open until the
  * opener's qualifying and scored in every league after the last race.
  */
-export function SeasonPicksCard() {
+export function SeasonPicksCard({ onLoaded }: {
+  /** The picks after each load and save; null when loading failed. Must be stable. */
+  onLoaded?: (data: SeasonPicks | null) => void
+}) {
   const t = useT()
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [reload, setReload] = useState(0)
@@ -42,12 +45,17 @@ export function SeasonPicksCard() {
       .then((data) => {
         if (cancelled) return
         setLoad({ state: 'ready', data })
+        onLoaded?.(data)
         setDrivers(data.drivers.length === 3 ? data.drivers : [...EMPTY])
         setTeams(data.constructors.length === 3 ? data.constructors : [...EMPTY])
       })
-      .catch((e) => { if (!cancelled) setLoad({ state: 'error', message: errorMessage(e) }) })
+      .catch((e) => {
+        if (cancelled) return
+        setLoad({ state: 'error', message: errorMessage(e) })
+        onLoaded?.(null)
+      })
     return () => { cancelled = true }
-  }, [reload])
+  }, [reload, onLoaded])
 
   const save = useCallback(async (season: number) => {
     setSaving(true)
@@ -55,6 +63,7 @@ export function SeasonPicksCard() {
     try {
       const data = await predictionsApi.saveSeasonPicks(season, drivers, teams)
       setLoad({ state: 'ready', data })
+      onLoaded?.(data)
       setStatus({ kind: 'saved', text: t('season.saved') })
     } catch (e) {
       const locked = (e as { response?: { status?: number } }).response?.status === 409
@@ -66,7 +75,7 @@ export function SeasonPicksCard() {
     } finally {
       setSaving(false)
     }
-  }, [drivers, teams, t])
+  }, [drivers, teams, t, onLoaded])
 
   const header = (
     <div className="flex items-center justify-between">

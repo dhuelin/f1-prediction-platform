@@ -62,8 +62,8 @@ export interface Race {
   city: string
   /** ISO-8601 date string of race start */
   raceDateTime: string
-  /** ISO-8601 date string — predictions lock at qualifying start */
-  qualifyingDateTime: string
+  /** ISO-8601 date string — predictions lock at qualifying start; null while unknown */
+  qualifyingDateTime: string | null
   round: number
   season: number
   status: RaceStatus

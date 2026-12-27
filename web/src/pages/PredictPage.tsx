@@ -24,6 +24,7 @@ import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
+import { hasLocked, lockTime } from '@/lib/weekend'
 import type { BetType, BonusBet, Driver, LeagueScoringConfig, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import { ruleFacts } from '@/lib/scoring'
 import { cn } from '@/lib/utils'
@@ -674,9 +675,12 @@ export function PredictPage() {
   }
 
   // Deadline
-  const lockIso = (isSprint ? race?.sprintLockDateTime : null) ?? race?.qualifyingDateTime ?? null
-  const secsLeft = useSecondsLeft(lockIso)
-  const deadlineExpired = secsLeft === 0
+  // Null while the time isn't known yet: open, "to be confirmed" (#381).
+  const lockIso = race ? lockTime(race, sessionType) : null
+  // Without it the page still closes when the race starts, as in hasLocked().
+  const secsToClose = useSecondsLeft(lockIso ?? race?.raceDateTime ?? null)
+  const secsLeft = lockIso ? secsToClose : null
+  const deadlineExpired = race !== null && (secsToClose === 0 || hasLocked(race, sessionType))
   const deadlineUrgent = secsLeft !== null && secsLeft > 0 && secsLeft < 3600
 
   if (loading) {
@@ -687,7 +691,7 @@ export function PredictPage() {
     )
   }
 
-  if (loadError || secsLeft === null || !lockIso) {
+  if (loadError || !race) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-6">
         <Card>
@@ -700,7 +704,7 @@ export function PredictPage() {
     )
   }
 
-  const lockText = formatLockTime(lockIso)
+  const lockText = lockIso ? formatLockTime(lockIso) : ''
 
   function betSummary(b: BonusBet): string {
     const name = (code: string) => driverMap.get(code.toUpperCase())?.name ?? code
@@ -727,7 +731,7 @@ export function PredictPage() {
   ].filter(Boolean).join(' ')
   const editing = !((isLocked || showSummary) && savedCodes)
 
-  const countdown = secsLeft >= 86400
+  const countdown = secsLeft === null ? null : secsLeft >= 86400
     ? t('predict.leftDays', { days: Math.floor(secsLeft / 86400), hours: Math.floor((secsLeft % 86400) / 3600) })
     : secsLeft >= 3600
       ? t('predict.leftHours', { hours: Math.floor(secsLeft / 3600), minutes: Math.floor((secsLeft % 3600) / 60) })
@@ -776,14 +780,14 @@ export function PredictPage() {
               {race ? t('predict.titleRound', { country: race.country, round: race.round }) : t('nav.predict')}
             </h1>
             <p className="mt-0.5 text-[13px] text-text-muted">
-              {deadlineExpired
+              {!lockIso ? t(deadlineExpired ? 'predict.lockedUnknown' : 'predict.lockUnknown', { race: race.name }) : deadlineExpired
                 ? t(isSprint ? 'predict.lockedAtSprint' : 'predict.lockedAt', { race: race?.name ?? '', time: lockText })
                 : t(isSprint ? 'predict.locksAtSprint' : 'predict.locksAt', { race: race?.name ?? '', time: lockText })}
             </p>
           </div>
           {isLocked || deadlineExpired ? (
             <Badge variant="locked">{t('home.locked')}</Badge>
-          ) : (
+          ) : secsLeft !== null && (
             <span
               className={cn(
                 'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold tabular-nums',
@@ -883,7 +887,7 @@ export function PredictPage() {
               )}
             </Card>
             <p className="text-sm text-text-secondary">
-              {isLocked || deadlineExpired ? t('home.lockedBody') : t('predict.editUntil', { time: lockText })}
+              {isLocked || deadlineExpired ? t('home.lockedBody') : lockIso ? t('predict.editUntil', { time: lockText }) : t('predict.editUntilUnknown')}
             </p>
             {!deadlineExpired && !isLocked && (
               <Button variant="primary" size="lg" className="w-full" onClick={() => { setShowSummary(false); setStep('top') }}>

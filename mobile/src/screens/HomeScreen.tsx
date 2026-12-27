@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { AccessibilityInfo, findNodeHandle, Platform, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { Emblem, Stripes, Wordmark } from '@/components/brand/Brand'
@@ -9,7 +9,7 @@ import { useAuthStore } from '@/store/authStore'
 import { getCurrentSeasonCalendar, getNextRace } from '@/api/f1data'
 import { getMembers, getMyLeagues, getStandings } from '@/api/leagues'
 import { getPrediction } from '@/api/predictions'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { HomeStackParamList } from '@/navigation/AppNavigator'
 import { colors, radius, spacing, typography } from '@/theme/tokens'
@@ -17,9 +17,11 @@ import { maybeAskForRating } from '@/review/ratingPrompt'
 import RaceReportCard from '@/components/RaceReportCard'
 import SeasonPicksCard from '@/components/SeasonPicksCard'
 import WeekendSchedule from '@/components/WeekendSchedule'
-import { getLastRound } from '@/api/scoring'
-import { predictSessions, type PredictSession } from '@/lib/weekend'
-import type { League, Prediction, Race, RoundReport, SessionType } from '@/api/types'
+import { getLastRound, getMyRaceScores } from '@/api/scoring'
+import FirstStepsCard from '@/components/FirstStepsCard'
+import { firstSteps, ownLeagues, type StepId } from '@/lib/firstSteps'
+import { hasLocked, nextToLock, predictSessions, type PredictSession } from '@/lib/weekend'
+import type { League, Prediction, Race, RoundReport, SeasonPicks, SessionType } from '@/api/types'
 import { useT } from '@/i18n'
 
 type Nav = NativeStackNavigationProp<HomeStackParamList, 'Home'>
@@ -162,6 +164,10 @@ export default function HomeScreen() {
   const [report, setReport] = useState<RoundReport | null>(null)
   const [reportFailed, setReportFailed] = useState(false)
   const [races, setRaces] = useState<Race[]>([])
+  /** Undefined while loading, null when it failed: the first steps then do without. */
+  const [season, setSeason] = useState<SeasonPicks | null | undefined>(undefined)
+  /** Whether the player has a scored race; null until known. */
+  const [played, setPlayed] = useState<boolean | null>(null)
   const [leaguesFailed, setLeaguesFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -176,11 +182,12 @@ export default function HomeScreen() {
   const load = async (quiet = false) => {
     try {
       setLeaguesFailed(false)
-      const [race, myLeagues, calendar, lastRound] = await Promise.all([
+      const [race, myLeagues, calendar, lastRound, scores] = await Promise.all([
         getNextRace(),
         getMyLeagues().catch(() => { setLeaguesFailed(true); return [] as League[] }),
         getCurrentSeasonCalendar().catch(() => null),
         getLastRound().then((r) => ({ failed: false, report: r })).catch(() => ({ failed: true, report: null })),
+        getMyRaceScores().catch(() => null),
       ])
       // getNextRace() answers null on any failure, so offline looks like "no race":
       // with the calendar gone too, treat it as a load error.
@@ -195,6 +202,7 @@ export default function HomeScreen() {
       setPredictions(Object.fromEntries(sessions))
       setNextRace(race)
       setRaces(calendar?.races ?? [])
+      setPlayed(scores === null ? null : scores.length > 0)
       setReport(lastRound.report)
       setLeagues(myLeagues)
       // Without the calendar the report can't name its race.
@@ -274,19 +282,49 @@ export default function HomeScreen() {
     return t('home.leadingBy', { points: s.leadBy })
   }
 
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  const seasonY = useRef(0)
+  const seasonBox = useRef<React.ComponentRef<typeof View>>(null)
+  const showSeasonPicks = () => {
+    scroll.current?.scrollTo({ y: seasonY.current, animated: true })
+    const node = Platform.OS === 'web' ? null : findNodeHandle(seasonBox.current)
+    if (node) AccessibilityInfo.setAccessibilityFocus(node)
+  }
+  // From Predict without a race: once the cards above have their height.
+  const { params } = useRoute<RouteProp<HomeStackParamList, 'Home'>>()
+  const settled = !loading && season !== undefined
+  const scrolledFor = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    // Once per request: a retry must not jump here again.
+    if (params?.section !== 'seasonPicks' || !settled || scrolledFor.current === params.at) return
+    const timer = setTimeout(() => { scrolledFor.current = params.at; showSeasonPicks() }, 100)
+    return () => clearTimeout(timer)
+  }, [params?.section, params?.at, settled])
+
   if (loading) return <Loader />
 
   const heroRace = liveRace ?? nextRace
   const sessions = heroRace ? predictSessions(heroRace) : []
   // The server's lock wins over the device clock.
   const isOpen = (s: PredictSession) =>
-    new Date(s.locksAt).getTime() > Date.now() && !predictions[s.type]?.prediction?.locked
+    heroRace !== null && !hasLocked(heroRace, s.type) && !predictions[s.type]?.prediction?.locked
   // The countdown runs to the next lock; on a sprint weekend that is the sprint's first.
   const nextLock = sessions.find(isOpen)
+  const steps = season !== undefined && played !== null && !leaguesFailed && !error
+    && !Object.values(predictions).some(p => p.failed)
+    ? firstSteps({ race: nextRace, predicted: Object.values(predictions).some(p => p.prediction), season, leagues, played })
+    : null
+  const own = ownLeagues(leagues)[0]
+  const openStep = (id: StepId) => {
+    if (id === 'predict' && nextRace) openPredict(nextToLock(nextRace)?.type ?? 'RACE', nextRace.id)
+    else if (id === 'season') showSeasonPicks()
+    else if (id === 'league') openLeagues()
+    else if (id === 'invite' && own) openLeague(own)
+  }
   const toPredict = sessions.find(s => isOpen(s) && !predictions[s.type]?.failed && !predictions[s.type]?.prediction)
 
   return (
-    <ScreenWrapper scrollable padded onRefresh={refresh} refreshing={refreshing}>
+    <ScreenWrapper scrollRef={scroll} scrollable padded onRefresh={refresh} refreshing={refreshing}>
       <View style={styles.brandRow}>
         <Emblem size={36} />
         <Wordmark height={20} />
@@ -328,7 +366,9 @@ export default function HomeScreen() {
           <View style={{ marginTop: spacing.lg }}>
             {liveRace ? (
               <Text style={styles.heroBody}>{t('home.liveBody')}</Text>
-            ) : nextLock ? (
+            ) : nextLock && !nextLock.locksAt ? (
+              <Text style={styles.heroBody}>{t('home.lockUnknown')}</Text>
+            ) : nextLock?.locksAt ? (
               <LockCountdown
                 key={nextLock.type}
                 targetIso={nextLock.locksAt}
@@ -382,6 +422,12 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {steps && (
+        <View style={{ marginTop: spacing.md }}>
+          <FirstStepsCard steps={steps} country={nextRace?.country ?? ''} hasLeague={own !== undefined} onStep={openStep} />
+        </View>
+      )}
+
       {!error && (
         <RaceReportCard
           report={report}
@@ -393,8 +439,8 @@ export default function HomeScreen() {
         />
       )}
 
-      <View style={{ marginTop: spacing.md }}>
-        <SeasonPicksCard />
+      <View ref={seasonBox} style={{ marginTop: spacing.md }} onLayout={e => { seasonY.current = e.nativeEvent.layout.y }}>
+        <SeasonPicksCard onLoaded={setSeason} />
       </View>
 
       <View style={styles.sectionHead}>

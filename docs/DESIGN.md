@@ -27,6 +27,7 @@ translation glossary ([LOCALISATION.md](LOCALISATION.md)).
 | **Standings** | The league table, by points | Leaderboard, ranking |
 | **Last round** | The latest scored round: a player's points in it ("+12 last round") and the places it moved them (arrow and number) | Previous race, form, delta |
 | **Race report** | The Home card about the last round: your points, league average and best, best pick | Recap, summary |
+| **First steps** | The Home card for new players: predict, season picks, league, invite; gone when all are done | Onboarding, checklist, getting started |
 | **Weekend schedule** | The session times under the countdown on Home: sprint qualifying, sprint, qualifying, Grand Prix | Timetable, sessions |
 | **Points** / **pts** | What a player scores; "pts" next to a number | Score (as a unit) |
 | **Catch-up points** | Points a late joiner starts with | Bonus points, handicap |

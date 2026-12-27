@@ -1,7 +1,7 @@
-import React, { useEffect, useReducer, useState } from 'react'
+import React, { useEffect, useReducer, useRef, useState } from 'react'
 import { formatDate } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Icon } from '@/components/ui/Icon'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -18,8 +18,11 @@ import * as leaguesApi from '@/api/leagues'
 import { RaceReportCard } from '@/components/RaceReportCard'
 import { SeasonPicksCard } from '@/components/SeasonPicksCard'
 import { WeekendSchedule } from '@/components/WeekendSchedule'
-import { predictSessions, type PredictSession } from '@/lib/weekend'
-import type { Race, Prediction, League, SessionType } from '@/api/types'
+import { FirstStepsCard } from '@/components/FirstStepsCard'
+import { getMyRaceScores } from '@/api/scoring'
+import { firstSteps } from '@/lib/firstSteps'
+import { hasLocked, predictSessions, type PredictSession } from '@/lib/weekend'
+import type { Race, Prediction, League, SeasonPicks, SessionType } from '@/api/types'
 
 // ---------------------------------------------------------------------------
 // Countdown hook
@@ -267,7 +270,9 @@ function RaceHero({
         race.sprintWeekend && 'lg:mt-12')}>
         {live ? (
           <p className="max-w-sm text-sm text-text-secondary">{t('home.liveBody')}</p>
-        ) : nextLock ? (
+        ) : nextLock && !nextLock.locksAt ? (
+          <p className="text-sm text-text-secondary">{t('home.lockUnknown')}</p>
+        ) : nextLock?.locksAt ? (
           <LockCountdown
             key={nextLock.type}
             targetIso={nextLock.locksAt}
@@ -371,7 +376,47 @@ export function HomePage() {
   // Drawn again when a countdown ends, so its button disappears without a reload.
   const [, handleLockExpired] = useReducer((n: number) => n + 1, 0)
   const isOpen = (s: PredictSession) =>
-    new Date(s.locksAt).getTime() > Date.now() && !predictions?.[s.type]?.prediction?.locked
+    nextRace !== null && !hasLocked(nextRace, s.type) && !predictions?.[s.type]?.prediction?.locked
+
+  /** Undefined while loading, null when it failed: the first steps then do without. */
+  const [season, setSeason] = useState<SeasonPicks | null | undefined>(undefined)
+  /** Whether the player has a scored race; null until known. */
+  const [played, setPlayed] = useState<boolean | null>(null)
+  const [scoresAsked, setScoresAsked] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    getMyRaceScores()
+      .then((s) => { if (!cancelled) setPlayed(s.length > 0) })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setScoresAsked(true) })
+    return () => { cancelled = true }
+  }, [])
+  const ready = upcoming.state === 'ready' && leagues.state === 'ready' && season !== undefined && played !== null
+    && (nextRace === null || (predictions !== null && !Object.values(predictions).some((p) => p.failed)))
+  const steps = ready && leagues.state === 'ready' ? firstSteps({
+    race: nextRace,
+    predicted: Object.values(predictions ?? {}).some((p) => p.prediction),
+    season: season ?? null,
+    leagues: leagues.data,
+    played: played === true,
+  }) : null
+
+  const seasonRef = useRef<HTMLDivElement>(null)
+  const showSeasonPicks = () => {
+    seasonRef.current?.scrollIntoView({ block: 'start' })
+    seasonRef.current?.focus({ preventScroll: true })
+  }
+  // /#season-picks, from Predict without a race: once what is above the card has its height.
+  const { hash, key: visit } = useLocation()
+  const scrolledFor = useRef<string | null>(null)
+  const settled = season !== undefined && scoresAsked && upcoming.state !== 'loading' && leagues.state !== 'loading'
+    && (nextRace === null || predictions !== null)
+  useEffect(() => {
+    // Once per visit: a retry further up must not jump here again.
+    if (hash !== '#season-picks' || !settled || scrolledFor.current === visit) return
+    scrolledFor.current = visit
+    showSeasonPicks()
+  }, [hash, visit, settled])
 
   // Calendar: next race, the strip, and the race report's round.
   useEffect(() => {
@@ -491,13 +536,18 @@ export function HomePage() {
               onRetryPrediction={() => setPredictionReload((n) => n + 1)}
             />
           )}
+          {steps && leagues.state === 'ready' && (
+            <FirstStepsCard steps={steps} race={nextRace} leagues={leagues.data} onSeasonPicks={showSeasonPicks} />
+          )}
           {upcoming.state !== 'error' && leagues.state !== 'error' && (
             <RaceReportCard
               races={upcoming.state === 'ready' ? races : null}
               leagues={leagues.state === 'ready' ? leagues.data : null}
             />
           )}
-          <SeasonPicksCard />
+          <div ref={seasonRef} tabIndex={-1} role="group" aria-label={t('season.title')} className="scroll-mt-20 focus:outline-none">
+            <SeasonPicksCard onLoaded={setSeason} />
+          </div>
         </div>
 
         <div className="space-y-3 lg:col-span-4">

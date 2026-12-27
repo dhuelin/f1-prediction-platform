@@ -30,7 +30,8 @@ export type AppTabParamList = {
 }
 
 export type HomeStackParamList = {
-  Home: undefined
+  /** `section` scrolls to that card; `at` makes a second request a new one. */
+  Home: { section?: 'seasonPicks'; at?: number } | undefined
   LiveRace: {
     raceId: string
     leagueId?: string

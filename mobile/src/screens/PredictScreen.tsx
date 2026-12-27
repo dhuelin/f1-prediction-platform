@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { haptics } from '@/lib/haptics'
-import { nextToLock } from '@/lib/weekend'
+import { hasLocked, lockTime, nextToLock } from '@/lib/weekend'
 import { askForPushAfterPrediction } from '@/notifications/push'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useReload } from '@/hooks/useReload'
@@ -339,7 +339,8 @@ export default function PredictScreen() {
 
   // Close at the lock while the screen is open: draw it again when the time comes.
   const [, redraw] = useReducer((n: number) => n + 1, 0)
-  const lockAt = race ? (session === 'SPRINT' ? race.sprintLockDateTime : null) ?? race.qualifyingDateTime : null
+  // Without a known lock time it stays open until the race starts, as in hasLocked().
+  const lockAt = race ? lockTime(race, session) ?? race.raceDateTime : null
   lockRef.current = lockAt ? new Date(lockAt).getTime() : null
   useEffect(() => {
     if (!lockAt) return
@@ -537,6 +538,10 @@ export default function PredictScreen() {
 
   // Pull to refresh, except while editing: a reload would throw the edits away.
   const [refreshing, setRefreshing] = useState(false)
+  const openSeasonPicks = () =>
+    (navigation.getParent() as { navigate: (name: string, params?: object) => void } | undefined)
+      ?.navigate('HomeTab', { screen: 'Home', params: { section: 'seasonPicks', at: Date.now() } })
+
   const refreshControl = useRefreshControl(
     dirty.current ? undefined : () => { setRefreshing(true); void load().finally(() => setRefreshing(false)) },
     refreshing,
@@ -551,13 +556,14 @@ export default function PredictScreen() {
     </View>
   ) : null
 
-  const stateScreen = (title: string, body: string, retry?: () => void) => (
+  const stateScreen = (title: string, body: string, retry?: () => void, action?: React.ReactNode) => (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.container, { backgroundColor: c.background }]}>
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.emptyState} refreshControl={refreshControl}>
         <Card style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
           <Text style={[styles.emptyTitle, { color: c.textPrimary }]}>{title}</Text>
           <Text style={[styles.body, { color: c.textSecondary, textAlign: 'center' }]}>{body}</Text>
           {retry && <Button label={t('common.retry')} variant="outline" onPress={retry} style={{ marginTop: spacing.md }} />}
+          {action}
         </Card>
       </ScrollView>
     </SafeAreaView>
@@ -565,15 +571,19 @@ export default function PredictScreen() {
 
   if (loadError) return stateScreen(t('predict.loadErrorTitle'), loadError, () => void load())
   if (leagues.length === 0) return stateScreen(t('predict.noLeagueTitle'), t('predict.noLeagueBody'))
-  if (!race) return stateScreen(t('predict.offSeasonTitle'), t('predict.offSeasonBody'))
+  if (!race) {
+    return stateScreen(t('predict.offSeasonTitle'), t('predict.offSeasonBody'), undefined, (
+      <Button label={t('home.seasonPicksLink')} variant="outline" onPress={openSeasonPicks} style={{ marginTop: spacing.md }} />
+    ))
+  }
 
   const isSprint = session === 'SPRINT'
-  const lockIso = (isSprint ? race.sprintLockDateTime : null) ?? race.qualifyingDateTime
-  const lockMs = new Date(lockIso).getTime() - Date.now()
-  const closed = lockMs <= 0
-  const lockText = formatLockTime(lockIso)
+  const lockIso = lockTime(race, session)
+  const lockMs = lockIso ? new Date(lockIso).getTime() - Date.now() : Infinity
+  const closed = hasLocked(race, session)
+  const lockText = lockIso ? formatLockTime(lockIso) : ''
   const soon = !closed && lockMs < 3600_000
-  const lockLine = closed
+  const lockLine = !lockIso ? t(closed ? 'predict.lockedUnknown' : 'predict.lockUnknown', { race: race.name }) : closed
     ? t(isSprint ? 'predict.lockedAtSprint' : 'predict.lockedAt', { race: race.name, time: lockText })
     : t(isSprint ? 'predict.locksAtSprint' : 'predict.locksAt', { race: race.name, time: lockText, left: formatRelative(lockMs) })
   const leagueLine = isSprint
@@ -720,7 +730,7 @@ export default function PredictScreen() {
           </View>
           {!isLocked && !closed && (
             <View style={styles.section}>
-              <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{t('predict.editUntil', { time: lockText })}</Text>
+              <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{lockIso ? t('predict.editUntil', { time: lockText }) : t('predict.editUntilUnknown')}</Text>
               <Button label={t('predict.edit')} variant="outline" onPress={() => { edits.current += 1; setShowSummary(false); setNotice(null); setStep('top') }} fullWidth />
             </View>
           )}

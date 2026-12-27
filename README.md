@@ -196,7 +196,7 @@ eas build --platform ios --profile development
 eas build --platform all --profile production --auto-submit
 ```
 
-Store builds run in GitHub Actions without EAS: `release-ios.yml` (TestFlight) and `release-android.yml` (Play internal track), on `v*.*.*` tags or a manual run.
+Store builds run in GitHub Actions without EAS: `release-ios.yml` (TestFlight) and `release-android.yml` (Play internal track, or the closed test on a manual run), on `v*.*.*` tags or a manual run.
 
 ---
 
@@ -221,7 +221,7 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 | `deploy-web.yml` | Called by `deploy.yml`, manual | Web app to Cloudflare Pages |
 | `release-ios.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Xcode archive, upload to TestFlight (app-ci) |
 | `ios-nightly.yml` | Nightly | Runs `release-ios.yml` on `dev` if `mobile/` changed |
-| `release-android.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Gradle `bundleRelease` signed with the upload key, AAB artifact, Play internal track; skips without the keystore secrets |
+| `release-android.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Gradle `bundleRelease` signed with the upload key, AAB artifact, Play internal track (manual run: or the closed test); skips without the keystore secrets |
 
 ### Required GitHub Secrets
 

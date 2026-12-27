@@ -9,6 +9,7 @@ import en from '../../src/i18n/locales/en.json'
 
 // The same address the web app uses (VITE_API_BASE_URL in deploy-web.yml).
 const API = 'https://pitwall.guru'
+const APP = 'https://app.pitwall.guru'
 // The chat app waits for this, and so does a person opening the link.
 const TIMEOUT_MS = 1500
 
@@ -42,6 +43,8 @@ export async function onRequestGet({ params, next }: Context): Promise<Response>
     .on('title', { element: (el) => el.setInnerContent(title) })
     .on('meta[property="og:title"]', content(title))
     .on('meta[property="og:description"]', content(description))
+    // Facebook merges links with the same og:url into one preview.
+    .on('meta[property="og:url"]', content(`${APP}/join/${encodeURIComponent(params.key)}`))
     .on('meta[name="description"]', content(description))
     .transform(page)
 }

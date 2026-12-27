@@ -4,7 +4,9 @@ import { usePageTitle } from '@/lib/usePageTitle'
 import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import type { InvitePreview } from '@/api/types'
-import { Button } from '@/components/ui/Button'
+import { Button, LinkButton } from '@/components/ui/Button'
+import { Toast } from '@/components/ui/Toast'
+import { useToast } from '@/hooks/useToast'
 import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
 import { AuthShell } from '@/components/layout/AuthShell'
 import { useT } from '@/i18n'
@@ -91,13 +93,15 @@ export function JoinPage() {
   const authState = { from: { pathname: location.pathname }, joinAfterAuth: true }
 
   return (
-    <AuthShell title={t('invite.pageTitle')} subtitle={t('invite.tagline')}>
+    <AuthShell title={t('invite.pageTitle')} subtitle={broken ? undefined : t('invite.tagline')}>
       {broken ? (
-        <EmptyState
-          title={t('invite.brokenTitle')}
-          description={t('invite.brokenBody')}
-          action={<Button variant="secondary" onClick={() => navigate('/')}>{t('invite.goHome')}</Button>}
-        />
+        <div role="alert">
+          <EmptyState
+            title={t('invite.brokenTitle')}
+            description={t('invite.brokenBody')}
+            action={<LinkButton to="/" variant="secondary">{t('invite.goHome')}</LinkButton>}
+          />
+        </div>
       ) : loadError ? (
         <ErrorState message={loadError} onRetry={() => setReload((n) => n + 1)} />
       ) : !preview ? (
@@ -124,9 +128,9 @@ export function JoinPage() {
             </Button>
           ) : (
             <>
-              <Button size="lg" className="mt-6 w-full" onClick={() => navigate('/register', { state: authState })}>
+              <LinkButton to="/register" state={authState} size="lg" className="mt-6 w-full">
                 {t('invite.register')}
-              </Button>
+              </LinkButton>
               <p className="mt-5 text-center text-sm text-text-secondary">
                 {t('register.haveAccount')}
                 <Link to="/login" state={authState} className="ml-1 font-semibold text-brand underline underline-offset-2">
@@ -148,14 +152,14 @@ export function JoinPage() {
  */
 function CodeForTheApp({ code }: { code: string }) {
   const t = useT()
-  const [copied, setCopied] = useState(false)
+  const { toast, show: showToast, dismiss: dismissToast } = useToast()
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(code)
-      setCopied(true)
+      showToast(t('invite.codeCopied'), 'success')
     } catch {
-      // No clipboard access: the code is on screen and can be selected.
+      showToast(t('invite.codeCopyFailed'), 'error')
     }
   }
 
@@ -165,9 +169,10 @@ function CodeForTheApp({ code }: { code: string }) {
       <div className="mt-3 flex items-center justify-between gap-3">
         <span className="min-w-0 select-all break-all font-mono text-lg text-text-primary">{code}</span>
         <Button variant="secondary" onClick={() => void copy()}>
-          <span aria-live="polite">{t(copied ? 'invite.codeCopied' : 'invite.copyCode')}</span>
+          {t('invite.copyCode')}
         </Button>
       </div>
+      <Toast toast={toast} onDismiss={dismissToast} offsetClass="bottom-4" />
     </section>
   )
 }

@@ -5,10 +5,9 @@ import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import type { InvitePreview } from '@/api/types'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
-import { ThemeToggle } from '@/components/ui/ThemeToggle'
-import { ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
-import { Disclaimer } from '@/components/layout/Disclaimer'
+import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
+import { AuthShell } from '@/components/layout/AuthShell'
+import { useT } from '@/i18n'
 import { errorMessage, httpStatus } from '@/lib/errors'
 
 /**
@@ -16,7 +15,8 @@ import { errorMessage, httpStatus } from '@/lib/errors'
  * sign-up and sign-in come back here, and one tap then joins the league.
  */
 export function JoinPage() {
-  usePageTitle('Join league')
+  const t = useT()
+  usePageTitle(t('invite.pageTitle'))
   const { key = '' } = useParams<{ key: string }>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -24,6 +24,8 @@ export function JoinPage() {
 
   const [preview, setPreview] = useState<InvitePreview | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  /** The code was replaced or the league is gone: trying again won't help. */
+  const [broken, setBroken] = useState(false)
   const [reload, setReload] = useState(0)
   const [joining, setJoining] = useState(false)
   const [joinError, setJoinError] = useState<string | null>(null)
@@ -33,23 +35,23 @@ export function JoinPage() {
     let cancelled = false
     setPreview(null)
     setLoadError(null)
+    setBroken(false)
     leaguesApi
       .previewInvite(key)
       .then((p) => {
         if (cancelled) return
         // Anything but JSON (e.g. a proxy serving HTML) is a broken link, not a league.
-        if (typeof p?.leagueId !== 'string') setLoadError('We couldn’t load this invite. Please try again later.')
+        if (typeof p?.leagueId !== 'string') setLoadError(t('invite.loadError'))
         else setPreview(p)
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        setLoadError(
-          httpStatus(err) === 404
-            ? 'This invite link doesn’t work any more. Ask your friend for a new one.'
-            : errorMessage(err),
-        )
+        if (httpStatus(err) === 404) setBroken(true)
+        else setLoadError(errorMessage(err))
       })
     return () => { cancelled = true }
+    // t is stable: one language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, reload])
 
   async function join(p: InvitePreview) {
@@ -65,7 +67,7 @@ export function JoinPage() {
         navigate(`/leagues/${p.leagueId}`, { replace: true })
         return
       }
-      setJoinError(errorMessage(err, { 429: 'Too many attempts. Wait a few seconds and try again.' }))
+      setJoinError(errorMessage(err, { 429: t('invite.tooMany') }))
       setJoining(false)
     }
   }
@@ -89,69 +91,84 @@ export function JoinPage() {
   const authState = { from: { pathname: location.pathname }, joinAfterAuth: true }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-bg px-4 py-8">
-      <div className="absolute right-4 top-4">
-        <ThemeToggle />
-      </div>
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <h1 className="text-3xl font-bold tracking-tight text-text-primary">
-            Pitwall <span className="text-brand">Guru</span>
-          </h1>
-          <p className="mt-2 text-text-secondary">You’re invited to a prediction league</p>
-        </div>
-
-        <Card>
-          {loadError ? (
-            <ErrorState message={loadError} onRetry={() => setReload((n) => n + 1)} />
-          ) : !preview ? (
-            <SkeletonGroup label="Loading invite…">
-              <Skeleton className="h-7 w-2/3" />
-              <Skeleton className="mt-2 h-4 w-1/3" />
-              <Skeleton className="mt-6 h-10 w-full" />
-            </SkeletonGroup>
-          ) : (
-            <div className="space-y-5">
-              <div>
-                <h2 className="text-2xl font-bold text-text-primary">{preview.name}</h2>
-                <p className="mt-1 text-sm text-text-secondary">
-                  {preview.memberCount} member{preview.memberCount !== 1 ? 's' : ''}
-                  {preview.visibility === 'PRIVATE' ? ' · Private league' : ' · Public league'}
-                </p>
-              </div>
-              <p className="text-sm text-text-secondary">
-                Predict the top finishers of every race weekend and see how you stack up against
-                your friends.
-              </p>
-              {joinError && (
-                <p className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-danger" role="alert">
-                  {joinError}
-                </p>
-              )}
-              {isAuthenticated ? (
-                <Button className="w-full" loading={joining} onClick={() => void join(preview)}>
-                  Join {preview.name}
-                </Button>
-              ) : (
-                <div className="space-y-3">
-                  <Button className="w-full" onClick={() => navigate('/register', { state: authState })}>
-                    Create an account to join
-                  </Button>
-                  <p className="text-center text-sm text-text-secondary">
-                    Already have an account?{' '}
-                    <Link to="/login" state={authState} className="text-brand underline underline-offset-2">
-                      Sign in
-                    </Link>
-                  </p>
-                </div>
-              )}
-            </div>
+    <AuthShell title={t('invite.pageTitle')} subtitle={t('invite.tagline')}>
+      {broken ? (
+        <EmptyState
+          title={t('invite.brokenTitle')}
+          description={t('invite.brokenBody')}
+          action={<Button variant="secondary" onClick={() => navigate('/')}>{t('invite.goHome')}</Button>}
+        />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={() => setReload((n) => n + 1)} />
+      ) : !preview ? (
+        <SkeletonGroup label={t('invite.loading')}>
+          <Skeleton className="h-8 w-2/3" />
+          <Skeleton className="mt-2 h-4 w-1/3" />
+          <Skeleton className="mt-6 h-12 w-full" />
+        </SkeletonGroup>
+      ) : (
+        <>
+          <h2 className="break-words text-3xl font-bold text-text-primary">{preview.name}</h2>
+          <p className="mt-1 text-sm text-text-secondary">
+            {t(preview.visibility === 'PRIVATE' ? 'invite.privateLeague' : 'invite.publicLeague', { count: preview.memberCount })}
+          </p>
+          <p className="mt-4 text-sm text-text-secondary">{t('invite.about')}</p>
+          {joinError && (
+            <p className="mt-4 rounded-xl border border-danger/40 bg-brand-tint px-4 py-3 text-sm text-danger" role="alert">
+              {joinError}
+            </p>
           )}
-        </Card>
+          {isAuthenticated ? (
+            <Button size="lg" className="mt-6 w-full" loading={joining} onClick={() => void join(preview)}>
+              {t('invite.join')}
+            </Button>
+          ) : (
+            <>
+              <Button size="lg" className="mt-6 w-full" onClick={() => navigate('/register', { state: authState })}>
+                {t('invite.register')}
+              </Button>
+              <p className="mt-5 text-center text-sm text-text-secondary">
+                {t('register.haveAccount')}
+                <Link to="/login" state={authState} className="ml-1 font-semibold text-brand underline underline-offset-2">
+                  {t('login.submit')}
+                </Link>
+              </p>
+            </>
+          )}
+          {preview.visibility === 'PRIVATE' && <CodeForTheApp code={key.toUpperCase()} />}
+        </>
+      )}
+    </AuthShell>
+  )
+}
 
-        <Disclaimer className="mt-8 text-center" />
+/**
+ * For a friend who already has the phone app but opened the link in a browser:
+ * the code to type there. Public leagues have none; the app lists them.
+ */
+function CodeForTheApp({ code }: { code: string }) {
+  const t = useT()
+  const [copied, setCopied] = useState(false)
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+    } catch {
+      // No clipboard access: the code is on screen and can be selected.
+    }
+  }
+
+  return (
+    <section className="mt-8 border-t border-border pt-5">
+      <p className="text-sm text-text-secondary">{t('invite.codeHint')}</p>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="min-w-0 select-all break-all font-mono text-lg text-text-primary">{code}</span>
+        <Button variant="secondary" onClick={() => void copy()}>
+          <span aria-live="polite">{t(copied ? 'invite.codeCopied' : 'invite.copyCode')}</span>
+        </Button>
       </div>
-    </div>
+    </section>
   )
 }
 

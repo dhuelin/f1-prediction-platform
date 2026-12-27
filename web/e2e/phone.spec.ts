@@ -34,7 +34,7 @@ for (const [path, text] of [
   ['/', 'Bahrain'],
   ['/leagues', 'The Extraordinarily Long Sunday Lunch League'],
   ['/leagues/l1', 'The Extraordinarily Long Sunday Lunch League'],
-  ['/history', 'History'],
+  ['/history', 'United Arab Emirates'],
   ['/profile', 'anna@example.com'],
 ] as const) {
   test(`${path} fits the screen`, async ({ page }) => {
@@ -42,6 +42,8 @@ for (const [path, text] of [
     await page.goto(path)
     await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible()
     await page.waitForLoadState('networkidle')
+    // Otherwise only the error message would have been measured.
+    await expect(page.getByText(/Couldn.t load/)).toHaveCount(0)
     await expectFits(page)
   })
 }

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { LeagueScoringConfig } from '@/api/types'
 import { activeBetRules, pickPoints, workedExample } from './scoring'
 
-// The rules and numbers of ProximityScoreEngineTest in pitwall-api: what the
-// app explains has to be what the server scores.
+// The rules of ProximityScoreEngine in pitwall-api, with the example race of its
+// test: what the app explains has to be what the server scores.
 const config = {
   predictionDepth: 10,
   exactPositionPoints: 10,

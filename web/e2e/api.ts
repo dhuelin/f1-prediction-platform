@@ -19,6 +19,22 @@ const race = {
   qualifyingDateTime: '2027-03-13T16:00:00Z', raceDateTime: '2027-03-14T15:00:00Z',
 }
 
+// Last season's final, with the player's score in it: rows for History and Profile.
+const lastRace = {
+  ...race, id: '2026-22', season: 2026, round: 22, name: 'Abu Dhabi Grand Prix', circuitName: 'Yas Marina Circuit',
+  country: 'United Arab Emirates', city: 'Abu Dhabi', status: 'finished', sprintWeekend: false,
+  sprintLockDateTime: null, sprintDateTime: null,
+  qualifyingDateTime: '2026-12-05T14:00:00Z', raceDateTime: '2026-12-06T13:00:00Z',
+}
+const lastPicks = drivers.slice(0, 10).map((d) => d.code)
+const lastResults = drivers.map((d, i) => ({
+  raceId: lastRace.id, position: i + 1, driverId: d.code, driverCode: d.code, timeOrStatus: 'CLASSIFIED', fastestLap: i === 0,
+}))
+const lastScore = {
+  raceId: lastRace.id, leagueId: 'l1', sessionType: 'RACE', topNPoints: 100, bonusPoints: 0, totalPoints: 100,
+  partialDistance: false, cancelled: false,
+}
+
 const league = {
   id: 'l1', name: 'The Extraordinarily Long Sunday Lunch League', visibility: 'PRIVATE', inviteCode: 'ABCDEF1234',
   adminUserId: 'u1', memberCount: 1, founding: true, global: false,
@@ -56,10 +72,13 @@ export async function fakeApi(page: Page, errors: string[]) {
       case '/scores/leagues/l1/standings': return [{ userId: 'u1', totalPoints: 0, rank: 1, seasonPoints: 0, lastRoundPoints: null, rankChange: null }]
       case '/predictions/season/current': return seasonPicks
       case '/predictions/2027-01': return prediction ? { id: 'p1', userId: 'u1', raceId: race.id, locked: false, ...prediction } : null
-      case '/predictions/2027-01/bets': case '/scores/me/races': return []
+      case '/f1/calendar/2026': return { season: 2026, races: [lastRace] }
+      case '/f1/races/2026-22/results': return lastResults
+      case '/predictions/2026-22': return { id: 'p0', userId: 'u1', raceId: lastRace.id, sessionType: 'RACE', locked: true, rankedDriverCodes: lastPicks }
+      case '/scores/me/races': return [lastScore]
+      case '/predictions/2027-01/bets': case '/predictions/2026-22/bets': return []
       case '/scores/balance/u1/leagues/l1': return 0
       case '/notifications/preferences': return { predictionReminder: true, raceStart: true, resultsPublished: true, scoreAmended: true }
-      case '/f1/calendar/2026': case '/scores/me/last-round': return null
       default: return undefined
     }
   }
@@ -78,10 +97,16 @@ export async function fakeApi(page: Page, errors: string[]) {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     if (request.method() !== 'GET') {
-      if (url.pathname !== '/predictions/2027-01') return route.fulfill({ json: [], headers })
-      const body = request.postDataJSON() as Saved
-      saved.push({ ...body, sessionType: body.sessionType ?? 'RACE' })
+      const call = `${request.method()} ${url.pathname}`
+      if (call === 'POST /predictions/2027-01') {
+        const body = request.postDataJSON() as Saved
+        saved.push({ ...body, sessionType: body.sessionType ?? 'RACE' })
+      } else if (call !== 'PUT /predictions/2027-01/bets') {
+        errors.push(`The fake API does not take ${call}`)
+      }
     }
+    // No round of this season is scored yet.
+    if (url.pathname === '/scores/me/last-round') return route.fulfill({ status: 204, headers })
     const answer = get(url.pathname, url.searchParams.get('sessionType') ?? saved[saved.length - 1]?.sessionType ?? null)
     if (answer === undefined) errors.push(`The fake API has no answer for ${url.pathname}`)
     return route.fulfill(answer == null ? { status: 404, json: {}, headers } : { json: answer, headers })

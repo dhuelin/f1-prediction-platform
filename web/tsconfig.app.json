@@ -28,5 +28,5 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src", "functions"]
+  "include": ["src", "functions", "e2e"]
 }

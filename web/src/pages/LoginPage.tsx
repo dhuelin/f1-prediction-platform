@@ -30,7 +30,6 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
-  const accountDeleted = (location.state as { accountDeleted?: boolean } | null)?.accountDeleted === true
 
   // ?next= comes from an expired session (api/client); only same-site paths count.
   const query = new URLSearchParams(location.search)
@@ -62,7 +61,7 @@ export function LoginPage() {
 
   return (
     <AuthShell title={t('login.pageTitle')} subtitle={t('login.tagline')}>
-          {accountDeleted && (
+          {query.has('deleted') && (
             <div className="mb-4 rounded-xl border border-success/30 bg-success-tint px-4 py-3 text-sm text-success" role="status">
               {t('login.accountDeleted')}
             </div>

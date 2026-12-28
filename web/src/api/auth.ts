@@ -8,7 +8,22 @@ interface ProfileResponse {
   email: string
   username: string
   emailVerified: boolean
+  canConfirmEmail?: boolean
   createdAt: string
+}
+
+/** Whether to offer the confirmation email again: the address isn't confirmed and the server can send mail. */
+export async function canConfirmEmail(): Promise<boolean> {
+  const { data } = await apiClient.get<ProfileResponse>('/auth/me')
+  return data.canConfirmEmail === true
+}
+
+/** The address goes in the body, so it is in no server log. */
+export async function resendConfirmation(email: string): Promise<void> {
+  await apiClient.post('/auth/resend-verification', new URLSearchParams({ email }), {
+    // The client's default is JSON, which the server would not read as a form.
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  })
 }
 
 async function fetchProfile(): Promise<User> {

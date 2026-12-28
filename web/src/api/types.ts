@@ -36,6 +36,8 @@ export interface Driver {
   /** Permanent race number */
   number: number
   nationality: string
+  /** The line-up they are from: last season's until the new one is published. */
+  season: number
 }
 
 // --- Races & Calendar ---

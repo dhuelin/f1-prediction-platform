@@ -174,7 +174,30 @@ export function ProfilePage() {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
+  // Confirm email: offered only when a mail can go out
+  const [confirmEmail, setConfirmEmail] = useState<'hidden' | 'offer' | 'sending' | 'sent'>('hidden')
+
   const { toast, show: showToast, dismiss: dismissToast } = useToast()
+
+  useEffect(() => {
+    let cancelled = false
+    authApi.canConfirmEmail()
+      .then((can) => { if (!cancelled && can) setConfirmEmail('offer') })
+      .catch(() => { /* Only an offer: without an answer there is none. */ })
+    return () => { cancelled = true }
+  }, [])
+
+  async function handleResend() {
+    if (!user) return
+    setConfirmEmail('sending')
+    try {
+      await authApi.resendConfirmation(user.email)
+      setConfirmEmail('sent')
+    } catch (err: unknown) {
+      setConfirmEmail('offer')
+      showToast(errorMessage(err), 'error')
+    }
+  }
 
   // Load stats
   useEffect(() => {
@@ -252,7 +275,9 @@ export function ProfilePage() {
     try {
       await authApi.deleteAccount()
       setUser(null)
-      navigate('/login', { replace: true, state: { accountDeleted: true } })
+      // A full page load: nothing of the account stays in memory, and the redirect for
+      // signed-out visitors can't replace this address and lose the message.
+      window.location.replace('/login?deleted=1')
     } catch (err: unknown) {
       setDeleteError(errorMessage(err))
       setDeleting(false)
@@ -305,6 +330,18 @@ export function ProfilePage() {
               <Button variant="outline" onClick={() => setEditing(true)}>{t('profile.edit')}</Button>
             )}
           </div>
+          {confirmEmail !== 'hidden' && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+              <p role="status" className="min-w-0 flex-1 basis-56 text-[13px] text-text-secondary">
+                {t(confirmEmail === 'sent' ? 'profile.confirmSent' : 'profile.confirmEmail')}
+              </p>
+              {confirmEmail !== 'sent' && (
+                <Button variant="outline" loading={confirmEmail === 'sending'} onClick={() => void handleResend()}>
+                  {t('profile.confirmResend')}
+                </Button>
+              )}
+            </div>
+          )}
         </Card>
       </section>
 

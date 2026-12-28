@@ -13,8 +13,8 @@ public interface SeasonPicksDirectory {
     List<SeasonPicks> getSeasonPicks(int season);
 
     /**
-     * When season picks close: predictions for the opener's Grand Prix lock at its
-     * qualifying, and so do season picks. Null when the calendar isn't known yet.
+     * When season picks close: at the opener's first qualifying, which is sprint
+     * qualifying on a sprint weekend. Null when the calendar isn't known yet.
      */
     java.time.Instant lockTime(int season);
 }

@@ -169,6 +169,26 @@ class ScoringOrchestratorTest {
         assertThat(savedUsers()).containsExactly(userId);
     }
 
+    @Test
+    void whoJoinedWhileTheRaceWasCancelled_isScoredOnceItCountsAgain() {
+        Instant over = Instant.parse("2026-05-03T15:00:00Z");
+        Instant cancelled = over.plusSeconds(3600);
+        UUID beforeCancelling = UUID.randomUUID();
+        when(leagueClient.getMembers(leagueId)).thenReturn(List.of(
+            new LeagueMemberData(userId, 0, cancelled.plusSeconds(60)),
+            new LeagueMemberData(beforeCancelling, 12, over.plusSeconds(60))));
+        when(predictionClient.getPredictions("2026-07", "RACE")).thenReturn(List.of(
+            new PredictionData(userId, "RACE", List.of("VER"), List.of(), null),
+            new PredictionData(beforeCancelling, "RACE", List.of("VER"), List.of(), null)));
+        RaceScore zero = new RaceScore();
+        zero.setCancelled(true);
+        zero.setScoredAt(cancelled);
+        when(raceScoreRepository.findByLeagueIdAndRaceIdAndSessionType(leagueId, "2026-07", "RACE")).thenReturn(List.of(zero));
+
+        scoredAgain(over, true);
+        assertThat(savedUsers()).containsExactly(userId);
+    }
+
     private void scoredAgain(Instant completedAt, boolean scoredBefore) {
         when(f1DataClient.scoringTerms("2026-07", "RACE")).thenReturn(new com.f1predict.integration.f1data.F1DataClient.ScoringTerms(
             null, com.f1predict.f1data.model.Session.Ruling.NORMAL, completedAt, scoredBefore));

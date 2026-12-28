@@ -144,8 +144,11 @@ public class ScoringOrchestrator {
 
         // Someone who joined after this race was scored got it in their catch-up points.
         // A correction must not give them its points on top (#412).
-        boolean rescore = terms.completedAt() != null && (terms.scoredBefore()
-            || !raceScoreRepository.findByLeagueIdAndRaceIdAndSessionType(leagueId, raceId, sessionTypeStr).isEmpty());
+        List<RaceScore> before = raceScoreRepository.findByLeagueIdAndRaceIdAndSessionType(leagueId, raceId, sessionTypeStr);
+        boolean rescore = terms.completedAt() != null && (terms.scoredBefore() || !before.isEmpty());
+        // While the race was cancelled it counted for nobody, so who joined then has nothing of it.
+        Instant cancelledAt = !before.isEmpty() && before.stream().allMatch(RaceScore::isCancelled)
+            ? before.stream().map(RaceScore::getScoredAt).max(Instant::compareTo).orElse(null) : null;
 
         List<RaceScore> scores = new ArrayList<>();
         for (PredictionData prediction : predictions) {
@@ -159,7 +162,10 @@ public class ScoringOrchestrator {
                     prediction.userId(), leagueId, raceId, sessionTypeStr)
                 .orElse(null);
             if (score == null) {
-                if (rescore && member.joinedAt() != null && member.joinedAt().isAfter(terms.completedAt())) continue;
+                Instant joined = member.joinedAt();
+                boolean hasItInCatchUp = rescore && joined != null && joined.isAfter(terms.completedAt())
+                    && (cancelledAt == null || joined.isBefore(cancelledAt));
+                if (hasItInCatchUp) continue;
                 score = new RaceScore();
             }
 

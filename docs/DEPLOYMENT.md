@@ -21,6 +21,9 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 - [ ] Settings → Rules: protect `dev` and `main` (no direct pushes, PR
       required, "Branch name" check required).
 - [ ] Settings → Actions → General: workflow permissions read-only.
+- [ ] Settings → Advanced Security: switch on Dependabot alerts and security
+      updates. The monthly version updates (`.github/dependabot.yml`) run
+      without it.
 
 ## Backend
 

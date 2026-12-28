@@ -1,6 +1,5 @@
 # Library updates, once a month and grouped: one pull request per area, into dev (#406).
-# Security updates come on their own as soon as they are switched on in
-# Settings > Advanced Security; the "ignore" rules by update type don't hold them back.
+# Security updates are separate: they are switched on in Settings > Advanced Security.
 # New major versions of libraries are moved to by hand, with an issue.
 version: 2
 updates:

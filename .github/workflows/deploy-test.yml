@@ -17,6 +17,7 @@ on:
       - '.github/deploy/docker-compose.test.yml.tpl'
       - '.github/deploy/nginx-test.conf'
       - 'infra/install-nginx.sh'
+      - 'infra/clean-server.sh'
       - '.github/workflows/deploy-test.yml'
   workflow_dispatch:
     inputs:
@@ -120,7 +121,7 @@ jobs:
           sed -e "s|IMAGE_PREFIX|${IMAGE_PREFIX}|g" -e "s|IMAGE_TAG|sha-${SHA}|g" \
             .github/deploy/docker-compose.test.yml.tpl > docker-compose.test.yml
           ssh "$TARGET" 'mkdir -p ~/f1predict-test && rm -rf ~/f1predict-test/web-app.new'
-          scp docker-compose.yml docker-compose.test.yml infra/backup-db.sh infra/install-nginx.sh \
+          scp docker-compose.yml docker-compose.test.yml infra/backup-db.sh infra/clean-server.sh infra/install-nginx.sh \
             .github/deploy/nginx-test.conf tools/sim/bots.py "$TARGET":~/f1predict-test/
           scp -r web-dist "$TARGET":~/f1predict-test/web-app.new
 
@@ -195,7 +196,7 @@ jobs:
             [ -d web-app ] && mv web-app web-app.old
             mv web-app.new web-app
             rm -rf web-app.old
-            docker image prune -f >/dev/null
+            bash clean-server.sh || echo "::warning::Cleaning up old images and logs failed."
             echo "  sim season started: $(cat .sim-season)"
           SH
 

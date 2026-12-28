@@ -121,7 +121,7 @@ jobs:
             fi
           '
           scp docker-compose.yml docker-compose.prod.yml \
-            infra/backup-db.sh infra/restore-db.sh infra/start-api.sh infra/install-nginx.sh \
+            infra/backup-db.sh infra/restore-db.sh infra/start-api.sh infra/clean-server.sh infra/install-nginx.sh \
             .github/deploy/nginx-pitwall.conf \
             ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/f1predict/
 
@@ -416,9 +416,10 @@ jobs:
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose -f docker-compose.yml -f docker-compose.prod.yml pull pitwall-api
             STACK_DIR=/opt/f1predict ./start-api.sh
-            docker image prune -f
+            bash clean-server.sh || echo "::warning::Cleaning up old images and logs failed."
           '
 
+      # Also cleans up after old deploys, so logs go in time when nothing is deployed.
       - name: Install daily database backup cron
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -428,7 +429,7 @@ jobs:
             set -e
             chmod +x /opt/f1predict/backup-db.sh
             mkdir -p /opt/f1predict/backups
-            ENTRY="15 3 * * * STACK_DIR=/opt/f1predict /opt/f1predict/backup-db.sh >> /opt/f1predict/backups/cron.log 2>&1"
+            ENTRY="15 3 * * * STACK_DIR=/opt/f1predict /opt/f1predict/backup-db.sh >> /opt/f1predict/backups/cron.log 2>&1; flock -w 600 /tmp/pitwall-deploy.lock bash /opt/f1predict/clean-server.sh >> /opt/f1predict/backups/cron.log 2>&1"
             # Idempotent: replace any previous entry rather than stacking duplicates
             # on every deploy, and keep every unrelated job.
             #

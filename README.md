@@ -289,7 +289,14 @@ A push to `main` starts `deploy.yml`:
    version is started again and the deploy fails. The failed version's log stays on
    the server as `failed-start-<stamp>.log`. `infra/test-start-api.sh` tries this out
    with throwaway containers.
-4. **Smoke tests** against the public site, then the **web app** (`deploy-web.yml`).
+4. **Clean-up** (`infra/clean-server.sh`, also after a test site deploy, and daily): images older
+   than 14 days go, except those running, the last healthy one and the one before it.
+   It logs how full the disk is and warns above 80 percent.
+5. **Smoke tests** against the public site, then the **web app** (`deploy-web.yml`).
+
+Container logs are capped at 100 MB each. The log of a replaced production version is
+kept for 14 days in `/opt/f1predict/logs/`, readable by the deploy user only; read one
+with `zless`.
 
 The server's `.env` is not rolled back, and a second deploy of the same commit replaces
 that commit's image. Going back works as long as migrations only add tables and columns. Remove or rename a

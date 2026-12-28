@@ -3,7 +3,7 @@ import { Toast } from '@/components/ui/Toast'
 import { useToast } from '@/hooks/useToast'
 import { formatDateTime } from '@/lib/dates'
 import { usePageTitle } from '@/lib/usePageTitle'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useBlocker, useParams, useSearchParams } from 'react-router-dom'
 import {
   DragDropContext,
   Droppable,
@@ -17,7 +17,7 @@ import { Icon } from '@/components/ui/Icon'
 import { useT, type MessageId } from '@/i18n'
 import { teamColor } from '@/lib/teamColor'
 import { Loader } from '@/components/ui/Loader'
-import { ErrorState } from '@/components/ui/StateMessage'
+import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
 import { errorMessage, httpStatus } from '@/lib/errors'
 import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
@@ -243,6 +243,8 @@ export function PredictPage() {
   const requestedSession: SessionType = searchParams.get('session') === 'sprint' ? 'SPRINT' : 'RACE'
 
   const [drivers, setDrivers] = useState<Driver[]>([])
+  /** Drivers shown before "Show more"; null shows all. */
+  const [mainCodes, setMainCodes] = useState<Set<string> | null>(null)
   const [race, setRace] = useState<Race | null>(null)
   const [previousRace, setPreviousRace] = useState<Race | null>(null)
   usePageTitle(race
@@ -271,6 +273,7 @@ export function PredictPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  const [showAllDrivers, setShowAllDrivers] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [startingFrom, setStartingFrom] = useState<StartFrom | null>(null)
   const { toast, show: showToast, dismiss: dismissToast } = useToast()
@@ -339,6 +342,7 @@ export function PredictPage() {
         }
         setRace(r)
         setDrivers(f1Api.byChampionship(driverList, championship))
+        setMainCodes(f1Api.mainDrivers(driverList, championship))
         const st: SessionType = r.sprintWeekend ? requestedSession : 'RACE'
         const earlier = calendar.races
           .filter((x) => x.round < r.round && x.status === 'finished')
@@ -431,10 +435,10 @@ export function PredictPage() {
     return () => { cancelled = true }
   }, [raceId, reload, user, requestedSession, t])
 
-  // The form as loaded or last saved, to tell whether a session switch loses edits.
-  const cleanForm = React.useRef('')
+  // The form as loaded or last saved, to tell whether leaving loses edits.
+  const [cleanForm, setCleanForm] = useState({ picks, bets })
   useEffect(() => {
-    if (!loading) cleanForm.current = JSON.stringify({ picks, bets })
+    if (!loading) setCleanForm({ picks, bets })
     // Only when a load finishes (and after a save, below); edits in between are what we compare.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading])
@@ -455,8 +459,6 @@ export function PredictPage() {
 
   function switchSession(next: SessionType) {
     if (next === sessionType || submitting) return
-    const unsaved = !isLocked && !showSummary && JSON.stringify({ picks, bets }) !== cleanForm.current
-    if (unsaved && !window.confirm(t('predict.confirmSwitch'))) return
     setSearchParams(next === 'SPRINT' ? { session: 'sprint' } : {}, { replace: true })
   }
 
@@ -611,7 +613,7 @@ export function PredictPage() {
         const saved = await predictionsApi.replaceBets(raceId, [...betsToRequest(clampStakes(bets), enabledBets), ...kept], sessionType)
         setSavedBets(saved)
       }
-      cleanForm.current = JSON.stringify({ picks, bets })
+      setCleanForm({ picks, bets })
       setShowSummary(true)
       showToast(t('predict.saved'), 'success')
     } catch (err: unknown) {
@@ -681,6 +683,26 @@ export function PredictPage() {
   const secsToClose = useSecondsLeft(lockIso ?? race?.raceDateTime ?? null)
   const secsLeft = lockIso ? secsToClose : null
   const deadlineExpired = race !== null && (secsToClose === 0 || hasLocked(race, sessionType))
+  const closed = isLocked || deadlineExpired
+
+  // Compared as they would be saved: a stake without a bet, or one above the limit, is no edit.
+  const asSaved = (form: { picks: string[]; bets: BetsState }) =>
+    JSON.stringify([form.picks, betsToRequest(clampStakes(form.bets), enabledBets)])
+  const edited = !loading && !loadError && !showSummary && asSaved({ picks, bets }) !== asSaved(cleanForm)
+  const unsaved = edited && !closed
+
+  // Leaving with unsaved picks asks first. The steps of the form share an address, so they don't count.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    unsaved && (currentLocation.pathname !== nextLocation.pathname
+      || new URLSearchParams(currentLocation.search).get('session') !== new URLSearchParams(nextLocation.search).get('session')))
+  useEffect(() => {
+    if (!unsaved) return
+    // Closing the tab or reloading: the browser asks, in its own words.
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [unsaved])
+
   const deadlineUrgent = secsLeft !== null && secsLeft > 0 && secsLeft < 3600
 
   if (loading) {
@@ -729,7 +751,13 @@ export function PredictPage() {
     t('predict.leagueCaps'),
     balance === 0 ? t('predict.zeroPoints') : null,
   ].filter(Boolean).join(' ')
-  const editing = !((isLocked || showSummary) && savedCodes)
+  const hiddenDrivers = mainCodes && !showAllDrivers ? drivers.length - mainCodes.size : 0
+  const shownDrivers = hiddenDrivers > 0 && mainCodes ? drivers.filter((d) => mainCodes.has(d.code)) : drivers
+  const moreDrivers = hiddenDrivers > 0 && (
+    <button type="button" className="min-h-11 text-sm text-text-secondary underline underline-offset-2" onClick={() => setShowAllDrivers(true)}>
+      {t('predict.moreDrivers', { count: hiddenDrivers })}
+    </button>
+  )
 
   const countdown = secsLeft === null ? null : secsLeft >= 86400
     ? t('predict.leftDays', { days: Math.floor(secsLeft / 86400), hours: Math.floor((secsLeft % 86400) / 3600) })
@@ -785,7 +813,7 @@ export function PredictPage() {
                 : t(isSprint ? 'predict.locksAtSprint' : 'predict.locksAt', { race: race?.name ?? '', time: lockText })}
             </p>
           </div>
-          {isLocked || deadlineExpired ? (
+          {closed ? (
             <Badge variant="locked">{t('home.locked')}</Badge>
           ) : secsLeft !== null && (
             <span
@@ -850,11 +878,27 @@ export function PredictPage() {
         </div>
       </header>
 
-      {!editing && savedCodes ? (
+      <Modal open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} title={t('predict.leaveTitle')} size="sm">
+        <p className="text-sm text-text-secondary">{t('predict.leaveBody')}</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={() => blocker.proceed?.()}>{t('predict.leaveDiscard')}</Button>
+          <Button onClick={() => blocker.reset?.()}>{t('predict.leaveStay')}</Button>
+        </div>
+      </Modal>
+
+      {closed && edited && savedCodes && (
+        <p role="alert" className="mb-4 rounded-xl border border-border bg-surface-raised px-3 py-2 text-sm text-text-secondary">
+          {t('predict.closedUnsaved')}
+        </p>
+      )}
+
+      {closed && !savedCodes ? (
+        <Card><EmptyState title={t('predict.lockedNone')} /></Card>
+      ) : (closed || showSummary) && savedCodes ? (
         // Summary after a save
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
           <Card
-            header={<span className="font-semibold text-text-primary">{isLocked ? t('predict.lockedPrediction') : t('predict.yourTop', { count: savedCodes.length })}</span>}
+            header={<span className="font-semibold text-text-primary">{closed ? t('predict.lockedPrediction') : t('predict.yourTop', { count: savedCodes.length })}</span>}
             noPadding
           >
             <ol className="divide-y divide-border">
@@ -887,9 +931,9 @@ export function PredictPage() {
               )}
             </Card>
             <p className="text-sm text-text-secondary">
-              {isLocked || deadlineExpired ? t('home.lockedBody') : lockIso ? t('predict.editUntil', { time: lockText }) : t('predict.editUntilUnknown')}
+              {closed ? t('home.lockedBody') : lockIso ? t('predict.editUntil', { time: lockText }) : t('predict.editUntilUnknown')}
             </p>
-            {!deadlineExpired && !isLocked && (
+            {!closed && (
               <Button variant="primary" size="lg" className="w-full" onClick={() => { setShowSummary(false); setStep('top') }}>
                 {t('predict.edit')}
               </Button>
@@ -1037,7 +1081,7 @@ export function PredictPage() {
               >
                 <div className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2">
                   {drivers.length === 0 && <p className="py-3 text-sm text-text-secondary">{t('predict.noDrivers')}</p>}
-                  {drivers.map((d) => {
+                  {shownDrivers.map((d) => {
                     const picked = pickedSet.has(d.id)
                     const pos = picked ? picks.indexOf(d.id) + 1 : null
                     return (
@@ -1066,6 +1110,7 @@ export function PredictPage() {
                       </button>
                     )
                   })}
+                  {moreDrivers}
                 </div>
               </Card>
             </div>
@@ -1107,7 +1152,7 @@ export function PredictPage() {
 
                           {type === 'DNF_DSQ_DNS' && (
                             <div className="flex flex-wrap gap-1.5">
-                              {drivers.map((d) => {
+                              {drivers.filter((d) => shownDrivers.includes(d) || bets.dnf.includes(d.code)).map((d) => {
                                 const on = bets.dnf.includes(d.code)
                                 return (
                                   <button
@@ -1127,6 +1172,7 @@ export function PredictPage() {
                                   </button>
                                 )
                               })}
+                              {moreDrivers}
                             </div>
                           )}
 
@@ -1195,13 +1241,10 @@ export function PredictPage() {
                   variant="primary"
                   size="lg"
                   loading={submitting}
-                  disabled={deadlineExpired}
                   onClick={() => void handleSubmit()}
                   className="w-full shadow-overlay"
                 >
-                  {deadlineExpired
-                    ? t('predict.lockedButton')
-                    : !full
+                  {!full
                     ? t('predict.saveProgress', { picked: picks.length, depth })
                     : isUpdateMode
                     ? t('predict.saveChanges')

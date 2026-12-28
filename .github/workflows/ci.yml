@@ -36,12 +36,14 @@ jobs:
           # merge commit, so the difference is exactly the pull request.
           fetch-depth: 2
       - id: pick
+        shell: bash # with pipefail: a broken script must fail here, not skip every job
         env:
-          EVERYTHING: ${{ github.ref == 'refs/heads/main' || github.base_ref == 'main' }}
+          # Only these two may skip jobs. A deploy started by hand from any branch must not.
+          SELECTIVE: ${{ (github.event_name == 'pull_request' && github.base_ref != 'main') || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
           BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: |
-          parent=$(git rev-parse HEAD^1 2>/dev/null || true)
-          if [ "$EVERYTHING" = true ] || [ -z "$parent" ] || { [ -n "$BEFORE" ] && [ "$BEFORE" != "$parent" ]; }; then
+          parent=$(git rev-parse --verify -q HEAD^1 || true)
+          if [ "$SELECTIVE" != true ] || [ -z "$parent" ] || { [ -n "$BEFORE" ] && [ "$BEFORE" != "$parent" ]; }; then
             # The last case is a push of several commits at once.
             echo "Running everything"
             printf '%s=true\n' backend templates web mobile >> "$GITHUB_OUTPUT"
@@ -66,7 +68,7 @@ jobs:
   build-and-test:
     name: Build & Unit Tests
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.backend != 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -297,7 +299,7 @@ jobs:
   web-typecheck:
     name: Web TypeScript Check
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.web != 'false'
     runs-on: ubuntu-latest
     container: node:20
     steps:
@@ -333,7 +335,7 @@ jobs:
   mobile-typecheck:
     name: Mobile TypeScript Check
     needs: changes
-    if: needs.changes.outputs.mobile == 'true'
+    if: needs.changes.outputs.mobile != 'false'
     runs-on: ubuntu-latest
     container: node:22
     steps:
@@ -385,7 +387,7 @@ jobs:
   deploy-template-smoke:
     name: Deploy Template Smoke Test
     needs: changes
-    if: needs.changes.outputs.templates == 'true'
+    if: needs.changes.outputs.templates != 'false'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

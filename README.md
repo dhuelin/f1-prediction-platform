@@ -6,7 +6,7 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Java 21, Spring Boot 3, one app (`pitwall-api`) |
+| Backend | Java 21, Spring Boot 4, one app (`pitwall-api`) |
 | Web frontend | React 18 + TypeScript, Vite 5, Tailwind CSS v3 |
 | Mobile | React Native (Expo SDK 58), iOS and Android |
 | Edge | nginx (TLS, /auth rate limit) in front; JWT check, CORS and the join limit in the app |
@@ -25,7 +25,7 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 
 ### Prerequisites
 
-- Node 22 for the web and phone apps
+- Node 24 for the web and phone apps
 - Docker Engine 25+ with the **Compose v2 plugin** (`docker compose`)
 
 > **Note:** The legacy `docker-compose` v1 Python script is incompatible with Docker Engine 25+. Use `docker compose` (space, no hyphen). Install the plugin with `sudo apt-get install docker-compose-plugin` if needed.

@@ -11,6 +11,10 @@ spring:
 
   application:
     name: pitwall-api
+  # Jackson 3 would sort fields, reject a missing number and more; clients in
+  # the stores were built against the answers of Jackson 2.
+  jackson:
+    use-jackson2-defaults: true
   datasource:
     url: jdbc:postgresql://localhost:5432/pitwall_db
     username: f1predict

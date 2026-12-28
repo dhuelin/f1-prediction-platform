@@ -5,14 +5,14 @@ import com.f1predict.notification.repository.NotificationPreferencesRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class NotificationIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
@@ -47,7 +47,7 @@ class NotificationIntegrationTest {
     @Autowired MockMvc mockMvc;
     @Autowired DeviceTokenRepository tokenRepository;
     @Autowired NotificationPreferencesRepository preferencesRepository;
-    @MockBean com.f1predict.notification.push.PushDispatcher pushDispatcher;
+    @MockitoBean com.f1predict.notification.push.PushDispatcher pushDispatcher;
     @Autowired com.f1predict.notification.service.NotificationService notificationService;
     @Autowired com.f1predict.notification.service.PredictionReminderJob reminderJob;
     @Autowired com.f1predict.notification.service.RaceStartJob raceStartJob;

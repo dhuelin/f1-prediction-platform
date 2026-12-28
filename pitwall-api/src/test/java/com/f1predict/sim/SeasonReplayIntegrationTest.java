@@ -16,12 +16,12 @@ import com.f1predict.scoring.repository.RaceScoreRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SeasonReplayIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -62,8 +62,8 @@ class SeasonReplayIntegrationTest {
     }
 
     // No live OpenF1 calls and no WebSocket broadcasts.
-    @MockBean OpenF1Client openF1Client;
-    @MockBean SimpMessagingTemplate simpMessagingTemplate;
+    @MockitoBean OpenF1Client openF1Client;
+    @MockitoBean SimpMessagingTemplate simpMessagingTemplate;
 
     @Autowired SimulationClock clock;
     @Autowired ReplaySeason replay;

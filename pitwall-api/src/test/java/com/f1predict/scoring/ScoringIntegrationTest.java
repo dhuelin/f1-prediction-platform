@@ -9,13 +9,13 @@ import com.f1predict.scoring.service.ScoringOrchestrator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ScoringIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -49,7 +49,7 @@ class ScoringIntegrationTest {
     @Autowired RaceScoreRepository raceScoreRepository;
     @Autowired LeagueStandingRepository standingRepository;
     // These tests use made-up league ids; access rules are stubbed per test.
-    @MockBean com.f1predict.scoring.internal.LeagueLookup leagueLookup;
+    @MockitoBean com.f1predict.scoring.internal.LeagueLookup leagueLookup;
 
     // We test the scoring engines directly rather than via the full orchestrator
     // (which requires live Prediction/League services) — unit tests cover the engines.

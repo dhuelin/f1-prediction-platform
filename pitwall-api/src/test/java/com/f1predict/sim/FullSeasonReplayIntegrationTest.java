@@ -10,18 +10,18 @@ import com.f1predict.scoring.model.LeagueStanding;
 import com.f1predict.scoring.model.RaceScore;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -54,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FullSeasonReplayIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -63,8 +63,8 @@ class FullSeasonReplayIntegrationTest {
         registry.add("spring.datasource.password", postgres::getPassword);
     }
 
-    @MockBean OpenF1Client openF1Client;
-    @MockBean SimpMessagingTemplate simpMessagingTemplate;
+    @MockitoBean OpenF1Client openF1Client;
+    @MockitoBean SimpMessagingTemplate simpMessagingTemplate;
 
     @Autowired SimulationService simulation;
     @Autowired ReplaySeason replay;
@@ -85,7 +85,7 @@ class FullSeasonReplayIntegrationTest {
         leagueService.joinLeague(players.get("static"), leagueId, null);
 
         // Everyone predicts the whole season before it starts.
-        players.forEach((name, userId) -> golden.path("predictions").path(name).fields().forEachRemaining(e -> {
+        players.forEach((name, userId) -> golden.path("predictions").path(name).properties().forEach(e -> {
             String[] key = e.getKey().split("/");   // "2026-05/SPRINT"
             List<String> picks = new ArrayList<>();
             e.getValue().forEach(n -> picks.add(n.asText()));
@@ -106,12 +106,12 @@ class FullSeasonReplayIntegrationTest {
                     .filter(m -> m.userId().equals(latecomer))
                     .mapToInt(m -> m.catchUpPoints()).findFirst().orElseThrow();
                 Map<String, Integer> before = new HashMap<>();
-                golden.path("scores").fields().forEachRemaining(p -> p.getValue().fields().forEachRemaining(e -> {
+                golden.path("scores").properties().forEach(p -> p.getValue().properties().forEach(e -> {
                     if (roundOf(e.getKey()) < LATECOMER_FROM) before.merge(p.getKey(), e.getValue().asInt(), Integer::sum);
                 }));
                 double goldenAverage = before.values().stream().mapToInt(Integer::intValue).average().orElse(0);
                 assertThat((double) latecomerCatchUp).isCloseTo(goldenAverage, org.assertj.core.data.Offset.offset(1.0));
-                golden.path("predictions").path("perfect").fields().forEachRemaining(e -> {
+                golden.path("predictions").path("perfect").properties().forEach(e -> {
                     if (roundOf(e.getKey()) < LATECOMER_FROM) return;
                     List<String> picks = new ArrayList<>();
                     e.getValue().forEach(n -> picks.add(n.asText()));
@@ -149,19 +149,19 @@ class FullSeasonReplayIntegrationTest {
             actual.put(nameOf.get(s.getUserId()) + " " + s.getRaceId() + "/" + s.getSessionType(), s.getTotalPoints());
         }
         Map<String, Integer> expected = new HashMap<>();
-        golden.path("scores").fields().forEachRemaining(p -> p.getValue().fields().forEachRemaining(
+        golden.path("scores").properties().forEach(p -> p.getValue().properties().forEach(
             e -> expected.put(p.getKey() + " " + e.getKey(), e.getValue().asInt())));
         assertThat(actual).isEqualTo(expected);
         // The latecomer has scores only from the round they joined, the same as "perfect".
         Map<String, Integer> latecomerExpected = new HashMap<>();
-        golden.path("scores").path("perfect").fields().forEachRemaining(e -> {
+        golden.path("scores").path("perfect").properties().forEach(e -> {
             if (roundOf(e.getKey()) >= LATECOMER_FROM) latecomerExpected.put(e.getKey(), e.getValue().asInt());
         });
         assertThat(latecomerActual).isEqualTo(latecomerExpected);
 
         // And the league table (standings update after the last score is stored).
         Map<String, Integer> expectedTable = new HashMap<>();
-        golden.path("totals").fields().forEachRemaining(e -> expectedTable.put(e.getKey(), e.getValue().asInt()));
+        golden.path("totals").properties().forEach(e -> expectedTable.put(e.getKey(), e.getValue().asInt()));
         nameOf.put(latecomer, "latecomer");
         expectedTable.put("latecomer",
             latecomerExpected.values().stream().mapToInt(Integer::intValue).sum() + latecomerCatchUp);

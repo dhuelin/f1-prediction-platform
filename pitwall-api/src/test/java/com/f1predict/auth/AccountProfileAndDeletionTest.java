@@ -17,14 +17,14 @@ import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AccountProfileAndDeletionTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -64,8 +64,8 @@ class AccountProfileAndDeletionTest {
     @Autowired DeviceTokenRepository deviceTokenRepository;
     @Autowired NotificationPreferencesRepository preferencesRepository;
 
-    @MockBean com.f1predict.auth.service.GoogleTokenVerifier googleTokenVerifier;
-    @MockBean com.f1predict.auth.service.AppleTokenVerifier appleTokenVerifier;
+    @MockitoBean com.f1predict.auth.service.GoogleTokenVerifier googleTokenVerifier;
+    @MockitoBean com.f1predict.auth.service.AppleTokenVerifier appleTokenVerifier;
 
     private UUID register(String username) throws Exception {
         mockMvc.perform(post("/auth/register")

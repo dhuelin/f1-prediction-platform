@@ -9,7 +9,50 @@ on:
   pull_request:
   workflow_call:
 
+# A newer push to a pull request replaces the run of the older one. Never for a
+# release PR into main, for dev, or inside a deploy: there each run has its own group.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.base_ref != 'main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
+  # Finds out which of the jobs below a change needs (#404). Release PRs and
+  # deploys run all of them, and so does anything this can't tell.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.pick.outputs.backend }}
+      templates: ${{ steps.pick.outputs.templates }}
+      web: ${{ steps.pick.outputs.web }}
+      mobile: ${{ steps.pick.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit and its first parent. For a pull request that is GitHub's
+          # merge commit, so the difference is exactly the pull request.
+          fetch-depth: 2
+      - id: pick
+        shell: bash # with pipefail: a broken script must fail here, not skip every job
+        env:
+          # Only these two may skip jobs. A deploy started by hand from any branch must not.
+          SELECTIVE: ${{ (github.event_name == 'pull_request' && github.base_ref != 'main') || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          parent=$(git rev-parse --verify -q HEAD^1 || true)
+          if [ "$SELECTIVE" != true ] || [ -z "$parent" ] || { [ -n "$BEFORE" ] && [ "$BEFORE" != "$parent" ]; }; then
+            # The last case is a push of several commits at once.
+            echo "Running everything"
+            printf '%s=true\n' backend templates web mobile >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --no-renames "$parent" HEAD > /tmp/changed
+            cat /tmp/changed
+            .github/ci-changes.sh < /tmp/changed | tee -a "$GITHUB_OUTPUT"
+          fi
+
   # Runs directly on the runner, NOT in a gradle container.
   #
   # Eight of these tests are Testcontainers integration tests, which need a
@@ -24,6 +67,8 @@ jobs:
   # Java 21 toolchain, so Gradle resolves it to that installation.
   build-and-test:
     name: Build & Unit Tests
+    needs: changes
+    if: needs.changes.outputs.backend != 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -156,7 +201,7 @@ jobs:
   docker-smoke-test:
     name: Docker Compose Smoke Test
     runs-on: ubuntu-latest
-    needs: build-and-test
+    needs: build-and-test # skipped with it
     steps:
       - uses: actions/checkout@v4
 
@@ -253,6 +298,8 @@ jobs:
 
   web-typecheck:
     name: Web TypeScript Check
+    needs: changes
+    if: needs.changes.outputs.web != 'false'
     runs-on: ubuntu-latest
     container: node:20
     steps:
@@ -287,6 +334,8 @@ jobs:
 
   mobile-typecheck:
     name: Mobile TypeScript Check
+    needs: changes
+    if: needs.changes.outputs.mobile != 'false'
     runs-on: ubuntu-latest
     container: node:22
     steps:
@@ -337,6 +386,8 @@ jobs:
   # skipped: their images live in GHCR and are built by the deploy, not here.
   deploy-template-smoke:
     name: Deploy Template Smoke Test
+    needs: changes
+    if: needs.changes.outputs.templates != 'false'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

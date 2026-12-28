@@ -89,8 +89,7 @@ so countdowns and locks read as on a real weekend.
 - The stack is always on (about 1.25 GB next to production's 2 GB). Bots
   exit when the season ends.
 - One-time setup outside the repo: a proxied DNS record `test` to the server
-  in Cloudflare, and `nginx-test.conf` installed as root (the deploy user
-  cannot sudo).
+  in Cloudflare, and the nginx setup in docs/DEPLOYMENT.md.
 
 ## Bot players
 

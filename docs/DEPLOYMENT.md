@@ -39,9 +39,12 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
 - nginx proxies `/invites/*` (public invite previews, #179) with its own
-  rate limit (`pitwall_invites`, 2 r/s per address). The test site's
-  `nginx-test.conf` is not applied by CI (no sudo): install it as root when
-  it changes.
+  rate limit (`pitwall_invites`, 2 r/s per address).
+- The deploys install both nginx files through `infra/install-nginx.sh`, once
+  the owner has run `bash /opt/f1predict/install-nginx.sh setup` as root on the
+  server (or the copy in `~/f1predict-test` of the deploy user). It allows the
+  deploy user exactly two commands, `pitwall-nginx prod` and `pitwall-nginx test`.
+  Before that, and after a change to the script, the deploy shows a warning.
 - Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
   the owner sets them with
   `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`

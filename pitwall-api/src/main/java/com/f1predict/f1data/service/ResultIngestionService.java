@@ -99,29 +99,47 @@ public class ResultIngestionService {
         List<Due> due = tx.execute(status -> sessionRepository
             .findByCompletedFalseAndScheduledAtBetweenOrderByScheduledAtAsc(
                 now.minus(GIVE_UP_AFTER), now.minus(MIN_SESSION_LENGTH))
-            .stream()
-            .map(s -> new Due(s.getId(), s.getRace().getId(), s.getRace().getSeason(),
-                s.getRace().getRound(), s.getSessionType(), s.getScheduledAt()))
-            .toList());
+            .stream().map(ResultIngestionService::due).toList());
         if (due == null) return 0;
 
         int closed = 0;
         for (Due session : due) {
             // One failing session (feed down, bad data) must not hold up the others.
             try {
-                List<Object> events = close(session, now);
-                if (events.isEmpty()) continue;
-                // Published after the commit, so listeners see the stored results and the completed session.
-                for (Object event : events) {
-                    if (event instanceof SessionCompleteEvent e) eventPublisher.publishSessionComplete(e);
-                    else if (event instanceof RaceResultFinalEvent e) eventPublisher.publishRaceResultFinal(e);
-                }
-                closed++;
+                if (closeAndPublish(session, now)) closed++;
             } catch (RuntimeException e) {
                 log.warn("Could not close {} {}: {}", session.raceId(), session.type(), e.getMessage());
             }
         }
         return closed;
+    }
+
+    /**
+     * Closes one session that got no results while it was polled (GIVE_UP_AFTER), if they
+     * are there now. False if it is closed already, not over yet, or still has none.
+     */
+    public synchronized boolean closeLate(String raceId, Session.SessionType type) {
+        Instant now = clock.instant();
+        Due session = tx.execute(status -> sessionRepository.findByRaceIdAndSessionType(raceId, type).stream()
+            .filter(s -> !s.isCompleted() && s.getScheduledAt() != null
+                && s.getScheduledAt().isBefore(now.minus(MIN_SESSION_LENGTH)))
+            .findFirst().map(ResultIngestionService::due).orElse(null));
+        return session != null && closeAndPublish(session, now);
+    }
+
+    private static Due due(Session s) {
+        return new Due(s.getId(), s.getRace().getId(), s.getRace().getSeason(),
+            s.getRace().getRound(), s.getSessionType(), s.getScheduledAt());
+    }
+
+    private boolean closeAndPublish(Due session, Instant now) {
+        List<Object> events = close(session, now);
+        // Published after the commit, so listeners see the stored results and the completed session.
+        for (Object event : events) {
+            if (event instanceof SessionCompleteEvent e) eventPublisher.publishSessionComplete(e);
+            else if (event instanceof RaceResultFinalEvent e) eventPublisher.publishRaceResultFinal(e);
+        }
+        return !events.isEmpty();
     }
 
     private List<Object> close(Due session, Instant now) {

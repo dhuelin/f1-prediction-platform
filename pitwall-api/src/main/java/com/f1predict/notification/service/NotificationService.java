@@ -124,6 +124,7 @@ public class NotificationService {
         String what = switch (reason == null ? "" : reason) {
             case "POST_RACE_TIME_PENALTY" -> "Stewards' penalties changed the results of " + session + ".";
             case "POST_RACE_DSQ" -> "A driver was disqualified from " + session + ".";
+            case "RESULTS_COMPLETED" -> "The full results of " + session + " are in.";
             case "FASTEST_LAP_AMENDED" -> "The fastest lap of " + session + " was corrected.";
             case "RULING_HALF_POINTS" -> capitalised(session) + " ended early, so half points are awarded.";
             case "RULING_CANCELLED" -> capitalised(session) + " was cancelled, so it scores no points.";

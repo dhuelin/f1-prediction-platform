@@ -15,7 +15,8 @@ import type { HomeStackParamList } from '@/navigation/AppNavigator'
 
 interface SessionResults {
   type: SessionType
-  results: RaceResult[]
+  /** Null when it couldn't be loaded. */
+  results: RaceResult[] | null
 }
 
 interface Round {
@@ -69,7 +70,7 @@ const finishers = (results: RaceResult[]) =>
 const sessionsOf = (race: Race): SessionType[] => (race.sprintWeekend ? ['RACE', 'SPRINT'] : ['RACE'])
 
 const loadResults = (race: Race): Promise<SessionResults[]> =>
-  Promise.all(sessionsOf(race).map(async (type) => ({ type, results: await getRaceResults(race.id, type) })))
+  Promise.all(sessionsOf(race).map(async (type) => ({ type, results: await getRaceResults(race.id, type).catch(() => null) })))
 
 /** The league table is the one source for totals: it includes catch-up points and season picks. */
 async function loadTotals(): Promise<LeagueTotal[]> {
@@ -221,30 +222,26 @@ function RoundSessions({ round, history }: { round: Round; history: History }) {
   const { colors: c } = useTheme()
   const t = useT()
   const { race, picks } = round
-  const { driverNames, picksFailed } = history
+  const { driverNames } = history
   const [results, setResults] = useState<SessionResults[] | null>(null)
-  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    loadResults(race)
-      .then(loaded => { if (!cancelled) { setResults(loaded); setFailed(false) } })
-      .catch(() => { if (!cancelled) setFailed(true) })
+    // A failed refresh keeps the result already on screen.
+    void loadResults(race).then(loaded => {
+      if (!cancelled) setResults(old => loaded.map((s, i) => (s.results ? s : old?.[i] ?? s)))
+    })
     return () => { cancelled = true }
   }, [race])
 
-  // A failed refresh keeps the result already on screen.
   if (!results) {
-    return failed
-      ? <Text accessibilityRole="alert" style={[styles.body, { color: c.textSecondary }]}>{t('history.resultsError')}</Text>
-      : <ActivityIndicator accessibilityLabel={t('history.loadingResults')} color={c.textMuted} style={{ marginVertical: spacing.md }} />
+    return <ActivityIndicator accessibilityLabel={t('history.loadingResults')} color={c.textMuted} style={{ marginVertical: spacing.md }} />
   }
   return (
     <>
-      {picksFailed && <Text style={[styles.body, { color: c.textSecondary }]}>{t('history.predictionError')}</Text>}
       {results
         // A sprint without picks or a result (none was run, or it isn't in yet) has nothing to show.
-        .filter(s => s.type === 'RACE' || picks[s.type] || s.results.length > 0)
+        .filter(s => s.type === 'RACE' || picks[s.type] || s.results === null || s.results.length > 0)
         .map(({ type, results: sessionResults }) => {
           const prediction = picks[type]
           return (
@@ -252,7 +249,9 @@ function RoundSessions({ round, history }: { round: Round; history: History }) {
               <SectionLabel>
                 {t(prediction ? 'history.pickVsResult' : 'history.result', { session: race.sprintWeekend ? type : 'only' })}
               </SectionLabel>
-              {sessionResults.length === 0 ? (
+              {sessionResults === null ? (
+                <Text accessibilityRole="alert" style={[styles.body, { color: c.textSecondary }]}>{t('history.resultsError')}</Text>
+              ) : sessionResults.length === 0 ? (
                 <Text style={[styles.body, { color: c.textSecondary }]}>{t('history.noResults')}</Text>
               ) : prediction ? (
                 <Comparison prediction={prediction} results={sessionResults} driverNames={driverNames} />
@@ -416,6 +415,7 @@ export default function HistoryScreen() {
             </View>
           )}
           {history.scoresState === 'failed' && errorCard(t('history.pointsError'))}
+          {history.picksFailed && errorCard(t('history.predictionError'))}
           <Card style={styles.list}>
             {history.rounds.map((round, i) => (
               <RoundRow

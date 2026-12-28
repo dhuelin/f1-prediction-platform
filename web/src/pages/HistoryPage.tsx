@@ -19,7 +19,8 @@ import { cn } from '@/lib/utils'
 // ---------------------------------------------------------------------------
 interface SessionResults {
   type: SessionType
-  results: RaceResult[]
+  /** Null when it couldn't be loaded. */
+  results: RaceResult[] | null
 }
 
 interface RaceDetail {
@@ -59,7 +60,7 @@ const classified = (results: RaceResult[]) => results.filter((r) => r.timeOrStat
 const sessionsOf = (race: Race): SessionType[] => (race.sprintWeekend ? ['RACE', 'SPRINT'] : ['RACE'])
 
 const loadResults = (race: Race): Promise<SessionResults[]> =>
-  Promise.all(sessionsOf(race).map(async (type) => ({ type, results: await f1dataApi.getRaceResults(race.id, type) })))
+  Promise.all(sessionsOf(race).map(async (type) => ({ type, results: await f1dataApi.getRaceResults(race.id, type).catch(() => null) })))
 
 const overline = 'font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted'
 
@@ -179,27 +180,23 @@ function PointsBreakdown({ scores, leagues }: { scores: MyRaceScore[]; leagues: 
 // One round
 // ---------------------------------------------------------------------------
 /** An open round's picks against the result, which is loaded when the round is first opened. */
-function RoundSessions({ detail, picksFailed, driverNames, results, onLoaded }: {
+function RoundSessions({ detail, driverNames, results, onLoaded }: {
   detail: RaceDetail
-  picksFailed: boolean
   driverNames: Map<string, string>
   results: SessionResults[] | null
-  onLoaded: (results: SessionResults[]) => void
+  /** Null asks for them again. */
+  onLoaded: (results: SessionResults[] | null) => void
 }) {
   const t = useT()
   const { race, picks } = detail
-  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    if (results || failed) return
+    if (results) return
     let cancelled = false
-    loadResults(race)
-      .then((loaded) => { if (!cancelled) onLoaded(loaded) })
-      .catch(() => { if (!cancelled) setFailed(true) })
+    void loadResults(race).then((loaded) => { if (!cancelled) onLoaded(loaded) })
     return () => { cancelled = true }
-  }, [race, results, failed, onLoaded])
+  }, [race, results, onLoaded])
 
-  if (failed) return <ErrorState message={t('history.resultsError')} onRetry={() => setFailed(false)} />
   if (!results) {
     return (
       <SkeletonGroup label={t('history.loadingResults')} className="space-y-2">
@@ -209,10 +206,9 @@ function RoundSessions({ detail, picksFailed, driverNames, results, onLoaded }: 
   }
   return (
     <>
-      {picksFailed && <p className="text-sm text-text-secondary">{t('history.predictionError')}</p>}
       {results
         // A sprint without picks or a result (none was run, or it isn't in yet) has nothing to show.
-        .filter((s) => s.type === 'RACE' || picks[s.type] || s.results.length > 0)
+        .filter((s) => s.type === 'RACE' || picks[s.type] || s.results === null || s.results.length > 0)
         .map(({ type, results: sessionResults }) => {
           const prediction = picks[type]
           return (
@@ -220,7 +216,9 @@ function RoundSessions({ detail, picksFailed, driverNames, results, onLoaded }: 
               <h3 className={cn(overline, 'mb-2')}>
                 {t(prediction ? 'history.pickVsResult' : 'history.result', { session: race.sprintWeekend ? type : 'only' })}
               </h3>
-              {sessionResults.length === 0 ? (
+              {sessionResults === null ? (
+                <ErrorState message={t('history.resultsError')} onRetry={() => onLoaded(null)} />
+              ) : sessionResults.length === 0 ? (
                 <p className="text-sm text-text-secondary">{t('history.noResults')}</p>
               ) : prediction ? (
                 <Comparison prediction={prediction} results={sessionResults} driverNames={driverNames} />
@@ -311,7 +309,7 @@ function RoundRow({ detail, picksFailed, scoresState, leagues, driverNames, open
               <PointsBreakdown scores={scores} leagues={leagues} />
             </section>
           )}
-          <RoundSessions detail={detail} picksFailed={picksFailed} driverNames={driverNames} results={results} onLoaded={setResults} />
+          <RoundSessions detail={detail} driverNames={driverNames} results={results} onLoaded={setResults} />
         </div>
       )}
     </li>
@@ -451,6 +449,11 @@ export function HistoryPage() {
           {scoresState === 'failed' && (
             <Card>
               <ErrorState message={t('history.pointsError')} onRetry={() => setReload((n) => n + 1)} />
+            </Card>
+          )}
+          {picksFailed && (
+            <Card>
+              <ErrorState message={t('history.predictionError')} onRetry={() => setReload((n) => n + 1)} />
             </Card>
           )}
           <Card noPadding className="overflow-hidden">

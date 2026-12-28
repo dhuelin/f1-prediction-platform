@@ -44,3 +44,16 @@ test('a page that can’t be loaded at all says so', async ({ page }) => {
   await page.goto('/history')
   await expect(page.getByText('Couldn’t load this page.')).toBeVisible()
 })
+
+test('a result that can’t be loaded can be asked for again', async ({ page }) => {
+  await fakeApi(page, [])
+  let down = true
+  await page.route('http://api.test/f1/races/2026-22/results**', (route) => (down ? route.abort() : route.fallback()))
+  await page.goto('/history')
+  const round = page.getByRole('button', { name: /United Arab Emirates/ })
+  await round.click()
+  await expect(page.getByText('Couldn’t load the results.')).toBeVisible()
+  down = false
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('table')).toContainText('Max Verstappen')
+})

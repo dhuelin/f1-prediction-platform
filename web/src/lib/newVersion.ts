@@ -7,6 +7,7 @@ const KEY = 'pitwall_reloaded_at'
 
 export function reloadOnMissingPage() {
   window.addEventListener('vite:preloadError', (event) => {
+    if (!navigator.onLine) return // The page says that it couldn't be loaded.
     try {
       const last = Number(sessionStorage.getItem(KEY) ?? 0)
       if (Date.now() - last < 60_000) return

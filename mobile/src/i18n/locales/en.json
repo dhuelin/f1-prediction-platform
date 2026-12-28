@@ -629,7 +629,7 @@
   "history.breakdown": "Picks {picks} · Bonus bets {bets}",
   "history.pickVsResult": "{session, select, SPRINT {Sprint: your picks and the result} RACE {Grand Prix: your picks and the result} other {Your picks and the result}}",
   "history.result": "{session, select, SPRINT {Sprint result} RACE {Grand Prix result} other {Result}}",
-  "history.predictionError": "Couldn’t load your prediction. Pull down to try again.",
+  "history.predictionError": "Couldn’t load your predictions.",
   "history.resultsError": "Couldn’t load the results. Pull down to try again.",
   "history.noResults": "The results aren’t in yet.",
   "history.colPosition": "Pos",

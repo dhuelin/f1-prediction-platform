@@ -1,6 +1,8 @@
 import React, { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
 import { ProtectedRoute } from './ProtectedRoute'
+import { Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
+import { useT } from '@/i18n'
 import { AppLayout } from '@/components/layout/AppLayout'
 
 import { LoginPage } from '@/pages/LoginPage'
@@ -25,17 +27,26 @@ const UsagePage = lazy(() => import('@/pages/UsagePage').then((m) => ({ default:
 const ReportedNamesPage = lazy(() => import('@/pages/ReportedNamesPage').then((m) => ({ default: m.ReportedNamesPage })))
 const DebugPage = lazy(() => import('@/pages/DebugPage').then((m) => ({ default: m.DebugPage })))
 
+function PageLoading() {
+  const t = useT()
+  return (
+    <SkeletonGroup label={t('common.pageLoading')} className="mx-auto max-w-3xl space-y-3 px-4 py-8">
+      {[1, 2, 3].map((n) => <Skeleton key={n} className="h-12 w-full" />)}
+    </SkeletonGroup>
+  )
+}
+
 function Protected({ children }: { children: React.ReactNode }) {
   return (
     <ProtectedRoute>
-      <AppLayout><Suspense>{children}</Suspense></AppLayout>
+      <AppLayout><Suspense fallback={<PageLoading />}>{children}</Suspense></AppLayout>
     </ProtectedRoute>
   )
 }
 
 /** Signed-out pages have no app layout; this gives them their one main landmark (#182). */
 function Public({ children }: { children: React.ReactNode }) {
-  return <main><Suspense>{children}</Suspense></main>
+  return <main><Suspense fallback={<PageLoading />}>{children}</Suspense></main>
 }
 
 const routes: RouteObject[] = [

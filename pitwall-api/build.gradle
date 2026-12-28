@@ -8,6 +8,13 @@ plugins {
 // artifact back down, leaving 1.21.4 modules on a 1.19.8 core. This is the
 // documented override, and it moves the whole family together.
 ext['testcontainers.version'] = libs.versions.testcontainers.get()
+// Security patches newer than the ones Spring Boot 3.5.16 pins (the last open
+// source 3.5 release). Drop each override once a Boot upgrade brings it.
+ext['tomcat.version'] = '10.1.63'
+ext['jackson-bom.version'] = '2.21.10'
+ext['netty.version'] = '4.1.142.Final'
+ext['httpclient5.version'] = '5.6.6'
+ext['httpcore5.version'] = '5.4.3'
 
 
 // The whole backend: the former auth-, league-, prediction-, scoring-,

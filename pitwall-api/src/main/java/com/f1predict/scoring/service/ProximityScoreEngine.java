@@ -6,8 +6,10 @@ import com.f1predict.scoring.dto.DriverResult;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Pure scoring engine for top-N proximity predictions.
@@ -40,8 +42,10 @@ public class ProximityScoreEngine {
 
         int total = 0;
         int limit = Math.min(predictedDriverCodes.size(), depth);
+        Set<String> counted = new HashSet<>();
         for (int i = 0; i < limit; i++) {
             String driver = predictedDriverCodes.get(i);
+            if (!counted.add(driver)) continue; // a driver scores once, at the first position picked
             int predictedPos = i + 1;
 
             Integer actualPos = actualPositions.get(driver);
@@ -50,21 +54,19 @@ public class ProximityScoreEngine {
                 continue;
             }
 
-            if (actualPos.equals(predictedPos)) {
-                total += config.exactPositionPoints();
-            } else {
-                int offset = Math.abs(actualPos - predictedPos);
-                Integer tierPoints = getTierPoints(offset, config.offsetTiers());
-                if (tierPoints != null) {
-                    total += tierPoints;
-                } else if (actualPos <= depth) {
-                    // Driver finished within the predicted range but outside proximity tiers
-                    total += config.inRangePoints();
-                }
-                // else: driver finished outside top-N range → 0 points
-            }
+            total += pointsFor(predictedPos, actualPos, config);
         }
         return total;
+    }
+
+    /** Points for one pick: a driver put in predictedPos who finished in actualPos (both 1-based). */
+    public int pointsFor(int predictedPos, int actualPos, ScoringConfigData config) {
+        if (predictedPos > config.predictionDepth()) return 0;
+        if (actualPos == predictedPos) return config.exactPositionPoints();
+        Integer tierPoints = getTierPoints(Math.abs(actualPos - predictedPos), config.offsetTiers());
+        if (tierPoints != null) return tierPoints;
+        // Finished within the predicted range but outside the tiers; outside it, nothing.
+        return actualPos <= config.predictionDepth() ? config.inRangePoints() : 0;
     }
 
     private Integer getTierPoints(int offset, List<OffsetTier> tiers) {

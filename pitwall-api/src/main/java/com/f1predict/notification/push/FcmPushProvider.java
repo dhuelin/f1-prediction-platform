@@ -25,6 +25,24 @@ public class FcmPushProvider implements PushProvider {
         this.messaging = messaging;
     }
 
+    /**
+     * The Android channel for a notification type: one per kind, so each can
+     * be muted in the system settings. The app creates them
+     * (mobile/src/notifications/push.ts). A build from before these channels
+     * shows the push under Android's "Miscellaneous", so ship the Android
+     * build before the server.
+     */
+    static String channelId(String type) {
+        if (type == null) return "default";
+        return switch (type) {
+            case "PREDICTION_REMINDER" -> "prediction_reminder";
+            case "RACE_START" -> "race_start";
+            case "RESULTS_PUBLISHED" -> "results";
+            case "SCORE_AMENDED" -> "score_amended";
+            default -> "default";
+        };
+    }
+
     @Override
     public void send(List<String> tokens, PushPayload payload) {
         Notification notification = Notification.builder()
@@ -38,10 +56,8 @@ public class FcmPushProvider implements PushProvider {
             Message message = Message.builder()
                 .setToken(token)
                 .setNotification(notification)
-                // The channel the app creates (mobile/src/notifications/push.ts);
-                // without it Android files the push under "Miscellaneous".
                 .setAndroidConfig(AndroidConfig.builder()
-                    .setNotification(AndroidNotification.builder().setChannelId("default").build())
+                    .setNotification(AndroidNotification.builder().setChannelId(channelId(data.get("type"))).build())
                     .build())
                 .putAllData(data)
                 .build();

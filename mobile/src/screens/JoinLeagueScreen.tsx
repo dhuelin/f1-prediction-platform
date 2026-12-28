@@ -3,6 +3,7 @@ import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, View } from 're
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Button, TextInput } from '@/components/ui'
+import { confirmReportName } from '@/lib/reportName'
 import { useTheme } from '@/hooks/useTheme'
 import { joinLeague, joinLeagueById, previewInvite, type InvitePreview } from '@/api/leagues'
 import { spacing, typography } from '@/theme/tokens'
@@ -106,6 +107,9 @@ export default function JoinLeagueScreen() {
       )}
       <Button label={t('leagues.join')} onPress={join} loading={busy} disabled={link === 'loading'} fullWidth />
       <Button label={t('common.cancel')} onPress={() => navigation.goBack()} variant="ghost" fullWidth style={{ marginTop: spacing.sm }} />
+      {link === 'ready' && preview?.visibility === 'PUBLIC' && (
+        <Button label={t('reportName.linkLeague')} onPress={() => confirmReportName(t, 'LEAGUE', preview.leagueId, preview.name)} variant="ghost" fullWidth />
+      )}
     </View>
   )
 }

@@ -16,6 +16,8 @@ import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
 import com.f1predict.league.repository.ScoringConfigRepository;
+import com.f1predict.names.NameFilter;
+import com.f1predict.names.NeutralNames;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -68,6 +70,7 @@ public class LeagueService implements LeagueDirectory {
 
     @Transactional
     public LeagueResponse createLeague(UUID adminUserId, CreateLeagueRequest req) {
+        NameFilter.check(req.name());
         if (leagueRepository.findByName(req.name()).isPresent()) {
             throw new IllegalStateException("League name already taken");
         }
@@ -108,6 +111,9 @@ public class LeagueService implements LeagueDirectory {
                 "{\"fastestLap\":false,\"dnfDsqDns\":false,\"scDeployed\":false,\"scCount\":false}");
         }
         configRepository.save(config);
+
+        // Like anyone who joins: in the league's table at once (#379).
+        events.publishEvent(new LeagueMemberJoinedEvent(saved.getId(), adminUserId, 0));
 
         return toResponse(saved, adminUserId, 1L);
     }
@@ -280,10 +286,10 @@ public class LeagueService implements LeagueDirectory {
 
         config.setPredictionDepth(req.predictionDepth() != null ? req.predictionDepth() : current.getPredictionDepth());
         config.setExactPositionPoints(req.exactPositionPoints() != null ? req.exactPositionPoints() : current.getExactPositionPoints());
-        config.setOffsetTiers(req.offsetTiers() != null ? req.offsetTiers() : current.getOffsetTiers());
+        config.setOffsetTiers(req.offsetTiers() != null ? RulesJson.offsetTiers(req.offsetTiers()) : current.getOffsetTiers());
         config.setInRangePoints(req.inRangePoints() != null ? req.inRangePoints() : current.getInRangePoints());
         config.setBetMultiplier(req.betMultiplier() != null ? req.betMultiplier() : current.getBetMultiplier());
-        config.setActiveBets(req.activeBets() != null ? req.activeBets() : current.getActiveBets());
+        config.setActiveBets(req.activeBets() != null ? RulesJson.activeBets(req.activeBets()) : current.getActiveBets());
         config.setSprintScoringEnabled(req.sprintScoringEnabled() != null ? req.sprintScoringEnabled() : current.isSprintScoringEnabled());
         config.setMaxStakePerBet(req.maxStakePerBet());
         config.setSeasonPicksEnabled(req.seasonPicksEnabled() != null ? req.seasonPicksEnabled() : current.isSeasonPicksEnabled());
@@ -505,5 +511,20 @@ public class LeagueService implements LeagueDirectory {
                 c.getMaxStakePerBet(),
                 c.isSeasonPicksEnabled(),
                 c.getSeasonPickPoints()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> getName(UUID leagueId) {
+        return leagueRepository.findById(leagueId).map(League::getName);
+    }
+
+    @Override
+    @Transactional
+    public String resetName(UUID leagueId) {
+        League league = leagueRepository.findById(leagueId).orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (league.isGlobal()) throw new NoSuchElementException("The global league keeps its name");
+        league.setName(NeutralNames.next("League", name -> leagueRepository.findByName(name).isPresent()));
+        return leagueRepository.save(league).getName();
     }
 }

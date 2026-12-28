@@ -9,9 +9,14 @@ import LeaguesScreen from '@/screens/LeaguesScreen'
 import LeagueDetailScreen from '@/screens/LeagueDetailScreen'
 import LeagueSettingsScreen from '@/screens/LeagueSettingsScreen'
 import LeaguePicksScreen from '@/screens/LeaguePicksScreen'
+import LeagueMembersScreen from '@/screens/LeagueMembersScreen'
+import BrowseLeaguesScreen from '@/screens/BrowseLeaguesScreen'
+import ReportNameScreen from '@/screens/ReportNameScreen'
 import JoinLeagueScreen from '@/screens/JoinLeagueScreen'
 import CreateLeagueScreen from '@/screens/CreateLeagueScreen'
 import ProfileScreen from '@/screens/ProfileScreen'
+import DebugScreen from '@/screens/DebugScreen'
+import HistoryScreen from '@/screens/HistoryScreen'
 import { useTheme } from '@/hooks/useTheme'
 import Icon, { type IconName } from '@/components/ui/Icon'
 import { useT } from '@/i18n'
@@ -25,17 +30,21 @@ export type AppTabParamList = {
 }
 
 export type HomeStackParamList = {
-  Home: undefined
+  /** `section` scrolls to that card; `at` makes a second request a new one. */
+  Home: { section?: 'seasonPicks'; at?: number } | undefined
   LiveRace: {
     raceId: string
     leagueId?: string
     raceNumber?: number
     rankedDriverCodes?: string[]
   }
+  /** With a race id, opens on that round. */
+  History: { raceId?: string } | undefined
 }
 
 export type PredictStackParamList = {
-  PredictHome: undefined
+  /** From Home or a reminder: the session and race to open, and when that was asked. */
+  PredictHome: { session?: 'RACE' | 'SPRINT'; raceId?: string; at?: number } | undefined
 }
 
 export type LeagueStackParamList = {
@@ -43,12 +52,17 @@ export type LeagueStackParamList = {
   LeagueDetail: { leagueId: string; leagueName: string }
   LeagueSettings: { leagueId: string; leagueName: string }
   LeaguePicks: { leagueId: string; leagueName: string }
+  LeagueMembers: { leagueId: string; leagueName: string }
+  BrowseLeagues: undefined
+  ReportName: { leagueId: string; leagueName: string; global: boolean }
   JoinLeague: { code?: string } | undefined
   CreateLeague: undefined
 }
 
 export type ProfileStackParamList = {
   ProfileHome: undefined
+  History: { raceId?: string } | undefined
+  Debug: undefined
 }
 
 // The JS tab bar: the native one (bottom-tabs/unstable, react-native-screens
@@ -66,6 +80,7 @@ function HomeStackNavigator() {
       {/* Home opens with the brand hero, so it has no bar of its own. */}
       <HomeStack.Screen name="Home" component={HomeScreen} options={{ headerShown: false, title: t('nav.home') }} />
       <HomeStack.Screen name="LiveRace" component={LiveRaceScreen} options={{ title: t('nav.liveRace') }} />
+      <HomeStack.Screen name="History" component={HistoryScreen} options={{ title: t('history.title') }} />
     </HomeStack.Navigator>
   )
 }
@@ -91,6 +106,9 @@ function LeaguesStackNavigator() {
       <LeagueStack.Screen name="LeagueDetail" component={LeagueDetailScreen} options={({ route }) => ({ title: route.params.leagueName ?? '' })} />
       <LeagueStack.Screen name="LeagueSettings" component={LeagueSettingsScreen} options={{ title: t('rules.title') }} />
       <LeagueStack.Screen name="LeaguePicks" component={LeaguePicksScreen} options={{ title: t('league.everyonesPicks') }} />
+      <LeagueStack.Screen name="LeagueMembers" component={LeagueMembersScreen} options={{ title: t('league.membersTitle') }} />
+      <LeagueStack.Screen name="BrowseLeagues" component={BrowseLeaguesScreen} options={{ title: t('leagues.browse') }} />
+      <LeagueStack.Screen name="ReportName" component={ReportNameScreen} options={{ title: t('reportName.title') }} />
       <LeagueStack.Screen name="JoinLeague" component={JoinLeagueScreen} options={{ ...sheet, title: t('leagues.joinTitle') }} />
       <LeagueStack.Screen name="CreateLeague" component={CreateLeagueScreen} options={{ ...sheet, sheetAllowedDetents: [0.92], title: t('leagues.createTitle') }} />
     </LeagueStack.Navigator>
@@ -103,6 +121,8 @@ function ProfileStackNavigator() {
   return (
     <ProfileStack.Navigator screenOptions={useStackScreenOptions()}>
       <ProfileStack.Screen name="ProfileHome" component={ProfileScreen} options={{ ...root, title: t('profile.title') }} />
+      <ProfileStack.Screen name="History" component={HistoryScreen} options={{ title: t('history.title') }} />
+      <ProfileStack.Screen name="Debug" component={DebugScreen} options={{ title: t('debug.title') }} />
     </ProfileStack.Navigator>
   )
 }

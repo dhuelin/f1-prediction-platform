@@ -3,7 +3,8 @@ import { AccessibilityInfo, Alert, Platform, StyleSheet, Text, TouchableOpacity,
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import * as Google from 'expo-auth-session/providers/google'
-import { ResponseType } from 'expo-auth-session'
+import { exchangeCodeAsync } from 'expo-auth-session'
+import { isAxiosError } from 'axios'
 import * as WebBrowser from 'expo-web-browser'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, TextInput } from '@/components/ui'
@@ -16,7 +17,8 @@ import type { AuthStackParamList } from '@/navigation/AuthNavigator'
 import { useT } from '@/i18n'
 import { haptics } from '@/lib/haptics'
 import { usePendingInvite } from '@/lib/pendingInvite'
-import Constants from 'expo-constants'
+import LegalLinks from '@/components/LegalLinks'
+import VersionLine from '@/debug/VersionLine'
 import { useServerStore } from '@/lib/server'
 
 // Required for Google OAuth redirect handling on Android/iOS
@@ -25,7 +27,7 @@ WebBrowser.maybeCompleteAuthSession()
 type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'> }
 
 export default function LoginScreen({ navigation }: Props) {
-  const { colors } = useTheme()
+  const { colors, isDark } = useTheme()
   const t = useT()
   const { signIn, accountDeleted, dismissAccountDeleted } = useAuthStore()
   const pendingInvite = usePendingInvite(s => s.code)
@@ -42,29 +44,15 @@ export default function LoginScreen({ navigation }: Props) {
   // Shown under the fields, not as a pop-up.
   const [formError, setFormError] = useState<string | null>(null)
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
-  const { choice: server, setChoice: setServer } = useServerStore()
-  const versionTaps = useRef(0)
-
-  // Hidden for testers: tap the version seven times to switch to the test
-  // season (test.pitwall.guru) and back. Nobody is signed in here, so no
-  // tokens of the other server are left behind.
-  const onVersionTap = () => {
-    versionTaps.current += 1
-    if (versionTaps.current < 7) return
-    versionTaps.current = 0
-    Alert.alert(t('server.title'), t('server.message'), [
-      { text: t('server.production'), onPress: () => { void setServer('build') } },
-      { text: t('server.test'), onPress: () => { void setServer('test') } },
-      { text: t('common.cancel'), style: 'cancel' },
-    ])
-  }
+  const server = useServerStore(s => s.choice)
 
   // Google OAuth
-  const [, , promptGoogleAsync] = Google.useAuthRequest({
+  const [googleRequest, , promptGoogleAsync] = Google.useAuthRequest({
     iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
     androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-    responseType: ResponseType.IdToken,
+    // Exchanged below, where a failure can be shown.
+    shouldAutoExchangeCode: false,
   })
 
   const handleLogin = async () => {
@@ -89,11 +77,22 @@ export default function LoginScreen({ navigation }: Props) {
     }
   }
 
+  /** The server's own words ("already registered with a password"), never "status code 409". */
+  const providerError = (e: unknown): string =>
+    (isAxiosError(e) ? e.response?.data?.message : null) ?? t('common.tryAgain')
+
   const handleGoogleLogin = async () => {
     try {
       const result = await promptGoogleAsync()
       if (result?.type !== 'success') return
-      const idToken = result.params?.id_token
+      if (!googleRequest) return
+      // Google gives installed apps a code, never the token itself (#370).
+      const { idToken } = await exchangeCodeAsync({
+        clientId: googleRequest.clientId,
+        redirectUri: googleRequest.redirectUri,
+        code: result.params.code,
+        extraParams: { code_verifier: googleRequest.codeVerifier ?? '' },
+      }, Google.discovery)
       if (!idToken) {
         Alert.alert(t('login.googleFailedTitle'), t('login.googleNoToken'))
         return
@@ -101,7 +100,7 @@ export default function LoginScreen({ navigation }: Props) {
       const resp = await loginWithGoogle(idToken)
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      Alert.alert(t('login.googleFailedTitle'), e?.message ?? t('common.tryAgain'))
+      Alert.alert(t('login.googleFailedTitle'), providerError(e))
     }
   }
 
@@ -123,7 +122,7 @@ export default function LoginScreen({ navigation }: Props) {
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
       if (e.code !== 'ERR_CANCELED') {
-        Alert.alert(t('login.appleFailedTitle'), e.message)
+        Alert.alert(t('login.appleFailedTitle'), providerError(e))
       }
     }
   }
@@ -202,9 +201,12 @@ export default function LoginScreen({ navigation }: Props) {
       <Button label={t('login.submit')} onPress={handleLogin} loading={loading} fullWidth />
 
       {Platform.OS === 'ios' && (
+        // Apple's white style on dark backgrounds: black on near-black disappears. The key
+        // rebuilds the native button when the theme changes.
         <AppleAuthentication.AppleAuthenticationButton
+          key={isDark ? 'white' : 'black'}
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle[isDark ? 'WHITE' : 'BLACK']}
           cornerRadius={8}
           style={{ height: 48, marginTop: spacing.md }}
           onPress={handleAppleLogin}
@@ -229,6 +231,8 @@ export default function LoginScreen({ navigation }: Props) {
         </Text>
       </TouchableOpacity>
 
+      <LegalLinks />
+
       <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
         {t('common.disclaimer')}
       </Text>
@@ -236,13 +240,7 @@ export default function LoginScreen({ navigation }: Props) {
       {server === 'test' && (
         <Text style={[styles.version, { color: colors.warning }]}>{t('login.testServer')}</Text>
       )}
-      <Text
-        onPress={onVersionTap}
-        suppressHighlighting
-        style={[styles.version, { color: colors.textMuted }]}
-      >
-        {t('login.version', { version: Constants.expoConfig?.version ?? '' })}
-      </Text>
+      <VersionLine onOpen={() => navigation.navigate('Debug')} />
     </ScreenWrapper>
   )
 }
@@ -255,7 +253,7 @@ const styles = StyleSheet.create({
   header: { marginBottom: 28, marginTop: 56 },
   wordmark: { marginTop: 16 },
   subtitle: { fontSize: 17, marginTop: 12 },
-  disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 32 },
+  disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 16 },
   version: { fontSize: 12, textAlign: 'center', marginTop: 12, paddingVertical: 4 },
   notice: {
     flexDirection: 'row',

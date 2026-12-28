@@ -3,6 +3,7 @@ import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-nati
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, TextInput } from '@/components/ui'
+import LegalLinks from '@/components/LegalLinks'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { register } from '@/api/auth'
@@ -96,6 +97,7 @@ export default function RegisterScreen({ navigation }: Props) {
           <Text style={{ color: colors.brandText, fontWeight: '600' }}>{t('login.submit')}</Text>
         </Text>
       </Pressable>
+      <LegalLinks />
     </ScreenWrapper>
   )
 }

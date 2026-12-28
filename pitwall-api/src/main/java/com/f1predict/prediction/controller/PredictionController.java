@@ -1,11 +1,13 @@
 package com.f1predict.prediction.controller;
 
+import com.f1predict.analytics.usage.Metric;
 import com.f1predict.prediction.dto.BonusBetRequest;
 import com.f1predict.prediction.dto.BonusBetResponse;
 import com.f1predict.prediction.dto.PredictionResponse;
 import com.f1predict.prediction.dto.ReplaceBetsRequest;
 import com.f1predict.prediction.dto.SubmitPredictionRequest;
 import com.f1predict.prediction.service.PredictionService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.http.HttpStatus;
@@ -81,7 +83,10 @@ public class PredictionController {
             @PathVariable @Pattern(regexp = "^[A-Z0-9_-]{3,20}$") String raceId,
             @RequestHeader("X-User-Id") UUID userId,
             @RequestParam(defaultValue = "RACE") @Pattern(regexp = "RACE|SPRINT") String sessionType,
-            @Valid @RequestBody ReplaceBetsRequest request) {
+            @Valid @RequestBody ReplaceBetsRequest request,
+            HttpServletRequest http) {
+        // The apps send this with every save of the picks, mostly with no bets.
+        if (request.bets().isEmpty()) http.setAttribute(Metric.NOT_A_USE, true);
         return predictionService.replaceBets(userId, raceId, sessionType, request.bets());
     }
 }

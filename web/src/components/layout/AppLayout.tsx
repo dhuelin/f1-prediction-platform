@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Avatar } from '@/components/ui/Avatar'
 import { Icon, type IconName } from '@/components/ui/Icon'
@@ -7,6 +7,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { cn } from '@/lib/utils'
 import { Emblem, Wordmark } from '@/components/brand/Brand'
 import { Disclaimer } from '@/components/layout/Disclaimer'
+import { VersionLine } from '@/debug/VersionLine'
 import { useT, type MessageId } from '@/i18n'
 import { SIM_ENABLED } from '@/api/sim'
 import { SimBar } from '@/components/sim/SimBar'
@@ -40,6 +41,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   const t = useT()
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // History has no tab of its own on phones: it opens from Profile, so that tab stays lit.
+  const activeTab = pathname === '/' ? '/' : pathname.startsWith('/history') ? '/profile'
+    : NAV_ITEMS.find((item) => item.to !== '/' && (pathname === item.to || pathname.startsWith(`${item.to}/`)))?.to
   const [menuOpen, setMenuOpen] = useState(false)
   const simVersion = useSimStore((s) => s.version)
   const simReady = useSimStore((s) => s.ready)
@@ -152,33 +157,31 @@ export function AppLayout({ children }: AppLayoutProps) {
       {/* pb leaves room for the phone tab bar. */}
       <footer className="border-t border-border px-4 pb-24 pt-4 text-center md:pb-4">
         <Disclaimer className="mx-auto max-w-3xl" />
+        <VersionLine />
       </footer>
 
       <nav
         className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden"
         aria-label={t('nav.main')}
       >
-        {NAV_ITEMS.filter((item) => !item.desktopOnly).map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === '/'}
-            className={({ isActive }) =>
-              cn(
+        {NAV_ITEMS.filter((item) => !item.desktopOnly).map((item) => {
+          const active = item.to === activeTab
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
                 'relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors',
-                isActive ? 'text-text-primary' : 'text-text-muted',
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && <span className="absolute top-0 h-[3px] w-8 rounded-b bg-brand-fill" aria-hidden="true" />}
-                <Icon name={item.icon} size={22} />
-                {t(item.label)}
-              </>
-            )}
-          </NavLink>
-        ))}
+                active ? 'text-text-primary' : 'text-text-muted',
+              )}
+            >
+              {active && <span className="absolute top-0 h-[3px] w-8 rounded-b bg-brand-fill" aria-hidden="true" />}
+              <Icon name={item.icon} size={22} />
+              {t(item.label)}
+            </Link>
+          )
+        })}
       </nav>
     </div>
   )

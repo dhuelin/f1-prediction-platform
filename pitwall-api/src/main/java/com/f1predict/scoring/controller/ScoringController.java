@@ -2,13 +2,17 @@ package com.f1predict.scoring.controller;
 
 import com.f1predict.scoring.dto.MyRaceScore;
 import com.f1predict.scoring.dto.ProjectedStandingEntry;
+import com.f1predict.scoring.dto.RoundReport;
 import com.f1predict.scoring.dto.StandingEntry;
 import com.f1predict.scoring.model.RaceScore;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
 import com.f1predict.scoring.internal.LeagueLookup;
 import com.f1predict.scoring.service.ProjectedScoreService;
+import com.f1predict.scoring.service.RoundReportService;
+import com.f1predict.scoring.service.StandingsReader;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,14 +28,17 @@ public class ScoringController {
     private final ProjectedScoreService projectedScoreService;
 
     private final LeagueLookup leagueLookup;
-    private final com.f1predict.scoring.repository.SeasonScoreRepository seasonScoreRepository;
+    private final StandingsReader standingsReader;
+    private final RoundReportService roundReportService;
 
     public ScoringController(LeagueStandingRepository standingRepository,
                               RaceScoreRepository raceScoreRepository,
                               ProjectedScoreService projectedScoreService,
                               LeagueLookup leagueLookup,
-                              com.f1predict.scoring.repository.SeasonScoreRepository seasonScoreRepository) {
-        this.seasonScoreRepository = seasonScoreRepository;
+                              StandingsReader standingsReader,
+                              RoundReportService roundReportService) {
+        this.roundReportService = roundReportService;
+        this.standingsReader = standingsReader;
         this.standingRepository = standingRepository;
         this.raceScoreRepository = raceScoreRepository;
         this.projectedScoreService = projectedScoreService;
@@ -63,19 +70,12 @@ public class ScoringController {
         return standingRepository.averagePointsByLeagueId(leagueId);
     }
 
-    /** Standings: public leagues, or members of a private one (#196, #242). */
+    /** Standings with the last round's points and places gained (#353): public leagues, or members of a private one (#196, #242). */
     @GetMapping("/leagues/{leagueId}/standings")
     public List<StandingEntry> getStandings(@PathVariable UUID leagueId,
                                             @RequestHeader("X-User-Id") UUID requesterId) {
         requireView(leagueId, requesterId);
-        java.util.Map<UUID, Integer> seasonPoints = new java.util.HashMap<>();
-        seasonScoreRepository.findByLeagueId(leagueId)
-            .forEach(s -> seasonPoints.merge(s.getUserId(), s.getTotalPoints(), Integer::sum));
-        return standingRepository.findByLeagueIdOrderByRankAsc(leagueId)
-            .stream()
-            .map(s -> new StandingEntry(s.getUserId(), s.getTotalPoints(), s.getRank(),
-                seasonPoints.getOrDefault(s.getUserId(), 0)))
-            .toList();
+        return standingsReader.standings(leagueId);
     }
 
     /**
@@ -88,6 +88,14 @@ public class ScoringController {
             .sorted(java.util.Comparator.comparing(RaceScore::getScoredAt).reversed())
             .map(MyRaceScore::of)
             .toList();
+    }
+
+    /** The last scored round in the signed-in user's leagues (#355); 204 before the first one. */
+    @GetMapping("/me/last-round")
+    public ResponseEntity<RoundReport> getLastRound(@RequestHeader("X-User-Id") UUID userId) {
+        return roundReportService.lastRound(userId)
+            .map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /** The signed-in user's points for one race, one entry per league and session (#181). */

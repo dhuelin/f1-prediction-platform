@@ -4,6 +4,7 @@ import com.f1predict.f1data.repository.RaceRepository;
 import com.f1predict.f1data.service.DriverSyncService;
 import com.f1predict.f1data.service.LiveSessionService;
 import com.f1predict.f1data.service.RaceCalendarService;
+import com.f1predict.f1data.service.Seasons;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.Year;
 
 @Component
@@ -24,6 +26,7 @@ public class F1DataPoller {
     private final LiveSessionService liveSessionService;
     private final RaceWeekendDetector weekendDetector;
     private final RaceRepository raceRepository;
+    private final Seasons seasons;
     private final Clock clock;
     private final boolean syncOnStartup;
 
@@ -32,6 +35,7 @@ public class F1DataPoller {
                         LiveSessionService liveSessionService,
                         RaceWeekendDetector weekendDetector,
                         RaceRepository raceRepository,
+                        Seasons seasons,
                         Clock clock,
                         @Value("${pitwall.f1.sync-on-startup:false}") boolean syncOnStartup,
                         @Value("${pitwall.sim.enabled:false}") boolean simulation) {
@@ -41,6 +45,7 @@ public class F1DataPoller {
         this.liveSessionService = liveSessionService;
         this.weekendDetector = weekendDetector;
         this.raceRepository = raceRepository;
+        this.seasons = seasons;
         this.clock = clock;
     }
 
@@ -58,21 +63,53 @@ public class F1DataPoller {
     public void syncIfEmpty() {
         if (!syncOnStartup) return;
         int season = season();
-        if (!raceRepository.findBySeason(season).isEmpty()) return;
-        try {
-            calendarService.syncCalendar(season);
-            driverSyncService.syncDrivers(season);
-        } catch (Exception e) {
-            log.warn("Initial sync of season {} failed, the daily sync will retry: {}", season, e.getMessage());
+        boolean missing = false;
+        for (int year : new int[] {season, season + 1}) {
+            if (!raceRepository.findBySeason(year).isEmpty()) continue;
+            missing = true;
+            syncCalendar(year);
+        }
+        if (missing) syncDrivers();
+    }
+
+    /** Daily at 6am: this season, and the next one so it is there before New Year (#367). */
+    @Scheduled(cron = "0 0 6 * * *")
+    public void dailyCalendarSync() {
+        int season = season();
+        syncCalendar(season);
+        syncCalendar(season + 1);
+        syncDrivers();
+        warnIfEmpty(season);
+        if (LocalDate.now(clock).getMonthValue() >= 11) warnIfEmpty(season + 1);
+    }
+
+    private void warnIfEmpty(int season) {
+        if (raceRepository.findBySeason(season).isEmpty()) {
+            log.warn("No races known for {}: players have nothing to predict", season);
         }
     }
 
-    // Off-weekend: daily sync at 6am
-    @Scheduled(cron = "0 0 6 * * *")
-    public void dailyCalendarSync() {
-        if (!weekendDetector.isRaceWeekend()) {
-            calendarService.syncCalendar(season());
-            driverSyncService.syncDrivers(season());
+    private void syncCalendar(int season) {
+        try {
+            calendarService.syncCalendar(season);
+        } catch (RuntimeException e) {
+            log.warn("Calendar sync of {} failed, the next sync will retry: {}", season, e.getMessage());
+        }
+    }
+
+    /**
+     * Also in a race week, for a stand-in. Only the season being played: the table
+     * holds a driver once, so next season's entry list would empty this one's.
+     */
+    private void syncDrivers() {
+        int season = seasons.current();
+        try {
+            // A new database has no line-up at all until the season has started.
+            if (driverSyncService.syncDrivers(season) == 0 && seasons.lineup(season).isEmpty()) {
+                driverSyncService.syncDrivers(season - 1);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Driver sync of {} failed, the next sync will retry: {}", season, e.getMessage());
         }
     }
 

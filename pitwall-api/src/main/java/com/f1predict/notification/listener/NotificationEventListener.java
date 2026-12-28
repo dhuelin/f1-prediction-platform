@@ -1,6 +1,6 @@
 package com.f1predict.notification.listener;
 
-import com.f1predict.common.events.*;
+import com.f1predict.common.events.SessionScoredEvent;
 import com.f1predict.notification.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,6 +8,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
+/** Pushes about results wait for the points, so "see how you scored" is true when it arrives (#376). */
 @Component
 public class NotificationEventListener {
 
@@ -21,24 +22,14 @@ public class NotificationEventListener {
 
     @Async
     @EventListener
-    public void onSessionComplete(SessionCompleteEvent event) {
-        if (event.sessionType() == SessionCompleteEvent.SessionType.QUALIFYING) {
-            log.info("SessionComplete(QUALIFYING): race={} — sending race start alert", event.raceId());
-            notificationService.sendRaceStartAlert(event.raceId());
+    public void onSessionScored(SessionScoredEvent event) {
+        log.info("SessionScored: race={} session={} reason={}",
+            event.raceId(), event.sessionType(), event.amendmentReason());
+        String sessionType = event.sessionType().name();
+        if (event.amendmentReason() == null) {
+            notificationService.sendResultsPublished(event.raceId(), sessionType);
+        } else {
+            notificationService.sendScoreAmended(event.raceId(), sessionType, event.amendmentReason());
         }
-    }
-
-    @Async
-    @EventListener
-    public void onRaceResultFinal(RaceResultFinalEvent event) {
-        log.info("RaceResultFinal: race={} session={}", event.raceId(), event.sessionType());
-        notificationService.sendResultsPublished(event.raceId());
-    }
-
-    @Async
-    @EventListener
-    public void onResultAmended(ResultAmendedEvent event) {
-        log.info("ResultAmended: race={} reason={}", event.raceId(), event.amendmentReason());
-        notificationService.sendScoreAmended(event.raceId(), event.amendmentReason());
     }
 }

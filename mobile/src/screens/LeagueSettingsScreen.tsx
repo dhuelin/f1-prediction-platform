@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native'
+import { hasLocked } from '@/lib/weekend'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button, Card, Loader, TextInput } from '@/components/ui'
@@ -92,7 +93,7 @@ export default function LeagueSettingsScreen() {
       const now = Date.now()
       const firstOpen = (races: typeof cal.races) => [...races]
         .sort((a, b) => a.round - b.round)
-        .find(r => new Date(r.sprintLockDateTime ?? r.qualifyingDateTime).getTime() > now)
+        .find(r => !hasLocked(r, r.sprintWeekend ? 'SPRINT' : 'RACE', now))
       let upcoming = firstOpen(cal.races)
       if (!upcoming) upcoming = firstOpen((await getSeasonCalendar(cal.season + 1)).races)
       setNextRace(upcoming ? { round: upcoming.round, name: upcoming.name } : null)

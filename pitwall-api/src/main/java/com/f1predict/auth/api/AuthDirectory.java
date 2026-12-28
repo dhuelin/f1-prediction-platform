@@ -1,7 +1,9 @@
 package com.f1predict.auth.api;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +29,15 @@ public interface AuthDirectory {
     /** The account's email address (normalised, lower case), empty once it has been deleted. */
     Optional<String> email(UUID userId);
 
+    /** Replaces an offensive name with a made-up one; the app asks for a new one (#387). Returns it. */
+    String resetUsername(UUID userId);
+
     /** Every account's id, for adding all players to the global league (#316). */
     List<UUID> allUserIds();
+
+    /** How many accounts exist. */
+    long countUsers();
+
+    /** Accounts created at or after the given time, by id, with their sign-up time (usage analytics, #351). */
+    Map<UUID, Instant> signUpsSince(Instant since);
 }

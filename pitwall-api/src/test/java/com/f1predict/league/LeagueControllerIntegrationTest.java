@@ -320,4 +320,23 @@ class LeagueControllerIntegrationTest {
         assertThat(leagueService.getEffectiveConfig(leagueId, 2026, 24).orElseThrow().exactPositionPoints()).isEqualTo(8);
         assertThat(leagueService.getEffectiveConfig(leagueId, 2027, 5).orElseThrow().exactPositionPoints()).isEqualTo(12);
     }
+
+    @Test
+    void updateConfig_refusesRulesThatScoringCannotRead() throws Exception {
+        UUID leagueId = leagueService.createLeague(adminId, new CreateLeagueRequest("Rules League", "PUBLIC")).id();
+        for (String extra : new String[] {
+                "\"offsetTiers\":\"[null]\"",
+                "\"offsetTiers\":\"not json\"",
+                "\"offsetTiers\":\"[{\\\"offset\\\":1,\\\"points\\\":2147483647}]\"",
+                "\"activeBets\":\"[]\"",
+                "\"exactPositionPoints\":2147483647"}) {
+            String exact = extra.startsWith("\"exact") ? "" : "\"exactPositionPoints\":10,";
+            int code = mockMvc.perform(put("/leagues/" + leagueId + "/config?nextRace=24")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-User-Id", adminId)
+                    .content("{\"predictionDepth\":10," + exact + "\"inRangePoints\":1," + extra + "}"))
+                .andReturn().getResponse().getStatus();
+            assertThat(code).as(extra).isIn(400, 422);
+        }
+    }
 }

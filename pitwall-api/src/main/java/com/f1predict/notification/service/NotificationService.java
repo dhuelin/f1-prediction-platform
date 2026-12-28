@@ -1,5 +1,6 @@
 package com.f1predict.notification.service;
 
+import com.f1predict.integration.f1data.F1DataClient;
 import com.f1predict.notification.model.DeviceToken;
 import com.f1predict.notification.model.NotificationPreferences;
 import com.f1predict.notification.push.PushDispatcher;
@@ -25,10 +26,13 @@ public class NotificationService {
     private final DeviceTokenRepository tokenRepository;
     private final NotificationPreferencesRepository prefsRepository;
     private final PushDispatcher pushDispatcher;
+    private final F1DataClient f1Data;
 
     public NotificationService(DeviceTokenRepository tokenRepository,
                                NotificationPreferencesRepository prefsRepository,
-                               PushDispatcher pushDispatcher) {
+                               PushDispatcher pushDispatcher,
+                               F1DataClient f1Data) {
+        this.f1Data = f1Data;
         this.tokenRepository = tokenRepository;
         this.prefsRepository = prefsRepository;
         this.pushDispatcher = pushDispatcher;
@@ -55,51 +59,69 @@ public class NotificationService {
         ));
     }
 
-    public void sendRaceStartAlert(String raceId) {
-        List<DeviceToken> tokens = getTokensForPref(NotificationPreferences::isRaceStart);
+    /** Devices of players with the race start push on. */
+    public List<DeviceToken> raceStartRecipients() {
+        return getTokensForPref(NotificationPreferences::isRaceStart);
+    }
+
+    /** The Grand Prix starts now; picks have been locked since qualifying. */
+    public void sendRaceStartAlert(List<DeviceToken> tokens, String raceId, String raceName) {
         if (tokens.isEmpty()) return;
         log.info("Sending race start alert for race {} to {} token(s)", raceId, tokens.size());
         pushDispatcher.dispatch(tokens, new PushPayload(
-            "Race day!",
-            "Race " + raceId + " is starting. Check your predictions!",
+            "Lights out!",
+            "The " + raceName + " is starting. See how your picks hold up.",
             Map.of("type", "RACE_START", "raceId", raceId)
         ));
     }
 
-    public void sendResultsPublished(String raceId) {
+    public void sendResultsPublished(String raceId, String sessionType) {
         List<DeviceToken> tokens = getTokensForPref(NotificationPreferences::isResultsPublished);
         if (tokens.isEmpty()) return;
-        log.info("Sending results published for race {} to {} token(s)", raceId, tokens.size());
+        log.info("Sending results published for race {} {} to {} token(s)", raceId, sessionType, tokens.size());
         pushDispatcher.dispatch(tokens, new PushPayload(
-            "Results are in!",
-            "Final results for race " + raceId + " are published. See how you scored.",
-            Map.of("type", "RESULTS_PUBLISHED", "raceId", raceId)
+            "SPRINT".equals(sessionType) ? "Sprint results are in!" : "Results are in!",
+            "The points for " + sessionName(raceId, sessionType) + " are ready. See how you scored.",
+            Map.of("type", "RESULTS_PUBLISHED", "raceId", raceId, "sessionType", sessionType)
         ));
     }
 
-    public void sendScoreAmended(String raceId, String reason) {
+    public void sendScoreAmended(String raceId, String sessionType, String reason) {
         List<DeviceToken> tokens = getTokensForPref(NotificationPreferences::isScoreAmended);
         if (tokens.isEmpty()) return;
-        log.info("Sending score amended for race {} reason={} to {} token(s)", raceId, reason, tokens.size());
+        log.info("Sending score amended for race {} {} reason={} to {} token(s)",
+            raceId, sessionType, reason, tokens.size());
         pushDispatcher.dispatch(tokens, new PushPayload(
             "Scores updated",
-            amendedText(raceId, reason),
-            Map.of("type", "SCORE_AMENDED", "raceId", raceId)
+            amendedText(sessionName(raceId, sessionType), reason),
+            Map.of("type", "SCORE_AMENDED", "raceId", raceId, "sessionType", sessionType)
         ));
+    }
+
+    /** "the Bahrain Grand Prix" or "the Bahrain Grand Prix sprint"; never the race id. */
+    private String sessionName(String raceId, String sessionType) {
+        boolean sprint = "SPRINT".equals(sessionType);
+        return f1Data.raceName(raceId)
+            .map(name -> "the " + name + (sprint ? " sprint" : ""))
+            .orElse(sprint ? "the sprint" : "the race");
     }
 
     /** Push text for a re-score; reasons are codes from ResultAmendedEvent and the owner's rulings (#192). */
-    static String amendedText(String raceId, String reason) {
+    static String amendedText(String session, String reason) {
         String what = switch (reason == null ? "" : reason) {
-            case "POST_RACE_TIME_PENALTY" -> "Stewards' penalties changed the results of race " + raceId + ".";
-            case "POST_RACE_DSQ" -> "A driver was disqualified from race " + raceId + ".";
-            case "FASTEST_LAP_AMENDED" -> "The fastest lap of race " + raceId + " was corrected.";
-            case "RULING_HALF_POINTS" -> "Race " + raceId + " ended early, so half points are awarded.";
-            case "RULING_CANCELLED" -> "Race " + raceId + " was cancelled, so it scores no points.";
-            case "RULING_NORMAL" -> "Race " + raceId + " is scored in full again.";
-            default -> "The results of race " + raceId + " were amended.";
+            case "POST_RACE_TIME_PENALTY" -> "Stewards' penalties changed the results of " + session + ".";
+            case "POST_RACE_DSQ" -> "A driver was disqualified from " + session + ".";
+            case "FASTEST_LAP_AMENDED" -> "The fastest lap of " + session + " was corrected.";
+            case "RULING_HALF_POINTS" -> capitalised(session) + " ended early, so half points are awarded.";
+            case "RULING_CANCELLED" -> capitalised(session) + " was cancelled, so it scores no points.";
+            case "RULING_NORMAL" -> capitalised(session) + " is scored in full again.";
+            default -> "The results of " + session + " were amended.";
         };
         return what + " Your score may have changed.";
+    }
+
+    private static String capitalised(String text) {
+        return Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
     private List<DeviceToken> getTokensForPref(Predicate<NotificationPreferences> prefCheck) {

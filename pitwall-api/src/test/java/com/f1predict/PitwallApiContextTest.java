@@ -87,6 +87,7 @@ class PitwallApiContextTest {
             "race_scores", "league_standings",
             "device_tokens", "notification_preferences",
             "race_analytics_events", "prediction_participation_stats",
+            "usage_active_users", "usage_daily",
             "races", "sessions", "drivers", "race_results");
     }
 }

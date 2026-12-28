@@ -2,7 +2,9 @@ package com.f1predict.prediction.api;
 
 import com.f1predict.prediction.dto.InternalPredictionResponse;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,11 +28,14 @@ public interface PredictionDirectory {
     int lockRemaining(String raceId, String sessionType);
 
     /**
-     * Every prediction for a race and session type, locked or not. For showing a
-     * league's picks once the session's deadline has passed (#215); callers check
-     * the deadline.
+     * These players' predictions for a race and session type, locked or not. For
+     * showing a league's picks once the session's deadline has passed (#215); callers
+     * check the deadline.
      */
-    List<InternalPredictionResponse> getPredictions(String raceId, String sessionType);
+    List<InternalPredictionResponse> getPredictions(String raceId, String sessionType, Collection<UUID> userIds);
+
+    /** One player's prediction for a race and session type, locked or not. */
+    Optional<InternalPredictionResponse> findPrediction(UUID userId, String raceId, String sessionType);
 
     /** Users who have a prediction (locked or not) for a race and session type. */
     Set<UUID> usersWithPrediction(String raceId, String sessionType);

@@ -71,6 +71,11 @@ export async function removeMember(leagueId: string, userId: string): Promise<vo
   await apiClient.delete(`/leagues/${leagueId}/members/${userId}`)
 }
 
+/** Hands the league over: the caller becomes a regular member. */
+export async function transferAdmin(leagueId: string, newAdminId: string): Promise<void> {
+  await apiClient.post(`/leagues/${leagueId}/admin/transfer/${newAdminId}`)
+}
+
 /**
  * Change a league's scoring rules (admin only). They apply from race round
  * `nextRace` on, so races already run keep the rules they were scored with.

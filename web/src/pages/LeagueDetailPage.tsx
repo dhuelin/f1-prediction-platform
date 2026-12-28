@@ -2,6 +2,7 @@ import { inviteUrl, shareInvite } from '@/lib/invite'
 import { prepareShareFile, raceLabel, shareFile, shareFileName, standingsRows } from '@/lib/shareImage'
 import * as f1Api from '@/api/f1data'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { ReportNameModal } from '@/components/ReportNameModal'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
@@ -20,6 +21,7 @@ import { HowPointsWork } from '@/components/HowPointsWork'
 import { LeaguePicksPanel } from '@/components/LeaguePicksPanel'
 import { LeagueRulesEditor } from '@/components/LeagueRulesEditor'
 import { Icon } from '@/components/ui/Icon'
+import { LastRoundPoints, PlacesMoved } from '@/components/RoundChange'
 import { useT, type MessageId } from '@/i18n'
 
 // ---------------------------------------------------------------------------
@@ -125,6 +127,8 @@ function Podium({
               <span aria-hidden="true">{s.totalPoints}</span>
               <span className="sr-only">{t('common.points', { count: s.totalPoints })}</span>
             </span>
+            <LastRoundPoints points={s.lastRoundPoints} className="max-w-full truncate text-center text-[13px] leading-tight text-text-muted" />
+            <PlacesMoved change={s.rankChange} className="mt-0.5" />
             <div className={cn('mt-2 flex w-full items-start justify-center rounded-t-xl bg-surface-3 pt-1.5', STEP[s.rank] ?? 'h-12')}>
               <span aria-hidden="true" className={cn('font-display text-3xl font-bold leading-none', MEDAL[s.rank] ?? 'text-text-muted')}>{s.rank}</span>
               <span className="sr-only">{t('league.rankA11y', { rank: s.rank })}</span>
@@ -159,9 +163,12 @@ function StandingRow({
     >
       {/* Own row: a neutral bar and a tint; the avatar keeps its "you" ring (docs/DESIGN.md). */}
       {isCurrentUser && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-text-primary" />}
-      <span className={cn('w-7 text-center font-display text-xl font-bold tabular-nums', MEDAL[standing.rank] ?? 'text-text-secondary')}>
-        <span aria-hidden="true">{standing.rank}</span>
-        <span className="sr-only">{t('league.rankA11y', { rank: standing.rank })}</span>
+      <span className="flex w-7 shrink-0 flex-col items-center gap-0.5">
+        <span className={cn('font-display text-xl font-bold leading-none tabular-nums', MEDAL[standing.rank] ?? 'text-text-secondary')}>
+          <span aria-hidden="true">{standing.rank}</span>
+          <span className="sr-only">{t('league.rankA11y', { rank: standing.rank })}</span>
+        </span>
+        <PlacesMoved change={standing.rankChange} />
       </span>
       <Avatar name={username} size="sm" me={isCurrentUser} />
       <span className="min-w-0 flex-1">
@@ -169,11 +176,12 @@ function StandingRow({
           <span className="truncate text-[15px] font-medium text-text-primary">{username}</span>
           {isCurrentUser && <span className="shrink-0 text-[13px] text-text-muted">{t('league.you')}</span>}
         </span>
+        <LastRoundPoints points={standing.lastRoundPoints} className="block truncate text-[13px] text-text-muted" />
         {standing.seasonPoints > 0 && (
           <span className="block text-[13px] text-text-muted">{t('league.seasonPoints', { points: standing.seasonPoints })}</span>
         )}
       </span>
-      <span className="w-14 text-right text-[13px] tabular-nums text-text-muted">
+      <span className="w-10 text-right text-[13px] tabular-nums text-text-muted">
         {gap > 0 && (
           <>
             <span aria-hidden="true">{t('league.gap', { points: gap })}</span>
@@ -225,6 +233,7 @@ export function LeagueDetailPage() {
   // The tab lives in the URL (?tab=members), so it survives a reload and can be linked.
   const [searchParams, setSearchParams] = useSearchParams()
   const [rulesOpen, setRulesOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [rulesSavedNote, setRulesSavedNote] = useState<string | null>(null)
 
   // Standings carry user ids only; names come from the members endpoint.
@@ -302,7 +311,7 @@ export function LeagueDetailPage() {
   useEffect(() => {
     let cancelled = false
     f1Api
-      .getCalendar()
+      .getPlayedCalendar()
       .then((calendar) => {
         const last = calendar.races
           .filter((r) => r.status === 'finished')
@@ -498,8 +507,8 @@ export function LeagueDetailPage() {
             <div className="flex items-center justify-between gap-3">
               <span className="font-semibold text-text-primary">{t('league.tab.standings')}</span>
               {ranked.length > 0 && (
-                <div className="flex items-center gap-3">
-                  <span className="text-[13px] text-text-muted">
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="hidden text-[13px] text-text-muted sm:inline">
                     {t('league.ranked', { count: ranked.length })}
                   </span>
                   <Button
@@ -509,7 +518,7 @@ export function LeagueDetailPage() {
                     onClick={() => void handleShareStandings()}
                   >
                     <Icon name="share" size={16} />
-                    {t('league.shareStandings')}
+                    <span className="whitespace-nowrap">{t('league.shareStandings')}</span>
                   </Button>
                 </div>
               )}
@@ -542,7 +551,7 @@ export function LeagueDetailPage() {
                 <>
                   <div className="flex items-center gap-3 border-y border-border px-4 py-1.5 font-display text-xs font-semibold uppercase tracking-[0.08em] text-text-muted" aria-hidden="true">
                     <span className="flex-1" />
-                    <span className="w-14 text-right">{t('league.gapHeader')}</span>
+                    <span className="w-10 text-right">{t('league.gapHeader')}</span>
                     <span className="w-12 text-right">{t('league.pointsHeader')}</span>
                   </div>
                   <ol className="divide-y divide-border">
@@ -561,6 +570,15 @@ export function LeagueDetailPage() {
             </>
           )}
         </Card>
+      )}
+
+      {tabIs('Standings') && (
+        <div className="mt-3 text-right">
+          <button type="button" onClick={() => setReportOpen(true)}
+            className="min-h-11 rounded px-2 text-[13px] text-text-secondary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
+            {t('reportName.title')}
+          </button>
+        </div>
       )}
 
       {/* Tab: Picks (#215) */}
@@ -645,6 +663,17 @@ export function LeagueDetailPage() {
           <div className="max-h-[65vh] overflow-y-auto pr-1"><HowPointsWork config={config} /></div>
         </Modal>
       )}
+
+      <ReportNameModal
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        names={[
+          ...(league.global ? [] : [{ kind: 'LEAGUE' as const, id: league.id, name: league.name }]),
+          ...(members ?? []).filter((m) => m.userId !== user?.id)
+            .map((m) => ({ kind: 'PLAYER' as const, id: m.userId, name: m.username }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        ]}
+      />
 
       {/* Confirm leave modal */}
       <Modal

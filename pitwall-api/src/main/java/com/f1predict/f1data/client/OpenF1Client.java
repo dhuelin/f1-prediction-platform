@@ -1,6 +1,7 @@
 package com.f1predict.f1data.client;
 
 import com.f1predict.f1data.dto.openf1.OpenF1LapDto;
+import com.f1predict.f1data.dto.openf1.OpenF1MeetingDto;
 import com.f1predict.f1data.dto.openf1.OpenF1PositionDto;
 import com.f1predict.f1data.dto.openf1.OpenF1RaceControlDto;
 import com.f1predict.f1data.dto.openf1.OpenF1SessionDto;
@@ -21,6 +22,15 @@ public class OpenF1Client {
         factory.setConnectTimeout(3_000);
         factory.setReadTimeout(10_000);
         this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
+    }
+
+    public List<OpenF1MeetingDto> fetchMeetings(int year) {
+        var result = restClient.get()
+            .uri("/v1/meetings?year={year}", year)
+            .retrieve()
+            .onStatus(HttpStatusCode::isError, (req, resp) -> { throw new F1ApiException("F1 API error: " + resp.getStatusCode(), null); })
+            .body(new ParameterizedTypeReference<List<OpenF1MeetingDto>>() {});
+        return result != null ? result : Collections.emptyList();
     }
 
     public List<OpenF1SessionDto> fetchSessions(int year) {

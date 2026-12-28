@@ -127,8 +127,9 @@ public class ResultAmendmentService {
         }
         log.info("Results of {} {} amended ({}); re-scoring", race.getId(), type, reason);
         // The safety-car count stored at ingestion (#250), so a re-score keeps those bets as they were.
-        int safetyCars = sessionRepository.findByRaceIdAndSessionType(race.getId(), type).stream()
-            .findFirst().map(Session::safetyCarsOrUnknown).orElse(RaceResultFinalEvent.SAFETY_CARS_UNKNOWN);
+        Optional<Session> session = sessionRepository.findByRaceIdAndSessionType(race.getId(), type).stream().findFirst();
+        session.ifPresent(s -> sessionRepository.resultsChanged(s.getId()));
+        int safetyCars = session.map(Session::safetyCarsOrUnknown).orElse(RaceResultFinalEvent.SAFETY_CARS_UNKNOWN);
         return new ResultAmendedEvent(race.getId(), SessionCompleteEvent.SessionType.valueOf(type.name()),
             classification, reason, fastestLapDriver, safetyCars);
     }

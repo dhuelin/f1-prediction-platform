@@ -1,3 +1,4 @@
+import './debug/install' // first: also catches errors while the app starts
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Self-hosted fonts (SIL OFL): Inter for text, Barlow Condensed for display.

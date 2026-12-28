@@ -1,38 +1,44 @@
-import React from 'react'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import React, { lazy, Suspense } from 'react'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
 import { ProtectedRoute } from './ProtectedRoute'
 import { AppLayout } from '@/components/layout/AppLayout'
 
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
-import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from '@/pages/AccountRecoveryPages'
 import { HomePage } from '@/pages/HomePage'
 import { JoinPage } from '@/pages/JoinPage'
-import { LiveRaceDashboardPage } from '@/pages/LiveRaceDashboardPage'
 import { PredictPage } from '@/pages/PredictPage'
 import { PredictRedirect } from '@/pages/PredictRedirect'
 import { LeaguesPage } from '@/pages/LeaguesPage'
 import { LeagueDetailPage } from '@/pages/LeagueDetailPage'
-import { HistoryPage } from '@/pages/HistoryPage'
+import { PageError } from '@/pages/PageError'
 import { ProfilePage } from '@/pages/ProfilePage'
-import { UsagePage } from '@/pages/UsagePage'
-import { ReportedNamesPage } from '@/pages/ReportedNamesPage'
-import { DebugPage } from '@/pages/DebugPage'
+
+// Pages that few visits need are loaded when they are opened (#410).
+const recovery = () => import('@/pages/AccountRecoveryPages')
+const ForgotPasswordPage = lazy(() => recovery().then((m) => ({ default: m.ForgotPasswordPage })))
+const ResetPasswordPage = lazy(() => recovery().then((m) => ({ default: m.ResetPasswordPage })))
+const VerifyEmailPage = lazy(() => recovery().then((m) => ({ default: m.VerifyEmailPage })))
+const LiveRaceDashboardPage = lazy(() => import('@/pages/LiveRaceDashboardPage').then((m) => ({ default: m.LiveRaceDashboardPage })))
+const HistoryPage = lazy(() => import('@/pages/HistoryPage').then((m) => ({ default: m.HistoryPage })))
+const UsagePage = lazy(() => import('@/pages/UsagePage').then((m) => ({ default: m.UsagePage })))
+const ReportedNamesPage = lazy(() => import('@/pages/ReportedNamesPage').then((m) => ({ default: m.ReportedNamesPage })))
+const DebugPage = lazy(() => import('@/pages/DebugPage').then((m) => ({ default: m.DebugPage })))
 
 function Protected({ children }: { children: React.ReactNode }) {
   return (
     <ProtectedRoute>
-      <AppLayout>{children}</AppLayout>
+      <AppLayout><Suspense>{children}</Suspense></AppLayout>
     </ProtectedRoute>
   )
 }
 
 /** Signed-out pages have no app layout; this gives them their one main landmark (#182). */
 function Public({ children }: { children: React.ReactNode }) {
-  return <main>{children}</main>
+  return <main><Suspense>{children}</Suspense></main>
 }
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   // --- Public routes ---
   {
     path: '/login',
@@ -140,6 +146,8 @@ export const router = createBrowserRouter([
     path: '*',
     element: <Navigate to="/" replace />,
   },
-])
+]
+
+export const router = createBrowserRouter([{ errorElement: <PageError />, children: routes }])
 
 export default router

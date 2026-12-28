@@ -606,6 +606,7 @@
   "season.optionsEmpty": "Nothing to pick yet. The list fills in once the season’s line-up is known.",
   "history.title": "History",
   "history.seasonTotals": "Your points per league",
+  "history.loadingResults": "Loading the result",
   "history.loadError": "Couldn’t load your history.",
   "history.pointsError": "Couldn’t load your points.",
   "history.emptyTitle": "No finished rounds yet",

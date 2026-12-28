@@ -16,6 +16,9 @@ import '@fontsource/barlow-condensed/latin-700-italic.css'
 import './index.css'
 import App from './App.tsx'
 import { I18nProvider } from './i18n'
+import { reloadOnMissingPage } from './lib/newVersion'
+
+reloadOnMissingPage()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -72,6 +72,36 @@ class PredictionControllerIntegrationTest {
     }
 
     @Test
+    void mine_returnsTheSeasonInOneRequest_withExactPicks() throws Exception {
+        for (String race : new String[] {"2026-02", "2026-01", "2025-24"}) {
+            mockMvc.perform(post("/predictions/" + race)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-User-Id", userId.toString())
+                    .content("""
+                        {"rankedDriverCodes":["VER","HAM","LEC","NOR","PIA","RUS","ALO","SAI","GAS","HUL"]}
+                        """))
+                .andExpect(status().isCreated());
+        }
+        // Two picks in their place, one a place off, the others not classified.
+        Mockito.when(f1DataClient.finishPositions(2026)).thenReturn(java.util.Map.of(
+            new F1DataClient.SessionKey("2026-01", "RACE"), java.util.Map.of("VER", 1, "LEC", 3, "NOR", 5)));
+
+        mockMvc.perform(get("/predictions/mine?season=2026").header("X-User-Id", userId.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].raceId").value("2026-01"))
+            .andExpect(jsonPath("$[0].sessionType").value("RACE"))
+            .andExpect(jsonPath("$[0].rankedDriverCodes[1]").value("HAM"))
+            .andExpect(jsonPath("$[0].exact").value(2))
+            .andExpect(jsonPath("$[1].raceId").value("2026-02"))
+            .andExpect(jsonPath("$[1].exact").value(org.hamcrest.Matchers.nullValue()));
+
+        mockMvc.perform(get("/predictions/mine?season=2026").header("X-User-Id", UUID.randomUUID().toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
     void submit_duplicate_returns409() throws Exception {
         String body = """
             {"rankedDriverCodes":["VER","HAM","LEC","NOR","PIA","RUS","ALO","SAI","GAS","HUL"]}

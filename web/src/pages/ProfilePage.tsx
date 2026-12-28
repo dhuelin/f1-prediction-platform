@@ -11,6 +11,7 @@ import { useThemeStore, type ThemeMode } from '@/store/themeStore'
 import * as leaguesApi from '@/api/leagues'
 import * as predictionsApi from '@/api/predictions'
 import * as f1dataApi from '@/api/f1data'
+import * as scoringApi from '@/api/scoring'
 import * as authApi from '@/api/auth'
 import * as notificationsApi from '@/api/notifications'
 import type { NotificationPreferences } from '@/api/notifications'
@@ -32,12 +33,11 @@ interface Stats {
   predictionsCount: number
 }
 
-async function fetchStats(userId: string): Promise<Stats> {
-  const [leagues, predictionsCount] = await Promise.all([leaguesApi.getMyLeagues(), countPredictions()])
-  const tables = await Promise.all(leagues.map((l) => leaguesApi.getStandings(l.id)))
-  const ranks = tables
-    .filter((table) => table.length > 1)
-    .flatMap((table) => table.filter((s) => s.userId === userId).map((s) => s.rank))
+async function fetchStats(): Promise<Stats> {
+  const [leagues, totals, predictionsCount] = await Promise.all([
+    leaguesApi.getMyLeagues(), scoringApi.getMyLeagueTotals(), countPredictions(),
+  ])
+  const ranks = totals.filter((total) => total.players > 1).map((total) => total.rank)
   return {
     bestRank: ranks.length > 0 ? Math.min(...ranks) : null,
     leagueCount: leagues.length,
@@ -48,11 +48,9 @@ async function fetchStats(userId: string): Promise<Stats> {
 /** Finished races the user predicted. */
 async function countPredictions(): Promise<number> {
   const calendar = await f1dataApi.getPlayedCalendar()
-  const predictions = await Promise.all(
-    calendar.races.filter((r) => r.status === 'finished').map((r) => predictionsApi.getPrediction(r.id)),
-  )
-  // null means the race had no prediction.
-  return predictions.filter((p) => p !== null).length
+  const finished = new Set(calendar.races.filter((r) => r.status === 'finished').map((r) => r.id))
+  const predictions = await predictionsApi.getMyPredictions(calendar.season)
+  return predictions.filter((p) => p.sessionType === 'RACE' && finished.has(p.raceId)).length
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +181,7 @@ export function ProfilePage() {
 
     setStatsLoading(true)
     setStatsError(false)
-    fetchStats(user.id)
+    fetchStats()
       .then((s) => { if (!cancelled) setStats(s) })
       .catch(() => { if (!cancelled) setStatsError(true) })
       .finally(() => { if (!cancelled) setStatsLoading(false) })

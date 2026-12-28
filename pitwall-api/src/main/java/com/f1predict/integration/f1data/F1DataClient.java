@@ -226,6 +226,30 @@ public class F1DataClient {
         }
     }
 
+    /** A race or sprint ("RACE" or "SPRINT") of a race id. */
+    public record SessionKey(String raceId, String sessionType) {}
+
+    /**
+     * Finishing position by driver code for every session of the season that has a
+     * result; only classified drivers. Empty when F1 data cannot be read.
+     */
+    public Map<SessionKey, Map<String, Integer>> finishPositions(int season) {
+        try {
+            Map<SessionKey, Map<String, Integer>> sessions = new HashMap<>();
+            for (RaceResult r : raceResultRepository.findByRace_Season(season)) {
+                Map<String, Integer> finish = sessions.computeIfAbsent(
+                    new SessionKey(r.getRace().getId(), r.getSessionType().name()), k -> new HashMap<>());
+                if (r.getStatus() == RaceResult.DriverStatus.CLASSIFIED && r.getFinishPosition() != null) {
+                    finish.put(r.getDriverCode(), r.getFinishPosition());
+                }
+            }
+            return sessions;
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for the {} results", season, e);
+            return Map.of();
+        }
+    }
+
     /**
      * Prediction deadlines (RACE, and SPRINT on sprint weekends) that fall
      * between from and to, inclusive. A sprint without a sprint-qualifying

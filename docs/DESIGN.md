@@ -11,7 +11,7 @@ translation glossary ([LOCALISATION.md](LOCALISATION.md)).
 | --- | --- | --- |
 | **Prediction** | A player's ranked top N for one race or sprint | Tip, guess, entry |
 | **Picks** | The drivers inside a prediction; "Everyone's picks" is the league view after the lock | Selections |
-| **Locked** / **Locks at** | A prediction (or season picks) can no longer change: from qualifying, or sprint qualifying for a sprint | Closed, deadline passed, frozen |
+| **Locked** / **Locks at** | A prediction (or season picks) can no longer change: from qualifying, or sprint qualifying for a sprint; season picks from the opener's first qualifying | Closed, deadline passed, frozen |
 | **Grand Prix** / **Sprint** | The two sessions a player predicts on a sprint weekend | Main race, feature race |
 | **Round** | A race weekend's number in the season ("Round 3") | Race number |
 | **Bonus bet** | A stake of points on fastest lap, DNF/DSQ/DNS or safety cars | Side bet, wager |

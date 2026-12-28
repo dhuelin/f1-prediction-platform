@@ -112,7 +112,7 @@ public class ScoringOrchestrator {
         for (UUID leagueId : leagueIds) {
             try {
                 scoreLeague(leagueId, raceId, sessionType, sessionTypeStr,
-                    predictions, result, partialDistance, cancelled, raceNumber);
+                    predictions, result, partialDistance, cancelled, raceNumber, terms);
             } catch (RuntimeException e) {
                 // One league's rules or data must never leave the leagues after it unscored.
                 log.error("Failed to score league {} for {} {}", leagueId, raceId, sessionTypeStr, e);
@@ -131,7 +131,8 @@ public class ScoringOrchestrator {
                              RaceResultData result,
                              boolean partialDistance,
                              boolean cancelled,
-                             int raceNumber) {
+                             int raceNumber,
+                             F1DataClient.ScoringTerms terms) {
         List<LeagueMemberData> members = leagueLookup.getMembers(leagueId);
         if (members.isEmpty()) return;
 
@@ -140,6 +141,11 @@ public class ScoringOrchestrator {
             log.info("League {} doesn't score sprints; skipping {} SPRINT", leagueId, raceId);
             return;
         }
+
+        // Someone who joined after this race was scored got it in their catch-up points.
+        // A correction must not give them its points on top (#412).
+        boolean rescore = terms.completedAt() != null && (terms.scoredBefore()
+            || !raceScoreRepository.findByLeagueIdAndRaceIdAndSessionType(leagueId, raceId, sessionTypeStr).isEmpty());
 
         List<RaceScore> scores = new ArrayList<>();
         for (PredictionData prediction : predictions) {
@@ -151,7 +157,11 @@ public class ScoringOrchestrator {
             RaceScore score = raceScoreRepository
                 .findByUserIdAndLeagueIdAndRaceIdAndSessionType(
                     prediction.userId(), leagueId, raceId, sessionTypeStr)
-                .orElse(new RaceScore());
+                .orElse(null);
+            if (score == null) {
+                if (rescore && member.joinedAt() != null && member.joinedAt().isAfter(terms.completedAt())) continue;
+                score = new RaceScore();
+            }
 
             score.setUserId(prediction.userId());
             score.setLeagueId(leagueId);

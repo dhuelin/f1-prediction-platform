@@ -26,8 +26,10 @@ import java.util.*;
 
 /**
  * Picks up results changed after they were scored (stewards' penalties,
- * disqualifications, a corrected fastest lap) for races and sprints of the last
- * 48 hours, stores them and asks scoring to re-score the session (#192).
+ * disqualifications, a corrected fastest lap, drivers missing from the first
+ * results) for races and sprints of the last 48 hours, stores them and asks
+ * scoring to re-score the session (#192, #408). The owner can have an older one
+ * checked with F1AdminController.
  *
  * The event carries the session's whole updated classification, not just the
  * drivers that changed: one penalty moves everyone behind that driver up a place,
@@ -74,14 +76,7 @@ public class ResultAmendmentService {
         for (Race race : recent) {
             for (Session.SessionType type : SCORED) {
                 try {
-                    // Feed call outside a transaction; the update in one.
-                    List<JolpicaResultDto> latest = feed.fetchSessionResults(race.getSeason(), race.getRound(), type);
-                    if (latest.isEmpty()) continue;
-                    ResultAmendedEvent event = tx.execute(s -> applyChanges(race, type, latest));
-                    if (event != null) {
-                        eventPublisher.publishResultAmended(event);   // after commit
-                        amended++;
-                    }
+                    if (check(race, type)) amended++;
                 } catch (RuntimeException e) {
                     log.warn("Amendment check failed for {} {}: {}", race.getId(), type, e.getMessage());
                 }
@@ -90,18 +85,51 @@ public class ResultAmendmentService {
         return amended;
     }
 
+    /** Checks one race or sprint now, however long ago it was. True if its results changed and are re-scored. */
+    public synchronized boolean recheck(String raceId, Session.SessionType type) {
+        if (!SCORED.contains(type)) throw new IllegalArgumentException("Only a race or a sprint is scored");
+        return check(raceRepository.findById(raceId)
+            .orElseThrow(() -> new NoSuchElementException("No race " + raceId)), type);
+    }
+
+    private boolean check(Race race, Session.SessionType type) {
+        // Feed call outside a transaction; the update in one.
+        List<JolpicaResultDto> latest = feed.fetchSessionResults(race.getSeason(), race.getRound(), type)
+            .stream().filter(r -> r.driver() != null && r.driver().code() != null).toList();
+        if (latest.isEmpty()) return false;
+        ResultAmendedEvent event = tx.execute(s -> applyChanges(race, type, latest));
+        if (event == null) return false;
+        eventPublisher.publishResultAmended(event);   // after commit
+        return true;
+    }
+
     private ResultAmendedEvent applyChanges(Race race, Session.SessionType type, List<JolpicaResultDto> latest) {
-        List<RaceResult> stored = raceResultRepository.findByRaceIdAndSessionType(race.getId(), type);
+        List<RaceResult> stored = new ArrayList<>(raceResultRepository.findByRaceIdAndSessionType(race.getId(), type));
         if (stored.isEmpty()) return null;   // not ingested yet: ingestion, not amendment, handles it
         Map<String, RaceResult> storedByDriver = new HashMap<>();
         for (RaceResult r : stored) storedByDriver.put(r.getDriverCode(), r);
 
-        boolean dsq = false, positions = false, fastestLap = false;
+        boolean dsq = false, added = false, positions = false, fastestLap = false;
         for (JolpicaResultDto dto : latest) {
             RaceResult row = storedByDriver.get(dto.driver().code());
-            if (row == null) continue;
             Integer newPosition = ResultStatus.position(dto.position());
             RaceResult.DriverStatus newStatus = ResultStatus.of(dto);
+            if (row == null) {
+                // The first results came without this driver (#408).
+                row = new RaceResult();
+                row.setRace(race);
+                row.setSessionType(type);
+                row.setDriverCode(dto.driver().code());
+                row.setFinishPosition(newPosition);
+                row.setStatus(newStatus);
+                row.setFastestLap(dto.isFastestLap());
+                row.setCreatedAt(clock.instant());
+                raceResultRepository.save(row);
+                storedByDriver.put(row.getDriverCode(), row);
+                stored.add(row);
+                added = true;
+                continue;
+            }
             boolean moved = !Objects.equals(row.getFinishPosition(), newPosition) || row.getStatus() != newStatus;
             boolean lapChanged = row.isFastestLap() != dto.isFastestLap();
             if (!moved && !lapChanged) continue;
@@ -114,9 +142,9 @@ public class ResultAmendmentService {
             row.setAmendedAt(clock.instant());
             raceResultRepository.save(row);
         }
-        if (!dsq && !positions && !fastestLap) return null;
+        if (!dsq && !added && !positions && !fastestLap) return null;
 
-        String reason = dsq ? "POST_RACE_DSQ" : positions ? "POST_RACE_TIME_PENALTY" : "FASTEST_LAP_AMENDED";
+        String reason = dsq ? "POST_RACE_DSQ" : added ? "RESULTS_COMPLETED" : positions ? "POST_RACE_TIME_PENALTY" : "FASTEST_LAP_AMENDED";
         List<RaceResultFinalEvent.DriverResult> classification = new ArrayList<>();
         String fastestLapDriver = null;
         for (RaceResult row : stored) {

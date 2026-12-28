@@ -123,6 +123,29 @@ class ResultAmendmentServiceTest {
     }
 
     @Test
+    void driversMissingFromTheFirstResults_areAdded() {
+        when(raceRepository.findById("2026-01")).thenReturn(java.util.Optional.of(race("2026-01", 1)));
+        List<RaceResult> first = new ArrayList<>();
+        List<JolpicaResultDto> full = new ArrayList<>();
+        for (int i = 1; i <= 20; i++) {
+            if (i <= 15) first.add(stored("D" + i, i, false));
+            full.add(feedRow("D" + i, i, i == 20 ? "R" : String.valueOf(i), i == 16));
+        }
+        full.add(new JolpicaResultDto("21", null, "Finished", null, "21"));   // unusable, not a failure
+        when(raceResultRepository.findByRaceIdAndSessionType("2026-01", Session.SessionType.RACE)).thenReturn(first);
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE)).thenReturn(full);
+
+        assertThat(service.recheck("2026-01", Session.SessionType.RACE)).isTrue();
+
+        ResultAmendedEvent event = published();
+        assertThat(event.amendmentReason()).isEqualTo("RESULTS_COMPLETED");
+        assertThat(event.fastestLapDriver()).isEqualTo("D16");
+        assertThat(event.amendedResults()).hasSize(20)
+            .contains(new RaceResultFinalEvent.DriverResult("D20", 20, RaceResultFinalEvent.DriverStatus.DNF));
+        verify(raceResultRepository, times(5)).save(any());
+    }
+
+    @Test
     void sprintAmendments_areCheckedToo() {
         when(raceRepository.findByRaceDateBetween(any(), any())).thenReturn(List.of(race("2026-02", 2)));
         when(raceResultRepository.findByRaceIdAndSessionType("2026-02", Session.SessionType.SPRINT))

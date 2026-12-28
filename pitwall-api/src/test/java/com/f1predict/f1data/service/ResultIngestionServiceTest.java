@@ -119,6 +119,26 @@ class ResultIngestionServiceTest {
     }
 
     @Test
+    void aSessionThatWasGivenUpOn_canBeClosedByTheOwner() {
+        Session session = new Session();
+        session.setId(UUID.randomUUID());
+        session.setRace(race);
+        session.setSessionType(Session.SessionType.RACE);
+        session.setScheduledAt(NOW.minus(Duration.ofDays(10)));
+        when(sessionRepository.findByRaceIdAndSessionType("2026-01", Session.SessionType.RACE)).thenReturn(List.of(session));
+        when(sessionRepository.findById(session.getId())).thenReturn(Optional.of(session));
+        storeSaved();
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE))
+            .thenReturn(List.of(result("1", "RUS", "Finished", false)));
+
+        assertThat(service.closeLate("2026-01", Session.SessionType.RACE)).isTrue();
+        assertThat(service.closeLate("2026-01", Session.SessionType.RACE)).isFalse();   // closed once
+
+        assertThat(session.isCompleted()).isTrue();
+        verify(eventPublisher).publishRaceResultFinal(any());
+    }
+
+    @Test
     void race_withoutASafetyCarCountYet_waits() {
         safetyCars = OptionalInt.empty();
         Session session = due(Session.SessionType.RACE, Duration.ofHours(3));

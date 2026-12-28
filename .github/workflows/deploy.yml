@@ -121,7 +121,7 @@ jobs:
             fi
           '
           scp docker-compose.yml docker-compose.prod.yml \
-            infra/backup-db.sh infra/restore-db.sh infra/start-api.sh infra/install-nginx.sh \
+            infra/backup-db.sh infra/restore-db.sh infra/start-api.sh infra/clean-server.sh infra/install-nginx.sh \
             .github/deploy/nginx-pitwall.conf \
             ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/f1predict/
 
@@ -416,7 +416,7 @@ jobs:
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose -f docker-compose.yml -f docker-compose.prod.yml pull pitwall-api
             STACK_DIR=/opt/f1predict ./start-api.sh
-            docker image prune -f
+            bash clean-server.sh || echo "::warning::Cleaning up old images and logs failed."
           '
 
       - name: Install daily database backup cron

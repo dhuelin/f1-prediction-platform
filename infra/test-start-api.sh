@@ -58,3 +58,19 @@ expect "a lost connection does not stop the rollback" "$(running)" one
 version three "$SERVE"
 "$HERE/start-api.sh"
 expect "the next good version goes live" "$(running)" three
+expect "the version before it is remembered" "$(grep -o 'VERSION: "[a-z]*"' .previous/docker-compose.prod.yml)" 'VERSION: "one"'
+expect "the log of a replaced version is saved for the owner only" "$(stat -c %a logs/*.log.gz | sort -u)" 600
+
+# clean-server.sh: old images go, except those a compose file names.
+image() { tar cf - -T /dev/null | docker import -c "LABEL v=$1" - "start-api-test-$$/pitwall-api:$1" >/dev/null; }
+image old; image kept; image fresh
+sed -i "s|entrypoint|image: start-api-test-$$/pitwall-api:kept\n    entrypoint|" .previous/docker-compose.prod.yml
+clean() { IMAGES="start-api-test-$$/pitwall-api" STACK_DIRS="$DIR" "$HERE/clean-server.sh"; }
+left() { docker image ls --filter "reference=start-api-test-$$/pitwall-api" --format '{{.Tag}}' | sort | paste -sd' '; }
+clean
+expect "images of the last two weeks stay" "$(left)" "fresh kept old"
+sleep 1
+DAYS=0 WARN_PERCENT=0 clean > clean.log
+expect "older images go, unless a compose file names them" "$(left)" kept
+expect "a full disk is reported" "$(grep -c '^::warning::The server' clean.log)" 1
+docker image rm "start-api-test-$$/pitwall-api:kept" >/dev/null

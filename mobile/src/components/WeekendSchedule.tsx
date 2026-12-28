@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Alert, AppState, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import type { Race } from '@/api/types'
 import { Icon } from '@/components/ui'
 import { LOCALE, useT, type MessageId } from '@/i18n'
@@ -38,16 +38,22 @@ function useNow(): number {
 }
 
 /**
- * The season's lock times (#394). The iPhone subscribes, so changed times follow; Android
- * has no app that takes a subscription from a link, so it gets the file to import.
+ * The season's lock times (#394). The iPhone subscribes, so changed times follow. Google
+ * Calendar on Android can't subscribe from a link, only on a computer, so Android offers
+ * the link to share and the file.
  */
-async function openCalendar(errorText: string): Promise<void> {
+function addToCalendar(t: ReturnType<typeof useT>): void {
   const feed = `${apiBaseUrl()}/f1/calendar.ics`
-  try {
-    await Linking.openURL(Platform.OS === 'ios' ? feed.replace(/^https?:/, 'webcal:') : feed)
-  } catch {
-    Alert.alert(errorText)
+  const open = (url: string) => { Linking.openURL(url).catch(() => Alert.alert(t('calendar.error'))) }
+  if (Platform.OS === 'ios') {
+    open(feed.replace(/^https?:/, 'webcal:'))
+    return
   }
+  Alert.alert(t('calendar.add'), t('calendar.androidAbout'), [
+    { text: t('common.cancel'), style: 'cancel' },
+    { text: t('calendar.openFile'), onPress: () => open(feed) },
+    { text: t('calendar.shareLink'), onPress: () => { Share.share({ message: feed }).catch(() => { /* closed without sharing */ }) } },
+  ], { cancelable: true })
 }
 
 /**
@@ -86,7 +92,7 @@ export default function WeekendSchedule({ race }: { race: Race }) {
       })}
       <Pressable
         accessibilityRole="button"
-        onPress={() => void openCalendar(t('calendar.error'))}
+        onPress={() => addToCalendar(t)}
         style={({ pressed }) => [styles.calendar, pressed && { opacity: 0.6 }]}
       >
         <Text style={styles.calendarText}>{t('calendar.add')}</Text>

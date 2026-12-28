@@ -14,6 +14,7 @@ function feedUrl(): string {
 export function AddToCalendar() {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
   const feed = feedUrl()
   const subscribe = feed.replace(/^https?:/, 'webcal:')
   const choices = [
@@ -21,9 +22,18 @@ export function AddToCalendar() {
     { href: `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(subscribe)}`, title: t('calendar.google'), hint: t('calendar.googleHint'), newTab: true },
     { href: feed, title: t('calendar.file'), hint: t('calendar.fileHint') },
   ]
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(feed)
+      setCopied('yes')
+    } catch {
+      setCopied('failed')
+    }
+  }
+  const row = '-mx-3 block rounded-md px-3 py-3 text-left hover:bg-surface-raised'
   return (
     <>
-      <Button variant="secondary" size="sm" className="mt-3" onClick={() => setOpen(true)}>{t('calendar.add')}</Button>
+      <Button variant="secondary" className="mt-3" onClick={() => { setCopied(null); setOpen(true) }}>{t('calendar.add')}</Button>
       {/* Outside the race hero, which stays dark in light mode. */}
       {createPortal(<Modal open={open} onClose={() => setOpen(false)} title={t('calendar.add')} description={t('calendar.about')} size="sm">
         <ul className="divide-y divide-border">
@@ -33,13 +43,21 @@ export function AddToCalendar() {
                 href={c.href}
                 onClick={() => setOpen(false)}
                 {...(c.newTab ? { target: '_blank', rel: 'noreferrer' } : {})}
-                className="-mx-3 block rounded-md px-3 py-3 hover:bg-surface-raised"
+                className={row}
               >
                 <span className="block text-[15px] font-semibold text-text-primary">{c.title}</span>
                 <span className="block text-[13px] text-text-secondary">{c.hint}</span>
               </a>
             </li>
           ))}
+          <li>
+            <button type="button" onClick={() => void copy()} className={`${row} w-[calc(100%+1.5rem)]`}>
+              <span className="block text-[15px] font-semibold text-text-primary">{t('calendar.copy')}</span>
+              <span className="block break-words text-[13px] text-text-secondary" aria-live="polite">
+                {copied === 'yes' ? t('calendar.copied') : copied === 'failed' ? feed : t('calendar.copyHint')}
+              </span>
+            </button>
+          </li>
         </ul>
       </Modal>, document.body)}
     </>

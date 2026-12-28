@@ -289,7 +289,7 @@ A push to `main` starts `deploy.yml`:
    version is started again and the deploy fails. The failed version's log stays on
    the server as `failed-start-<stamp>.log`. `infra/test-start-api.sh` tries this out
    with throwaway containers.
-4. **Clean-up** (`infra/clean-server.sh`, also after a test site deploy): images older
+4. **Clean-up** (`infra/clean-server.sh`, also after a test site deploy, and daily): images older
    than 14 days go, except those running, the last healthy one and the one before it.
    It logs how full the disk is and warns above 80 percent.
 5. **Smoke tests** against the public site, then the **web app** (`deploy-web.yml`).

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Frees what old deploys leave behind and says how full the disk is (issue #405).
 #
-# Run on the server at the end of deploy.yml and deploy-test.yml. Both stacks share one
+# Run on the server at the end of deploy.yml and deploy-test.yml, and daily by cron. Both stacks share one
 # Docker, so this keeps the images that either stack names in its compose files: the
 # running version, the last healthy one and the one before it (see start-api.sh).
 # A removed image can still be pulled again; it stays in the registry.

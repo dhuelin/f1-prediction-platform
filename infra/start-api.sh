@@ -59,18 +59,23 @@ start_and_wait() {
 # readable by the owner only, deleted after two weeks (clean-server.sh).
 old=$(compose ps -a -q pitwall-api 2>/dev/null || true)
 if [ -n "$old" ]; then
-  (umask 077; mkdir -p logs
-   docker logs "$old" 2>&1 | gzip > "logs/pitwall-api-$(date -u +%Y%m%dT%H%M%SZ).log.gz") \
-    || echo "::warning::The log of the old version could not be saved."
+  saved="logs/pitwall-api-$(date -u +%Y%m%dT%H%M%SZ).log.gz"
+  # Limited, and removed again if it fails: a full disk would stop the database next.
+  (umask 077; mkdir -p logs; docker logs --since 336h --tail 200000 "$old" 2>&1 | gzip > "$saved") \
+    || { rm -f "$saved"; echo "::warning::The log of the old version could not be saved."; }
 fi
 
 if start_and_wait; then
+  # Copied first, so that a failure here never leaves nothing to go back to.
+  rm -rf "$GOOD.new"
+  mkdir "$GOOD.new"
+  cp docker-compose.yml docker-compose.prod.yml "$GOOD.new/"
   if [ -d "$GOOD" ] && ! cmp -s docker-compose.prod.yml "$GOOD/docker-compose.prod.yml"; then
     rm -rf "$PREVIOUS"
     mv "$GOOD" "$PREVIOUS"
   fi
-  mkdir -p "$GOOD"
-  cp docker-compose.yml docker-compose.prod.yml "$GOOD/"
+  rm -rf "$GOOD"
+  mv "$GOOD.new" "$GOOD"
   exit 0
 fi
 

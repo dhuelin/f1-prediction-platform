@@ -25,6 +25,7 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 
 ### Prerequisites
 
+- Node 22 for the web and phone apps
 - Docker Engine 25+ with the **Compose v2 plugin** (`docker compose`)
 
 > **Note:** The legacy `docker-compose` v1 Python script is incompatible with Docker Engine 25+. Use `docker compose` (space, no hyphen). Install the plugin with `sudo apt-get install docker-compose-plugin` if needed.
@@ -70,10 +71,10 @@ contract rather than making an HTTP request:
 
 | Contract | Provider | Consumer |
 |----------|----------|----------|
-| `prediction.api.PredictionDirectory` | `PredictionService` | scoring |
-| `league.api.LeagueDirectory` | `LeagueService` | scoring |
+| `prediction.api.PredictionDirectory` | `PredictionService` | scoring, league, notification, analytics |
+| `league.api.LeagueDirectory` | `LeagueService` | scoring, analytics, names |
 | `scoring.api.ScoringDirectory` | `ScoringDirectoryService` | prediction, league |
-| `integration.f1data.F1DataClient` | f1data repositories, `LiveSessionService` | prediction, scoring |
+| `integration.f1data.F1DataClient` | f1data repositories, `LiveSessionService` | prediction, scoring, league, notification |
 
 What the gateway did is `com.f1predict.edge`:
 - **JWT** check on protected paths, and `X-User-Id` set from the token (any
@@ -83,7 +84,7 @@ What the gateway did is `com.f1predict.edge`:
   limit is in nginx.
 - Paths with an `internal` segment answer 404 from outside.
 
-**Flyway** runs the migrations; `f1data` tables are V13 to V15.
+**Flyway** runs the migrations (`src/main/resources/db/migration`).
 
 ### Key event flows
 
@@ -92,11 +93,12 @@ All events are Spring `ApplicationEvent`s. The F1 data events are handled
 others (see `config/AsyncEventsConfig`).
 
 ```
-prediction  →  PredictionLockedEvent    →  notification, analytics
+prediction  →  PredictionLockedEvent    →  analytics
 scoring     →  StandingsUpdatedEvent    →  analytics
-f1data      →  SessionCompleteEvent     →  prediction, notification, analytics   (async)
-f1data      →  RaceResultFinalEvent     →  scoring, notification, analytics      (async)
-f1data      →  ResultAmendedEvent       →  scoring, notification                 (async)
+scoring     →  SessionScoredEvent       →  notification                (async)
+f1data      →  SessionCompleteEvent     →  prediction, analytics       (async)
+f1data      →  RaceResultFinalEvent     →  scoring, analytics          (async)
+f1data      →  ResultAmendedEvent       →  scoring                     (async)
 ```
 
 Live positions go from the OpenF1 poller straight to WebSocket subscribers on
@@ -105,6 +107,8 @@ Live positions go from the OpenF1 poller straight to WebSocket subscribers on
 ---
 
 ## Scoring Overview
+
+These are the defaults; each league can set its own points, bets and multiplier.
 
 **Top-N predictions (proximity scoring):**
 - Exact finish (Δ=0) → 10 pts
@@ -118,8 +122,8 @@ Live positions go from the OpenF1 poller straight to WebSocket subscribers on
 - Multipliers configured per league
 
 **Modifiers:**
-- Partial distance race (<75%): all points halved
-- Race cancelled: zero points for all users
+- The owner can rule a race or sprint half points (all points halved) or cancelled
+  (zero for everyone). The F1 feed has no flag for either: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 
 ---
 
@@ -139,10 +143,14 @@ npm run dev                # http://localhost:5173
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `VITE_API_BASE_URL` | `http://localhost:8080` | Address of `pitwall-api` |
-| `VITE_WS_BASE_URL` | derived from `VITE_API_BASE_URL` | WebSocket base (ws:// prefix) |
 
-Checks: `npm run lint`, `npm test`, and `npm run test:phone` (Playwright at phone width
-against a made-up API; first build with `VITE_API_BASE_URL=http://api.test npm run build`).
+Checks: `npm run lint` and `npm test`. The browser tests run at phone width against a
+made-up API:
+
+```bash
+npx playwright install chromium    # once
+VITE_API_BASE_URL=http://api.test npm run build && npm run test:phone
+```
 
 ### Key pages
 
@@ -156,13 +164,6 @@ against a made-up API; first build with `VITE_API_BASE_URL=http://api.test npm r
 | `/profile` | Name, notifications, theme, account deletion |
 | `/join/:key` | Invite links, also signed out |
 | `/admin/usage`, `/admin/names` | Owner only: usage numbers, reported names |
-
--------|------|-------------|
-| `/` | Home | Next race, quick-predict CTA |
-| `/predict/:raceId` | PredictPage | Drag-and-drop top-10 + bonus bets |
-| `/races/:raceId/live` | LiveRaceDashboardPage | Real-time position grid via STOMP WebSocket |
-| `/leagues` | LeaguesPage | League list, create / join |
-| `/leagues/:id` | LeagueDetailPage | Standings, member list |
 
 ---
 
@@ -207,10 +208,11 @@ settings of the "production" build.
 
 | Workflow | Trigger | Jobs |
 |----------|---------|------|
-| `ci.yml` | PRs; pushes to `dev`; called by `deploy.yml` | Gradle tests, Docker smoke test, web and mobile TypeScript checks, mobile version = `VERSION` |
+| `ci.yml` | PRs; pushes to `dev`; called by `deploy.yml` | Backend, web and mobile tests, Docker and deploy template smoke tests, mobile version = `VERSION`. PRs and `dev` run only what a change needs (`.github/ci-changes.sh`) |
 | `deploy.yml` | Push to `main`, manual | CI, `pitwall-api` image to `ghcr.io`, backup, start with rollback, smoke tests, web app |
 | `deploy-web.yml` | Called by `deploy.yml`, manual | Web app to Cloudflare Pages |
-| `deploy-test.yml` | Push to `dev`, manual | Image and web app to `test.pitwall.guru`, the season simulation |
+| `deploy-test.yml` | Push to `dev` that changes the backend or the web app, manual | Image and web app to `test.pitwall.guru`, the season simulation |
+| `branch-name.yml`, `translations.yml` | PRs | Branch name; translation files are complete and parse |
 | `web-phone.yml` | PRs that touch `web/` | Playwright at phone width |
 | `release-ios.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Xcode archive, upload to TestFlight (app-ci) |
 | `ios-nightly.yml` | Nightly | Runs `release-ios.yml` on `dev` if `mobile/` changed |
@@ -297,6 +299,7 @@ column in the release after the one that stopped using it.
 | Route | Limit | Key | Where |
 |-------|-------|-----|-------|
 | `/auth/**` | 5/s, burst 10 | client IP | nginx (`nginx-pitwall.conf`) |
+| `/invites/**` | 2/s, burst 10 | client IP | nginx (`nginx-pitwall.conf`) |
 | `POST /leagues/join` | 6 back-to-back, then 1 per 10 s | authenticated user | `pitwall-api` (`edge.EdgeFilter`) |
 
 `/auth` is limited in nginx because that is where the client address is

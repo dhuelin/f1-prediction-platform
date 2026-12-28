@@ -19,7 +19,7 @@ while IFS= read -r file; do
     docker-compose*.yml | infra/*) backend=true templates=true ;;
     .github/deploy/*) templates=true ;;
     # Checked by their own runs, or by nothing.
-    .github/workflows/* | docs/* | tools/* | perf/* | *.md | l10n.json | .gitignore) ;;
+    .github/workflows/* | .github/dependabot.yml | docs/* | tools/* | perf/* | *.md | l10n.json | .gitignore) ;;
     *) echo "no rule for $file: running everything" >&2; all ;;
   esac
 done

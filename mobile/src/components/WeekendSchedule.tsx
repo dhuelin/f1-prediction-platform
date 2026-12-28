@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { AppState, StyleSheet, Text, View } from 'react-native'
+import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import type { Race } from '@/api/types'
 import { Icon } from '@/components/ui'
 import { LOCALE, useT, type MessageId } from '@/i18n'
+import { apiBaseUrl } from '@/lib/server'
 import { weekendSessions, type WeekendSession, type WeekendSessionType } from '@/lib/weekend'
 import { colors, spacing, typography } from '@/theme/tokens'
 
@@ -34,6 +35,19 @@ function useNow(): number {
     return () => { clearInterval(id); sub.remove() }
   }, [])
   return now
+}
+
+/**
+ * The season's lock times (#394). The iPhone subscribes, so changed times follow; Android
+ * has no app that takes a subscription from a link, so it gets the file to import.
+ */
+async function openCalendar(errorText: string): Promise<void> {
+  const feed = `${apiBaseUrl()}/f1/calendar.ics`
+  try {
+    await Linking.openURL(Platform.OS === 'ios' ? feed.replace(/^https?:/, 'webcal:') : feed)
+  } catch {
+    Alert.alert(errorText)
+  }
 }
 
 /**
@@ -70,6 +84,13 @@ export default function WeekendSchedule({ race }: { race: Race }) {
           </View>
         )
       })}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void openCalendar(t('calendar.error'))}
+        style={({ pressed }) => [styles.calendar, pressed && { opacity: 0.6 }]}
+      >
+        <Text style={styles.calendarText}>{t('calendar.add')}</Text>
+      </Pressable>
     </View>
   )
 }
@@ -86,5 +107,7 @@ const styles = StyleSheet.create({
   lock: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   lockText: { flexShrink: 1, fontSize: 13, color: colors.warning },
   time: { flexShrink: 1, fontSize: 14, lineHeight: 20, fontVariant: ['tabular-nums'], color: colors.textSecondary },
+  calendar: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  calendarText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, textDecorationLine: 'underline' },
   past: { color: colors.textMuted },
 })

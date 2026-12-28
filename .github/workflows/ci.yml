@@ -173,7 +173,6 @@ jobs:
             echo "A test could not reach Docker. docker info said:"
             docker info 2>&1 | head -25 | sed 's/^/  /'
             echo
-            echo "Testcontainers client: $(grep -o 'testcontainers = \"[^\"]*\"' gradle/libs.versions.toml)"
             echo
             echo "Re-running one integration test with output shown:"
             ./gradlew :pitwall-api:test --tests 'com.f1predict.notification.MigrationTest' \

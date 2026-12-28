@@ -121,7 +121,7 @@
   "home.offFirst": "{points, plural, one {# pt} other {# pts}} off 1st",
   "home.leadingBy": "Leading by {points, plural, one {# pt} other {# pts}}",
   "calendar.add": "Add lock times to calendar",
-  "calendar.about": "Every time predictions lock this season, with a reminder two hours before.",
+  "calendar.about": "Every time predictions lock this season.",
   "calendar.apple": "Apple Calendar or Outlook",
   "calendar.appleHint": "Stays up to date when times change.",
   "calendar.google": "Google Calendar",

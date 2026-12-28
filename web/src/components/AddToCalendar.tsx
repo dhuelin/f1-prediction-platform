@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import apiClient from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -23,7 +24,8 @@ export function AddToCalendar() {
   return (
     <>
       <Button variant="secondary" size="sm" className="mt-3" onClick={() => setOpen(true)}>{t('calendar.add')}</Button>
-      <Modal open={open} onClose={() => setOpen(false)} title={t('calendar.add')} description={t('calendar.about')} size="sm">
+      {/* Outside the race hero, which stays dark in light mode. */}
+      {createPortal(<Modal open={open} onClose={() => setOpen(false)} title={t('calendar.add')} description={t('calendar.about')} size="sm">
         <ul className="divide-y divide-border">
           {choices.map((c) => (
             <li key={c.href}>
@@ -31,7 +33,7 @@ export function AddToCalendar() {
                 href={c.href}
                 onClick={() => setOpen(false)}
                 {...(c.newTab ? { target: '_blank', rel: 'noreferrer' } : {})}
-                className="block rounded-md py-3 hover:bg-surface-raised"
+                className="-mx-3 block rounded-md px-3 py-3 hover:bg-surface-raised"
               >
                 <span className="block text-[15px] font-semibold text-text-primary">{c.title}</span>
                 <span className="block text-[13px] text-text-secondary">{c.hint}</span>
@@ -39,7 +41,7 @@ export function AddToCalendar() {
             </li>
           ))}
         </ul>
-      </Modal>
+      </Modal>, document.body)}
     </>
   )
 }

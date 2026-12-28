@@ -1,10 +1,10 @@
 [versions]
 spring-boot = "3.5.16"
 java = "21"
-jjwt = "0.12.5"
+jjwt = "0.13.0"
 testcontainers = "1.21.4"
-wiremock = "3.6.0"
-pushy = "0.15.4"
+wiremock = "3.13.3"
+pushy = "0.15.6"
 firebase-admin = "9.12.0"
 
 [libraries]
@@ -31,4 +31,4 @@ firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = 
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
-spring-dependency-management = { id = "io.spring.dependency-management", version = "1.1.5" }
+spring-dependency-management = { id = "io.spring.dependency-management", version = "1.1.7" }

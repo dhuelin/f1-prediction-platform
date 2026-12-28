@@ -38,7 +38,7 @@ public class LeagueLookup {
 
     public List<LeagueMemberData> getMembers(UUID leagueId) {
         return leagues.getMembers(leagueId).stream()
-            .map(m -> new LeagueMemberData(m.userId(), m.catchUpPoints()))
+            .map(m -> new LeagueMemberData(m.userId(), m.catchUpPoints(), m.joinedAt()))
             .toList();
     }
 

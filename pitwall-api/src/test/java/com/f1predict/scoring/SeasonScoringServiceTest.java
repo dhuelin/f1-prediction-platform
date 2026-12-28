@@ -51,7 +51,7 @@ class SeasonScoringServiceTest {
         when(picks.lockTime(2027)).thenReturn(LOCK);
         when(leagues.leaguesOf(anyCollection())).thenReturn(Set.of(LEAGUE));
         when(leagues.getMembers(LEAGUE)).thenReturn(List.of(
-            new LeagueMemberData(ME, 0), new LeagueMemberData(FRIEND, 0)));
+            new LeagueMemberData(ME, 0, null), new LeagueMemberData(FRIEND, 0, null)));
         when(leagues.getConfig(LEAGUE, 2027, 24)).thenReturn(config(true, 20));
         when(scores.findByLeagueIdAndSeason(LEAGUE, 2027)).thenReturn(new ArrayList<>());
     }

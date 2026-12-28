@@ -247,7 +247,7 @@ export interface SeasonPicks {
   drivers: string[]
   /** Constructor names, champion first; empty before the first save. */
   constructors: string[]
-  /** The opener's qualifying; null while the calendar isn't known. */
+  /** The opener's first qualifying; null while the calendar isn't known. */
   lockedAt: string | null
   locked: boolean
   updatedAt: string | null

@@ -112,7 +112,7 @@ public class ScoringOrchestrator {
         for (UUID leagueId : leagueIds) {
             try {
                 scoreLeague(leagueId, raceId, sessionType, sessionTypeStr,
-                    predictions, result, partialDistance, cancelled, raceNumber);
+                    predictions, result, partialDistance, cancelled, raceNumber, terms);
             } catch (RuntimeException e) {
                 // One league's rules or data must never leave the leagues after it unscored.
                 log.error("Failed to score league {} for {} {}", leagueId, raceId, sessionTypeStr, e);
@@ -131,7 +131,8 @@ public class ScoringOrchestrator {
                              RaceResultData result,
                              boolean partialDistance,
                              boolean cancelled,
-                             int raceNumber) {
+                             int raceNumber,
+                             F1DataClient.ScoringTerms terms) {
         List<LeagueMemberData> members = leagueLookup.getMembers(leagueId);
         if (members.isEmpty()) return;
 
@@ -140,6 +141,14 @@ public class ScoringOrchestrator {
             log.info("League {} doesn't score sprints; skipping {} SPRINT", leagueId, raceId);
             return;
         }
+
+        // Someone who joined after this race was scored got it in their catch-up points.
+        // A correction must not give them its points on top (#412).
+        List<RaceScore> before = raceScoreRepository.findByLeagueIdAndRaceIdAndSessionType(leagueId, raceId, sessionTypeStr);
+        boolean rescore = terms.completedAt() != null && (terms.scoredBefore() || !before.isEmpty());
+        // While the race was cancelled it counted for nobody, so who joined then has nothing of it.
+        Instant cancelledAt = !before.isEmpty() && before.stream().allMatch(RaceScore::isCancelled)
+            ? before.stream().map(RaceScore::getScoredAt).max(Instant::compareTo).orElse(null) : null;
 
         List<RaceScore> scores = new ArrayList<>();
         for (PredictionData prediction : predictions) {
@@ -151,7 +160,14 @@ public class ScoringOrchestrator {
             RaceScore score = raceScoreRepository
                 .findByUserIdAndLeagueIdAndRaceIdAndSessionType(
                     prediction.userId(), leagueId, raceId, sessionTypeStr)
-                .orElse(new RaceScore());
+                .orElse(null);
+            if (score == null) {
+                Instant joined = member.joinedAt();
+                boolean hasItInCatchUp = rescore && joined != null && joined.isAfter(terms.completedAt())
+                    && (cancelledAt == null || joined.isBefore(cancelledAt));
+                if (hasItInCatchUp) continue;
+                score = new RaceScore();
+            }
 
             score.setUserId(prediction.userId());
             score.setLeagueId(leagueId);

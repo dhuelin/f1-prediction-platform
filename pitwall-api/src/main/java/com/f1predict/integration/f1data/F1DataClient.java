@@ -157,8 +157,11 @@ public class F1DataClient {
             });
     }
 
-    /** What a scoring run needs to know beyond the results: when picks closed and the owner's ruling. */
-    public record ScoringTerms(Instant deadline, Session.Ruling ruling) {}
+    /**
+     * What a scoring run needs to know beyond the results: when picks closed, the owner's
+     * ruling, when the session was over (null when not known) and whether it was scored before.
+     */
+    public record ScoringTerms(Instant deadline, Session.Ruling ruling, Instant completedAt, boolean scoredBefore) {}
 
     /**
      * The same answers as getPredictionDeadline and getRuling, but it throws when F1
@@ -174,10 +177,11 @@ public class F1DataClient {
         if (deadline == null) {
             deadline = raceRepository.findById(raceId).map(Race::getQualifyingDeadline).orElse(null);
         }
-        Session.Ruling ruling = sessionRepository
+        Session session = sessionRepository
             .findByRaceIdAndSessionType(raceId, Session.SessionType.valueOf(sessionType)).stream()
-            .map(Session::getRuling).findFirst().orElse(Session.Ruling.NORMAL);
-        return new ScoringTerms(deadline, ruling);
+            .findFirst().orElse(null);
+        if (session == null) return new ScoringTerms(deadline, Session.Ruling.NORMAL, null, false);
+        return new ScoringTerms(deadline, session.getRuling(), session.getCompletedAt(), session.getScoredVersion() > 0);
     }
 
     /** Records that these results are scored in every league. */

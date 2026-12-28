@@ -125,6 +125,20 @@ class MissedScoringTest {
     }
 
     @Test
+    void whoJoinsAfterTheRaceGetsNoPointsOfItsCorrection() {
+        scoring.catchUp();
+        UUID late = UUID.randomUUID();
+        predict(late, "VER", "NOR");
+        leagues.joinLeague(late, league, null);
+        jdbc.update("UPDATE sessions SET results_version = results_version + 1 WHERE race_id = ?", RACE);
+
+        scoring.catchUp();
+
+        assertThat(scores.findByUserIdAndLeagueId(late, league)).isEmpty();
+        assertThat(points()).isPositive();
+    }
+
+    @Test
     void aLostScoringEvent_isCaughtUpOn_withoutAPush() {
         device();
 

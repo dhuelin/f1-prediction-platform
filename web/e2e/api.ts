@@ -47,7 +47,7 @@ const config = {
 }
 
 const seasonPicks = {
-  season: 2027, drivers: [], constructors: [], lockedAt: race.qualifyingDateTime, locked: false, updatedAt: null,
+  season: 2027, drivers: [], constructors: [], lockedAt: race.sprintLockDateTime, locked: false, updatedAt: null,
   driverOptions: drivers.map(({ code, name, team }) => ({ code, name, team })), constructorOptions: ['Team', 'Other Team'],
   lineupSeason: 2027,
 }

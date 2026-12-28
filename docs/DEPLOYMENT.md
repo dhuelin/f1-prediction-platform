@@ -15,8 +15,8 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 
 - [x] Create `dev` (done 2026-12-10, from `30e97044`, the reviewed
       consolidation work that had not reached `main`).
-- [ ] Settings → General: make `dev` the default branch.
-- [ ] Settings → General: "Automatically delete head branches" on; allow
+- [x] Settings → General: make `dev` the default branch.
+- [x] Settings → General: "Automatically delete head branches" on; allow
       squash merging and merge commits.
 - [ ] Settings → Rules: protect `dev` and `main` (no direct pushes, PR
       required, "Branch name" check required).
@@ -26,18 +26,17 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 
 - Host: one VPS, Docker Compose, host nginx
   (`.github/deploy/nginx-pitwall.conf`). Production in `/opt/f1predict`
-  (Postgres + `pitwall-api` on `127.0.0.1:8080`); test in
-  `~/f1predict-test` (`127.0.0.1:8090`), started by each deploy for its
-  smoke tests and stopped again.
-- The one-app stack fits 2 vCPU / 4 GB plus ~2 GB swap (Hetzner CX23).
-  The server is still the 8 GB plan; resize it after the first release of
-  the one-app stack has run cleanly. The old per-service databases
+  (Postgres + `pitwall-api` on `127.0.0.1:8080`); the test site in
+  `~/f1predict-test` (`127.0.0.1:8090`), always on, deployed from `dev`
+  by `deploy-test.yml` ([SIMULATION.md](SIMULATION.md)).
+- The server is a Hetzner CX23 (2 vCPU, 4 GB). It should have 2 GB swap, and has
+  none yet (#401; commands in the README). The old per-service databases
   (`auth_db`, `league_db`, `prediction_db`, `scoring_db`, `notification_db`,
   `analytics_db`, `f1data_db`) are no longer read by anything; the owner decides
   when to drop them.
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
-  Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
+  store keys); server `.env` holds `JWT_SECRET` and push keys.
 - nginx proxies `/invites/*` (public invite previews, #179) with its own
   rate limit (`pitwall_invites`, 2 r/s per address).
 - The deploys install both nginx files through `infra/install-nginx.sh`, once
@@ -79,8 +78,8 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 
 Cloudflare Pages project `pitwall-app`, deployed by `deploy-web.yml`.
 
-Invite links are `<web app origin>/join/<key>`, so the web app needs its
-own host (planned `app.pitwall.guru`). The mobile app builds links from
+Invite links are `<web app origin>/join/<key>`, and the web app
+runs on its own host, `app.pitwall.guru`. The mobile app builds links from
 `EXPO_PUBLIC_WEB_APP_URL` (default `https://app.pitwall.guru`).
 
 ## Monitoring
@@ -138,4 +137,4 @@ and alerts on Telegram.
 
 ## Open questions
 
-- Which Hetzner plan and region, and is a payment method on file?
+- Is a payment method on file at Hetzner?

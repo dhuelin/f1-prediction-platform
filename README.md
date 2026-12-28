@@ -8,14 +8,14 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 |-------|-----------|
 | Backend | Java 21, Spring Boot 3, one app (`pitwall-api`) |
 | Web frontend | React 18 + TypeScript, Vite 5, Tailwind CSS v3 |
-| Mobile | React Native (Expo SDK 51) — iOS & Android |
+| Mobile | React Native (Expo SDK 58), iOS and Android |
 | Edge | nginx (TLS, /auth rate limit) in front; JWT check, CORS and the join limit in the app |
 | Data | PostgreSQL 16, one database (`pitwall_db`) |
 | Real-time | STOMP over WebSocket, Spring's in-memory broker |
 | Live data | OpenF1 API (live positions, race control, laps) |
 | Notifications | APNs (Pushy) + FCM (Firebase Admin SDK) |
 | CI/CD | GitHub Actions — build, test, Docker image push, SSH deploy |
-| Mobile release | iOS: GitHub Actions → TestFlight (`release-ios.yml`, app-ci); Android: EAS (needs an Expo account) |
+| Mobile release | GitHub Actions: iOS to TestFlight (`release-ios.yml`), Android to the Play internal track (`release-android.yml`). No Expo account |
 
 > Pitwall Guru is unofficial and is not associated in any way with the Formula 1 companies. Never use F1, Formula 1, Formula One or Grand Prix in the app name, logo, store keywords or domain.
 
@@ -32,19 +32,18 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 ### Start all services
 
 ```bash
-docker compose up -d
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
 
-Infrastructure started:
-
-| Service | Port(s) | Credentials |
-|---------|---------|-------------|
+| Service | Port | Credentials |
+|---------|------|-------------|
 | PostgreSQL 16 | `5432` | `f1predict / f1predict` |
-| pitwall-api | `8080` | — |
+| pitwall-api | `8080` | (none) |
+| Web app (built) | `3000` | (none) |
 
-`infra/init-db.sql` creates `pitwall_db` on first start. Use
-`docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d` to get
-the host ports.
+`infra/init-db.sql` creates `pitwall_db` on first start. Without
+`docker-compose.dev.yml` no port is reachable from your machine. To play through a
+whole simulated season, see [docs/SIMULATION.md](docs/SIMULATION.md).
 
 ### Stop
 
@@ -139,13 +138,26 @@ npm run dev                # http://localhost:5173
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VITE_API_BASE_URL` | `http://localhost:8080` | API Gateway base URL |
+| `VITE_API_BASE_URL` | `http://localhost:8080` | Address of `pitwall-api` |
 | `VITE_WS_BASE_URL` | derived from `VITE_API_BASE_URL` | WebSocket base (ws:// prefix) |
+
+Checks: `npm run lint`, `npm test`, and `npm run test:phone` (Playwright at phone width
+against a made-up API; first build with `VITE_API_BASE_URL=http://api.test npm run build`).
 
 ### Key pages
 
-| Route | Page | Description |
-|-------|------|-------------|
+| Route | Description |
+|-------|-------------|
+| `/` | Home: next race, first steps, season picks, leagues, last round |
+| `/predict/:raceId` | Ranking and bonus bets, Grand Prix or sprint |
+| `/races/:raceId/live` | Live positions over WebSocket |
+| `/leagues`, `/leagues/:id` | Leagues; standings, members, rules |
+| `/history` | Past rounds with picks and points |
+| `/profile` | Name, notifications, theme, account deletion |
+| `/join/:key` | Invite links, also signed out |
+| `/admin/usage`, `/admin/names` | Owner only: usage numbers, reported names |
+
+-------|------|-------------|
 | `/` | Home | Next race, quick-predict CTA |
 | `/predict/:raceId` | PredictPage | Drag-and-drop top-10 + bonus bets |
 | `/races/:raceId/live` | LiveRaceDashboardPage | Real-time position grid via STOMP WebSocket |
@@ -156,59 +168,38 @@ npm run dev                # http://localhost:5173
 
 ## Mobile App (`mobile/`)
 
-React Native (Expo SDK 51), targeting iOS 16+ and Android API 35.
+React Native (Expo SDK 58), iOS 16.4 or later and Android.
 
 ### Running locally
 
 ```bash
 cd mobile
 npm install
-npx expo start          # scan QR code with Expo Go, or press i/a for simulator
+cp .env.example .env     # EXPO_PUBLIC_API_BASE_URL: address of pitwall-api
+npx expo run:ios         # or run:android; needs Xcode or Android Studio
 ```
 
-| Variable | Where | Description |
-|----------|-------|-------------|
-| `EXPO_PUBLIC_API_URL` | `.env` | API Gateway base URL |
+From the Android emulator your machine is `http://10.0.2.2:8080`, not `localhost`.
 
 ### Key screens
 
 | Screen | Description |
 |--------|-------------|
-| HomeScreen | Next race info + navigate to live dashboard |
-| PredictScreen | Submit top-10 prediction + bonus bets |
+| HomeScreen | Next race, first steps, season picks, leagues, last round |
+| PredictScreen | Ranking and bonus bets, Grand Prix or sprint |
 | LiveRaceScreen | Polling-based live position grid + projected scores |
 | LeaguesScreen → LeagueDetailScreen | League list and standings |
-| ProfileScreen | Account info, notification preferences |
+| HistoryScreen | Past rounds with picks and points |
+| ProfileScreen | Account, notification preferences |
 
-The mobile app polls `/live/positions`, `/live/race-state`, and `/scores/races/{id}/projected` every 5 seconds. Polling pauses automatically when the app is in the background (`AppState`) and resumes immediately on foreground.
+The mobile app polls `/f1/live/positions`, `/f1/live/race-state`, and `/scores/races/{id}/projected` every 5 seconds. Polling pauses automatically when the app is in the background (`AppState`) and resumes immediately on foreground.
 
 ### Building for release
 
-```bash
-# Install EAS CLI
-npm install -g eas-cli
-eas login
-
-# Development build (simulator)
-eas build --platform ios --profile development
-
-# Production build + submit
-eas build --platform all --profile production --auto-submit
-```
-
-Store builds run in GitHub Actions without EAS: `release-ios.yml` (TestFlight) and `release-android.yml` (Play internal track, or the closed test on a manual run), on `v*.*.*` tags or a manual run.
-
----
-
-## Performance Testing
-
-Load tests use [k6](https://k6.io/). See [perf/README.md](perf/README.md).
-
-```bash
-k6 run perf/scripts/auth.js         # auth endpoints, 20 VUs
-k6 run perf/scripts/predictions.js  # prediction submit/fetch, ramp to 50 VUs
-k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
-```
+Store builds run in GitHub Actions without an Expo account: `release-ios.yml`
+(TestFlight) and `release-android.yml` (Play internal track, or the closed test on a
+manual run), on `v*.*.*` tags or a manual run. `mobile/eas.json` is only read for the
+settings of the "production" build.
 
 ---
 
@@ -219,6 +210,8 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 | `ci.yml` | PRs; pushes to `dev`; called by `deploy.yml` | Gradle tests, Docker smoke test, web and mobile TypeScript checks, mobile version = `VERSION` |
 | `deploy.yml` | Push to `main`, manual | CI, `pitwall-api` image to `ghcr.io`, backup, start with rollback, smoke tests, web app |
 | `deploy-web.yml` | Called by `deploy.yml`, manual | Web app to Cloudflare Pages |
+| `deploy-test.yml` | Push to `dev`, manual | Image and web app to `test.pitwall.guru`, the season simulation |
+| `web-phone.yml` | PRs that touch `web/` | Playwright at phone width |
 | `release-ios.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Xcode archive, upload to TestFlight (app-ci) |
 | `ios-nightly.yml` | Nightly | Runs `release-ios.yml` on `dev` if `mobile/` changed |
 | `release-android.yml` | Push tag `v*.*.*`, manual | `expo prebuild` + Gradle `bundleRelease` signed with the upload key, AAB artifact, Play internal track (manual run: or the closed test); skips without the keystore secrets |
@@ -231,41 +224,45 @@ k6 run perf/scripts/live.js         # 100 VUs polling live endpoints every 5s
 | `DEPLOY_KNOWN_HOSTS` | `deploy.yml` — known_hosts entry for production server |
 | `DEPLOY_USER` | `deploy.yml` — SSH username |
 | `DEPLOY_HOST` | `deploy.yml` — production server hostname |
-| `JWT_SECRET` | `deploy.yml` (via prod compose) |
-| `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_AUTH_KEY`, `APNS_BUNDLE_ID` | push notifications |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `deploy-web.yml` — web app on Cloudflare Pages |
 | `FIREBASE_CREDENTIALS_JSON` | FCM push notifications |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `IOS_DEV_CERT_P12`, `IOS_DEV_CERT_PASSWORD` | `release-ios.yml` — TestFlight |
 | `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD` | `release-android.yml` — upload key |
+| `GOOGLE_SERVICES_JSON_BASE64` | `release-android.yml` — Firebase settings for push |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` | `release-android.yml` — Play upload (optional) |
+
+The rest lives in `/opt/f1predict/.env` on the server: `JWT_SECRET` (made by the first
+deploy), the APNs key, mail and R2 settings.
 
 ### Production server sizing
 
 **Minimum server: 2 vCPU / 4 GB (e.g. Hetzner CX23), plus ~2 GB swap.**
 
 Production (`/opt/f1predict`) is two containers: Postgres and `pitwall-api`,
-published on `127.0.0.1:8080` behind host nginx. The test stack
-(`~/f1predict-test`, project name `f1predict-test`, `127.0.0.1:8090`) is on
-demand: the deploy starts it, smoke-tests it and stops it again.
+published on `127.0.0.1:8080` behind host nginx. The test site
+(`~/f1predict-test`, project name `f1predict-test`, `127.0.0.1:8090`) runs beside
+it all the time: the season simulation on `test.pitwall.guru`, deployed from `dev`.
 
 Every container has an explicit `mem_limit`, and `JAVA_TOOL_OPTIONS` makes the
 JVM size its heap from that limit. Without one the JVM sizes itself from host
 RAM, and with `restart: unless-stopped` an OOM kill becomes a restart loop that
 starves sshd and takes SSH deploys down with it. That happened once.
 
-| | prod | test (only while deploying) |
+| | prod | test site |
 |---|---|---|
 | Postgres | 768m | 384m |
 | pitwall-api | 1280m (heap 60%) | 768m (heap 60%) |
+| Bots | | 96m |
 | **Stack total** | **~2.0 GB** | **~1.2 GB** |
 
 Before the consolidation the same two stacks were 14 containers and needed an
 8 GB server.
 
-To run the test stack by hand:
+To stop the test site when production needs the memory (`start` brings it back):
 
 ```bash
 cd ~/f1predict-test && docker compose --project-name f1predict-test \
-  -f docker-compose.yml -f docker-compose.test.yml start
+  -f docker-compose.yml -f docker-compose.test.yml stop
 ```
 
 Add swap if the server has none (Hetzner cloud images ship without it):
@@ -325,7 +322,7 @@ over *every* database it finds rather than just that one. Override
 the list for a one-off:
 
 ```bash
-DATABASES="auth_db league_db" STACK_DIR=/opt/f1predict /opt/f1predict/backup-db.sh
+DATABASES="pitwall_db" STACK_DIR=/opt/f1predict /opt/f1predict/backup-db.sh
 ```
 
 ```bash
@@ -362,10 +359,8 @@ cd /opt/f1predict
 
 ## Design tokens
 
-CSS custom properties in `web/src/styles/tokens.css`:
-- **F1 Red:** `#E8002D` · **F1 Orange:** `#FF8000`
-- Dark mode: bg `#0a0a0a`, surface `#1a1a1a`
-- Light mode: bg `#f5f5f5`, surface `#ffffff`
-- Exposed as Tailwind utilities (`text-f1-red`, `bg-surface`, `border-border`, etc.)
+CSS custom properties in `web/src/styles/tokens.css`, light and dark, used through
+Tailwind classes (`bg-surface`, `text-text-primary`, `border-border`, `bg-brand-fill`).
+What each one is for: [docs/DESIGN.md](docs/DESIGN.md).
 
 Mobile uses matching constants in `mobile/src/theme/tokens.ts`.

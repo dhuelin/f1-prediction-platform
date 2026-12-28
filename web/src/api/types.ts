@@ -101,6 +101,24 @@ export interface Prediction {
   rankedDriverCodes: string[]
 }
 
+/** GET /predictions/mine: one of the user's predictions of a season (#410). */
+export interface MyPrediction {
+  raceId: string
+  sessionType: SessionType
+  rankedDriverCodes: string[]
+  /** Picks that finished exactly where they were put; null while there is no result. */
+  exact: number | null
+}
+
+/** GET /scores/me/leagues: the user's row in one league's table (#410). */
+export interface MyLeagueTotal {
+  leagueId: string
+  totalPoints: number
+  rank: number
+  /** Rows in the table. */
+  players: number
+}
+
 /** POST|PUT /predictions/{raceId} */
 export interface SubmitPredictionRequest {
   rankedDriverCodes: string[]

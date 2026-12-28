@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { MyRaceScore, ProjectedStanding, RoundReport, Standing } from './types'
+import type { MyLeagueTotal, MyRaceScore, ProjectedStanding, RoundReport, Standing } from './types'
 
 // Scoring is served under /scores, not /scoring — the old paths matched no
 // gateway route and returned the launch page with a 200.
@@ -38,6 +38,12 @@ export async function getProjectedScores(
   } catch {
     return []
   }
+}
+
+/** The signed-in user's points and rank in each of their leagues. */
+export async function getMyLeagueTotals(): Promise<MyLeagueTotal[]> {
+  const { data } = await apiClient.get<MyLeagueTotal[]>('/scores/me/leagues')
+  return data
 }
 
 /**

@@ -167,6 +167,19 @@ class ScoringIntegrationTest {
     }
 
     @Test
+    void myLeagueTotals_onePerLeague_withTheSizeOfEachTable() throws Exception {
+        UUID league2 = UUID.randomUUID();
+        standingRepository.saveAll(List.of(
+            standing(userId1, leagueId, 40, 2), standing(userId2, leagueId, 50, 1), standing(userId1, league2, 7, 1)));
+
+        mockMvc.perform(get("/scores/me/leagues").header("X-User-Id", userId1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[?(@.leagueId == '" + leagueId + "' && @.totalPoints == 40 && @.rank == 2 && @.players == 2)]").isNotEmpty())
+            .andExpect(jsonPath("$[?(@.leagueId == '" + league2 + "' && @.totalPoints == 7 && @.players == 1)]").isNotEmpty());
+    }
+
+    @Test
     void lastRound_isTheLatestScoredRace_and204BeforeAny() throws Exception {
         org.mockito.Mockito.when(leagueLookup.leaguesOf(java.util.Set.of(userId1))).thenReturn(java.util.Set.of(leagueId));
         mockMvc.perform(get("/scores/me/last-round").header("X-User-Id", userId1))

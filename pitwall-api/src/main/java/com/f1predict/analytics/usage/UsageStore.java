@@ -15,8 +15,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Tables usage_active_users, usage_opt_outs and usage_daily (V27). The first two
- * reference users, so deleting an account erases its rows.
+ * Tables usage_active_users, usage_opt_outs and usage_daily (V27), and
+ * usage_sign_up_sources (V33). All but usage_daily reference users, so deleting an account erases its rows.
  */
 @Repository
 public class UsageStore {
@@ -24,7 +24,7 @@ public class UsageStore {
     /** Rows of usage_daily that count a person once across platforms. */
     static final String ALL = "ALL";
 
-    /** How many days, today included, "this account was active on this day" is kept. Stated in the privacy policy. */
+    /** How many days, today included, active days and sign-up sources are kept. Stated in the privacy policy. */
     static final int KEEP_DAYS = 90;
 
     public record DailyCount(LocalDate day, String platform, Metric metric, int people) {}
@@ -95,6 +95,27 @@ public class UsageStore {
         return days;
     }
 
+    /** Notes where an account came from, once, within an hour of its sign-up and unless its owner objected. */
+    public void recordSource(UUID userId, String ref) {
+        jdbc.update(
+            "INSERT INTO usage_sign_up_sources (user_id, day, source) "
+                + "SELECT id, ?, ? FROM users WHERE id = ? AND created_at > now() - INTERVAL '1 hour' "
+                + "AND NOT EXISTS (SELECT 1 FROM usage_opt_outs WHERE user_id = users.id) ON CONFLICT DO NOTHING",
+            LocalDate.now(ZoneOffset.UTC), SignUpSource.of(ref).name(), userId);
+    }
+
+    /** Accounts whose source is known. */
+    public Map<UUID, SignUpSource> sources() {
+        Map<UUID, SignUpSource> sources = new HashMap<>();
+        jdbc.query("SELECT user_id, source FROM usage_sign_up_sources",
+            rs -> { sources.put(rs.getObject("user_id", UUID.class), SignUpSource.valueOf(rs.getString("source"))); });
+        return sources;
+    }
+
+    public Set<UUID> optedOut() {
+        return new HashSet<>(jdbc.queryForList("SELECT user_id FROM usage_opt_outs", UUID.class));
+    }
+
     /** The first day anything was counted, or null. */
     public LocalDate firstDay() {
         return jdbc.queryForObject("SELECT min(day) FROM usage_daily", LocalDate.class);
@@ -107,5 +128,6 @@ public class UsageStore {
 
     void purgeBefore(LocalDate day) {
         jdbc.update("DELETE FROM usage_active_users WHERE day < ?", day);
+        jdbc.update("DELETE FROM usage_sign_up_sources WHERE day < ?", day);
     }
 }

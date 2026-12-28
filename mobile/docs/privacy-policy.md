@@ -16,12 +16,17 @@ apps and the website at pitwall.guru.
 - **Game statistics:** race-level totals, such as how many predictions were
   made for a race. These are not linked to you.
 - **App usage:** on which days you used Pitwall Guru, and whether on the web,
-  iPhone or Android. We use it to see how many people play and come back (our
-  legitimate interest in improving the app), keep it for 90 days, and never use
+  iPhone or Android. We use it to see how many people play and come back, and
+  how many new players make predictions and join a league (our legitimate interest in improving the app), keep it for 90 days, and never use
   it for ads. We also count how many people use a feature on a day, such as
   saving picks; those totals are not linked to you. This is counted on our own
   server when the app talks to it. Nothing extra is stored on your device. To
   object, email us at the address below.
+- **Where you came from:** if you create your account after opening a friend's
+  invite or a link of ours that names where it was posted, we note that one
+  word with your account, such as "invite" or "reddit". We use it to see which
+  links bring players (our legitimate interest in making the app known) and
+  keep it for 90 days. To object, email us at the address below.
 - **Reports:** if you report an offensive name, that name and that you reported
   it, until we have looked at it. The other player is not told who it was.
 - **Waitlist:** if you join the waitlist on the website, your email address. It

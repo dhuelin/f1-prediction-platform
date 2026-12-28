@@ -1,4 +1,5 @@
 import apiClient, { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from './client'
+import { reportSignUpSource } from '@/lib/signUpSource'
 import type { AuthResponse, RefreshTokenResponse, User } from './types'
 
 /** Shape returned by GET /auth/me */
@@ -41,6 +42,7 @@ export async function register(
   )
   localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken)
   localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken)
+  reportSignUpSource()
   const user = await fetchProfile()
   return { ...data, user }
 }

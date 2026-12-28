@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useT, LOCALE, type MessageId } from '@/i18n'
-import { getUsage, type UsageFeature, type UsagePlatform, type UsageReport } from '@/api/usage'
+import { getUsage, type Funnel, type SignUpSource, type UsageFeature, type UsagePlatform, type UsageReport } from '@/api/usage'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, ErrorState, Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
 import { errorMessage, httpStatus } from '@/lib/errors'
@@ -24,6 +24,18 @@ const FEATURES: Record<UsageFeature, MessageId> = {
   LEAGUE_PICKS_VIEWED: 'usage.feature.leaguePicks',
   LEAGUE_CREATED: 'usage.feature.leagueCreated',
   LEAGUE_JOINED: 'usage.feature.leagueJoined',
+}
+
+const SOURCES: Record<SignUpSource, MessageId> = {
+  INVITE: 'usage.source.invite',
+  SITE: 'usage.source.site',
+  REDDIT: 'usage.source.reddit',
+  DISCORD: 'usage.source.discord',
+  INSTAGRAM: 'usage.source.instagram',
+  TIKTOK: 'usage.source.tiktok',
+  YOUTUBE: 'usage.source.youtube',
+  X: 'usage.source.x',
+  OTHER: 'usage.source.other',
 }
 
 // The report's days are UTC dates; formatting them in the reader's zone would
@@ -164,6 +176,12 @@ function Table({ caption, head, rows }: {
 function Report({ report, period }: { report: UsageReport; period: number }) {
   const t = useT()
   const platformHead = PLATFORMS.map((p) => t(p.label))
+  const funnelHead = [t('usage.new'), t('usage.predicted'), t('usage.inLeague'), t('usage.predictedMore')]
+  const funnelCells = (f: Funnel) => [
+    f.signUps,
+    ...[f.predicted, f.inLeague, f.predictedMore].map((n) => t('usage.countShare', { n, share: n / f.signUps })),
+  ]
+  const funnel = report.funnel.filter((w) => w.funnel.signUps > 0).reverse()
   const cohorts = report.cohorts.filter((c) => c.signUps > 0).reverse()
 
   return (
@@ -206,6 +224,33 @@ function Report({ report, period }: { report: UsageReport; period: number }) {
             cells: [t(FEATURES[f.metric]), f.uses.ALL ?? 0, ...PLATFORMS.map((p) => f.uses[p.key] ?? 0)],
           }))}
         />
+      </Section>
+
+      <Section title={t('usage.funnel')} note={t('usage.funnelNote')}>
+        {funnel.length === 0 ? (
+          <EmptyState title={t('usage.noCohorts')} />
+        ) : (
+          <Table
+            caption={t('usage.funnel')}
+            head={[t('usage.joinedWeek'), ...funnelHead]}
+            rows={funnel.map((w) => ({ key: w.week, cells: [formatDay(w.week), ...funnelCells(w.funnel)] }))}
+          />
+        )}
+      </Section>
+
+      <Section title={t('usage.sources')} note={t('usage.sourcesNote')}>
+        {report.sources.length === 0 ? (
+          <EmptyState title={t('usage.noCohorts')} />
+        ) : (
+          <Table
+            caption={t('usage.sources')}
+            head={[t('usage.source'), ...funnelHead]}
+            rows={report.sources.map((s) => ({
+              key: s.source ?? 'unknown',
+              cells: [t(s.source ? SOURCES[s.source] : 'usage.source.unknown'), ...funnelCells(s.funnel)],
+            }))}
+          />
+        )}
       </Section>
 
       <Section title={t('usage.cohorts')} note={t('usage.cohortsNote')}>

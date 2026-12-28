@@ -18,11 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 @Service
@@ -197,6 +200,14 @@ public class PredictionService implements PredictionDirectory {
     @Transactional(readOnly = true)
     public Set<UUID> usersWithPrediction(String raceId, String sessionType) {
         return Set.copyOf(predictionRepository.findUserIdsByRaceIdAndSessionType(raceId, sessionType));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Integer> countRacesPredicted(Collection<UUID> userIds) {
+        if (userIds.isEmpty()) return Map.of();
+        return predictionRepository.countRacesByUserIdIn(userIds).stream()
+            .collect(Collectors.toMap(row -> (UUID) row[0], row -> ((Number) row[1]).intValue()));
     }
 
     @Override

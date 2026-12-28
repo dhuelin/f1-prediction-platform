@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
 
 /** The usage page shows which links bring players (#393): the link has to survive the redirects to sign-up. */
-for (const [link, source] of [['/?ref=reddit', 'reddit'], ['/join/ABCDEF1234', 'invite'], ['/', null]] as const) {
+for (const [link, source] of [
+  ['/?ref=reddit', 'reddit'], ['/join/ABCDEF1234', 'invite'], ['/join/ABCDEF1234?ref=discord', 'discord'], ['/', null],
+] as const) {
   test(`${link} reports ${source ?? 'no source'} once after sign-up`, async ({ page }) => {
     const calls: string[] = []
     const reported: unknown[] = []
@@ -21,7 +23,7 @@ for (const [link, source] of [['/?ref=reddit', 'reddit'], ['/join/ABCDEF1234', '
       return route.fulfill({ status: 404, headers, json: {} })
     })
     await page.goto(link)
-    if (source === 'invite') await expect(page.getByText('Sunday League')).toBeVisible()
+    if (link.startsWith('/join/')) await expect(page.getByText('Sunday League')).toBeVisible()
     await page.locator('a[href="/register"]').click()
     await page.getByLabel('Display name').fill('anna')
     await page.getByLabel('Email').fill('anna@example.com')

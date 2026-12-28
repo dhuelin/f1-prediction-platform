@@ -68,7 +68,9 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 - Links in posts (#393): add `?ref=<channel>` to `https://app.pitwall.guru/`, with
   a channel from `analytics/usage/SignUpSource.java` in lower case (`reddit`,
   `discord`, `instagram`, `tiktok`, `youtube`, `x`, `site`). The usage page then shows how
-  many of each channel's new players stayed. Invite links count by themselves.
+  far each channel's new players got. Invite links count by themselves, or as
+  the channel if they carry a `?ref=` too. A sign-up in the phone app only
+  counts as an invite, never as a channel.
 
 ## Web
 

@@ -2,7 +2,7 @@
 
 <!-- Published at https://pitwall.guru/privacy from dhuelin/pitwall-launch (src/pages/privacy.astro). Change both together. -->
 
-*Last updated: 2026-12-26*
+*Last updated: 2026-12-28*
 
 Pitwall Guru is run by Denis Huelin. This policy covers the iOS and Android
 apps and the website at pitwall.guru.
@@ -53,7 +53,7 @@ the message. Our server is hosted by Hetzner.
 ## Deleting your data
 Delete your account in the app on iPhone, Android or the web (Profile → Delete
 account). This removes your account, predictions, bets, scores, usage
-days and device tokens right away; copies in our server backups are removed within 30 days. If
+days, the note where you came from, and device tokens right away; copies in our server backups are removed within 30 days. If
 you no longer have the app, email privacy@pitwall.guru from your account's
 address and we delete it within 30 days.
 

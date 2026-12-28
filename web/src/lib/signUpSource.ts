@@ -1,13 +1,13 @@
 import apiClient from '@/api/client'
 
 /**
- * What the opened link says about where someone came from (#393): an invite, or
- * the ?ref= of a link we posted. Read once when the page loads, before the
+ * What the opened link says about where someone came from (#393): the ?ref= of
+ * a link we posted, or else an invite. Read once when the page loads, before the
  * router redirects, and only kept in memory: nothing is stored on the device.
  */
-export function sourceOf(url: URL): string | null {
-  if (url.pathname.startsWith('/join/')) return 'invite'
-  return url.searchParams.get('ref')?.trim() || null
+function sourceOf(url: URL): string | null {
+  const ref = url.searchParams.get('ref')?.trim().slice(0, 32)
+  return ref || (url.pathname.startsWith('/join/') ? 'invite' : null)
 }
 
 let source = sourceOf(new URL(window.location.href))

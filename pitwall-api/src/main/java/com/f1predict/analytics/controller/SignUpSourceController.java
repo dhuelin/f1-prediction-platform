@@ -3,6 +3,7 @@ package com.f1predict.analytics.controller;
 import com.f1predict.analytics.usage.UsageStore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,7 +13,7 @@ import java.util.UUID;
 @RestController
 public class SignUpSourceController {
 
-    public record Request(@NotBlank String source) {}
+    public record Request(@NotBlank @Size(max = 32) String source) {}
 
     private final UsageStore store;
 

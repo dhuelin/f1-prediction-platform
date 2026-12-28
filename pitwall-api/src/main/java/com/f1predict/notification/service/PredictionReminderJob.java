@@ -14,7 +14,9 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -23,12 +25,20 @@ import java.util.UUID;
  * for a session lock (#208). Runs every 5 minutes; a session is picked up while
  * its deadline is 1h45 to 2h15 away and is reminded at most once: recipients
  * are worked out first, then the session is claimed, then the push goes out.
+ *
+ * The season's opener gets one more, three days ahead (#394): after the winter
+ * nobody has the first lock in mind, and it can be on a Friday.
  */
 @Component
 public class PredictionReminderJob {
 
     static final Duration WINDOW_START = Duration.ofMinutes(105);
     static final Duration WINDOW_END = Duration.ofMinutes(135);
+
+    static final Duration OPENER_START = Duration.ofHours(60);
+    static final Duration OPENER_END = Duration.ofHours(72);
+    /** Key in prediction_reminders, next to the RACE and SPRINT reminders. */
+    static final String OPENER = "OPENER";
 
     private static final Logger log = LoggerFactory.getLogger(PredictionReminderJob.class);
 
@@ -65,6 +75,26 @@ public class PredictionReminderJob {
                 log.warn("Pre-lock reminder failed for race={} session={}", d.raceId(), d.sessionType(), e);
             }
         }
+        try {
+            remindOfOpener(now);
+        } catch (RuntimeException e) {
+            log.warn("Opener reminder failed", e);
+        }
+    }
+
+    /** The window is half a day long, so a server that was down for a while still sends it. */
+    private void remindOfOpener(Instant now) {
+        Optional<PredictionDeadline> opener = f1Data
+            .predictionDeadlinesBetween(now.plus(OPENER_START), now.plus(OPENER_END)).stream()
+            // Race ids are season and round: "2027-01".
+            .filter(d -> d.raceId().endsWith("-01"))
+            .min(Comparator.comparing(PredictionDeadline::deadline));
+        if (opener.isEmpty()) return;
+        PredictionDeadline d = opener.get();
+        Set<UUID> alreadyPredicted = predictions.usersWithPrediction(d.raceId(), d.sessionType());
+        List<DeviceToken> recipients = notificationService.predictionReminderRecipients(alreadyPredicted);
+        if (!reminderLog.claim(d.raceId(), OPENER, now)) return;
+        notificationService.sendOpenerReminder(recipients, d.raceId(), d.raceName(), d.sessionType());
     }
 
     private void remind(PredictionDeadline d, Instant now) {

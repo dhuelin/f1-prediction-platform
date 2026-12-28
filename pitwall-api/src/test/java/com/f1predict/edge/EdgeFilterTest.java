@@ -82,6 +82,14 @@ class EdgeFilterTest {
     }
 
     @Test
+    void onlyTheCalendarFeedOfF1IsPublic() throws Exception {
+        // Calendar apps can't sign in (#394).
+        assertThat(run(new MockHttpServletRequest("GET", "/f1/calendar.ics")).status()).isEqualTo(200);
+        assertThat(run(new MockHttpServletRequest("GET", "/f1/calendar/current")).status()).isEqualTo(401);
+        assertThat(run(new MockHttpServletRequest("GET", "/f1/calendar.ics/x")).status()).isEqualTo(401);
+    }
+
+    @Test
     void collectionRootIsProtectedToo() throws Exception {
         assertThat(run(new MockHttpServletRequest("POST", "/leagues")).status()).isEqualTo(401);
     }

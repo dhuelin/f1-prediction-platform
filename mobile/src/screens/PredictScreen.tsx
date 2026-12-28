@@ -5,7 +5,7 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import { useRefreshControl } from '@/components/layout/ScreenWrapper'
 import { haptics } from '@/lib/haptics'
 import { hasLocked, lockTime, nextToLock } from '@/lib/weekend'
-import { askForPushAfterPrediction } from '@/notifications/push'
+import { askForPushAfterPicks } from '@/notifications/push'
 import { Badge, Button, Card, Icon, Loader } from '@/components/ui'
 import { useReload } from '@/hooks/useReload'
 import { useTheme } from '@/hooks/useTheme'
@@ -467,7 +467,7 @@ export default function PredictScreen() {
       setNotice(t('predict.saved'))
       haptics.success()
       // The moment a lock reminder makes sense: ask for notifications (once).
-      void askForPushAfterPrediction({
+      void askForPushAfterPicks({
         title: t('push.askTitle'), body: t('push.askBody'), yes: t('push.askYes'), no: t('push.askNo'),
       })
     } catch (e) {

@@ -59,6 +59,19 @@ public class NotificationService {
         ));
     }
 
+    /** "The season starts this week", about three days before the opener's first lock (#394). */
+    public void sendOpenerReminder(List<DeviceToken> tokens, String raceId, String raceName, String sessionType) {
+        if (tokens.isEmpty()) return;
+        log.info("Sending opener reminder for race {} to {} token(s)", raceId, tokens.size());
+        // No time of day: players are in many time zones.
+        pushDispatcher.dispatch(tokens, new PushPayload(
+            "The new season starts this week",
+            ("SPRINT".equals(sessionType) ? "Sprint predictions" : "Predictions") + " for the " + raceName
+                + " lock in about 3 days. Make your picks now.",
+            Map.of("type", "PREDICTION_REMINDER", "raceId", raceId, "sessionType", sessionType)
+        ));
+    }
+
     /** Devices of players with the race start push on. */
     public List<DeviceToken> raceStartRecipients() {
         return getTokensForPref(NotificationPreferences::isRaceStart);

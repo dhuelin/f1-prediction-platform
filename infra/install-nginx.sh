@@ -22,62 +22,101 @@ PREV=/var/backups/pitwall-nginx
 deploy_user() { stat -c %U "$STACK/nginx-pitwall.conf"; }
 deploy_home() { getent passwd "$(deploy_user)" | cut -d: -f6; }
 
-# The site as it should be on the server.
-render() {
-  case "$1" in
-    prod) cat "$STACK/nginx-pitwall.conf" ;;
-    test) sed "s|/home/DEPLOY_USER|$(deploy_home)|g" "$(deploy_home)/f1predict-test/nginx-test.conf" ;;
-  esac
-}
 site_file() { case "$1" in prod) echo nginx-pitwall.conf ;; test) echo nginx-test.conf ;; esac; }
+site_name() { case "$1" in prod) echo pitwall.guru ;; test) echo test.pitwall.guru ;; esac; }
 
-# Whom to believe about the visitor's address. An empty line after each list: they
-# come without a line break at the end.
+# The site as it should be on the server. Refuses anything but the whole, real file:
+# nginx also accepts an empty one.
+render() {
+  local src home; home=$(deploy_home)
+  case "$1" in
+    prod) src="$STACK/nginx-pitwall.conf" ;;
+    test) src="$home/f1predict-test/nginx-test.conf" ;;
+  esac
+  if [ -L "$src" ] || ! grep -qE "^ *server_name $(site_name "$1")[ ;]" "$src" || [ "$(tail -n 1 "$src")" != "}" ]; then
+    echo "::error::$src is missing or incomplete" >&2
+    return 1
+  fi
+  sed "s|/home/DEPLOY_USER|$home|g" "$src"
+}
+
+# Whom to believe about the visitor's address. Two downloads: the lists come without
+# a line break at the end. Anything but addresses in one of them fails.
 cloudflare_ranges() {
-  local v4 v6
-  v4=$(curl -fsS --max-time 20 https://www.cloudflare.com/ips-v4) || return 1
-  v6=$(curl -fsS --max-time 20 https://www.cloudflare.com/ips-v6) || return 1
-  printf '%s\n%s\n' "$v4" "$v6" | grep -E '^[0-9a-f:.]+/[0-9]+$' | sed 's|^|set_real_ip_from |; s|$|;|'
+  local list ranges
+  for list in ips-v4 ips-v6; do
+    ranges=$(curl -fsS --max-time 20 "https://www.cloudflare.com/$list") || return 1
+    [ -n "$ranges" ] || return 1
+    if printf '%s\n' "$ranges" | grep -qvE '^[0-9a-f:.]+/[0-9]+$'; then return 1; fi
+    printf '%s\n' "$ranges" | sed 's|^|set_real_ip_from |; s|$|;|'
+  done
   printf 'real_ip_header CF-Connecting-IP;\nreal_ip_recursive off;\n'
 }
 
-install_site() {
-  local name site other
-  name=$(site_file "$1"); site="$SITES/$name"
-  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  render "$1" > "$tmp/$name"
+# Replaces a file, or a link to one, in one step: never half a file. nginx does not
+# load names that start with a dot.
+put() {
+  local new; new="$(dirname "$2")/.$(basename "$2").new"
+  install -m 644 "$1" "$new" && mv -fT "$new" "$2"
+}
 
-  if [ "$1" = test ]; then
-    other=$(grep -lE 'server_name[[:space:]]+test\.pitwall\.guru' "$SITES"/* 2>/dev/null | grep -vxF "$site" || true)
-    [ -z "$other" ] || { echo "::warning::test.pitwall.guru is also defined in $other; nginx not touched."; return 0; }
-  fi
+restore() {
+  local f
+  for f in "$site" "$REALIP"; do
+    if [ -e "$PREV/$(basename "$f")" ]; then put "$PREV/$(basename "$f")" "$f"; else rm -f "$f"; fi
+  done
+  echo "::error::nginx was not updated; the previous files are back and nginx runs as before"
+}
+
+# Global, because the EXIT trap uses them.
+tmp='' site='' changing=''
+finish() {
+  local status=$?
+  trap '' HUP INT TERM
+  [ -z "$changing" ] || restore
+  rm -rf "$tmp"
+  exit "$status"
+}
+
+install_site() {
+  local f other name; name=$(site_name "$1")
+  site="$SITES/$(site_file "$1")"
+  # The deploys of production and the test site share the address list and `nginx -t`.
+  exec 9>/run/pitwall-nginx.lock
+  flock -w 120 9 || { echo "::error::another nginx update is still running"; return 1; }
+  tmp=$(mktemp -d)
+  trap finish EXIT; trap 'exit 1' HUP INT TERM
+
+  render "$1" > "$tmp/site"
+  # Of two definitions nginx uses one and says nothing.
+  other=$(grep -lE "^[^#]*server_name([^;]*[[:space:]])?${name//./\\.}[[:space:];]" "$SITES"/* /etc/nginx/conf.d/*.conf 2>/dev/null | grep -vxF "$site" || true)
+  [ -z "$other" ] || { echo "::error::$name is also defined in $other; nginx not touched."; return 1; }
+  nginx -t || { echo "::error::nginx does not accept its files as they are now; not touched."; return 1; }
 
   # Backups outside sites-enabled: nginx loads every file in there.
   mkdir -p "$PREV"
-  local f
   for f in "$site" "$REALIP"; do
-    if [ -e "$f" ]; then cp -L "$f" "$PREV/$(basename "$f")"; else rm -f "$PREV/$(basename "$f")"; fi
+    if [ -e "$f" ]; then
+      cp -L "$f" "$PREV/$(basename "$f")"
+      # What was there before the first run stays.
+      [ -e "$PREV/$(basename "$f").first" ] || cp -L "$f" "$PREV/$(basename "$f").first"
+    else
+      rm -f "$PREV/$(basename "$f")"
+    fi
   done
 
+  changing=yes
   if cloudflare_ranges > "$tmp/realip"; then
-    install -m 644 "$tmp/realip" "$REALIP"
+    put "$tmp/realip" "$REALIP"
     echo "  cloudflare ranges: $(grep -c set_real_ip_from "$REALIP") trusted"
   else
     echo "::warning::could not fetch Cloudflare's ranges; keeping the existing list"
   fi
-  # Replaces a link into sites-available instead of writing through it.
-  cp --remove-destination "$tmp/$name" "$site"; chmod 644 "$site"
-
-  if nginx -t; then
-    systemctl reload nginx
-    echo "  nginx: $name installed"
-  else
-    for f in "$site" "$REALIP"; do
-      if [ -e "$PREV/$(basename "$f")" ]; then install -m 644 "$PREV/$(basename "$f")" "$f"; else rm -f "$f"; fi
-    done
-    echo "::error::nginx refused the new $name; the previous files are back and nginx runs as before"
-    return 1
-  fi
+  put "$tmp/site" "$site"
+  nginx -t
+  systemctl reload nginx
+  changing=''
+  echo "  nginx: $(basename "$site") installed"
 }
 
 need_root() { [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }; }
@@ -94,6 +133,8 @@ case "${1:-}" in
     install -o root -g root -m 440 "$rule" /etc/sudoers.d/pitwall-nginx
     rm -f "$rule"
     echo "  $user may now run $ROOT_COPY"
+    echo "  changes to the production site (- server, + repository):"
+    render prod | diff -u "$SITES/nginx-pitwall.conf" - || true
     "$ROOT_COPY" prod
     if [ -f "$(deploy_home)/f1predict-test/nginx-test.conf" ]; then "$ROOT_COPY" test; fi
     ;;
@@ -103,8 +144,8 @@ case "${1:-}" in
     ;;
   auto)
     if sudo -n -l "$ROOT_COPY" "$2" >/dev/null 2>&1; then
-      sudo -n "$ROOT_COPY" "$2"
       cmp -s "$SELF" "$ROOT_COPY" || echo "::warning::infra/install-nginx.sh changed: run '$SELF setup' once as root on the server."
+      sudo -n "$ROOT_COPY" "$2"
     elif render "$2" | cmp -s - "$SITES/$(site_file "$2")"; then
       echo "  nginx: up to date"
     else

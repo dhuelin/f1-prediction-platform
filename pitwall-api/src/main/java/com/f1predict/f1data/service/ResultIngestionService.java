@@ -198,6 +198,7 @@ public class ResultIngestionService {
             String.valueOf(race.getSeason()), race.getRound()));
         if (type == Session.SessionType.RACE || type == Session.SessionType.SPRINT) {
             // Jolpica has no partial-distance flag (#192); safety cars come from OpenF1 (#250).
+            sessionRepository.resultsChanged(session.getId());   // scored, or caught up on, after the commit (#375)
             events.add(new RaceResultFinalEvent(race.getId(), eventType, driverResults,
                 false, fastestLapDriver, session.safetyCarsOrUnknown()));
         }

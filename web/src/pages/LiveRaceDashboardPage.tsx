@@ -479,7 +479,7 @@ export function LiveRaceDashboardPage() {
       >
         {predictionFailed ? (
           <div className="p-3">
-            <ErrorState message={t('home.predictionError')} onRetry={() => setReload((n) => n + 1)} />
+            <ErrorState message={t('home.predictionError', { session: 'only' })} onRetry={() => setReload((n) => n + 1)} />
           </div>
         ) : rankedDrivers.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-text-secondary">{t('home.noPredictionLocked')}</p>

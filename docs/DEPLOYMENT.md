@@ -9,7 +9,7 @@ rate limiting are explained in the [README](../README.md#cicd).
 `feature/` or `bugfix/` → `dev` → release PR (merge commit) → `main` →
 tag `vX.Y.Z`. See the shared
 [POLICIES.md](https://github.com/dhuelin/app-ci/blob/main/POLICIES.md).
-A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
+A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 
 ## Repository settings (once)
 
@@ -31,21 +31,32 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
   smoke tests and stopped again.
 - The one-app stack fits 2 vCPU / 4 GB plus ~2 GB swap (Hetzner CX23).
   The server is still the 8 GB plan; resize it after the first release of
-  the one-app stack has run cleanly, then drop the legacy databases
-  (README, "Migrating an existing deployment").
+  the one-app stack has run cleanly. The old per-service databases
+  (`auth_db`, `league_db`, `prediction_db`, `scoring_db`, `notification_db`,
+  `analytics_db`, `f1data_db`) are no longer read by anything; the owner decides
+  when to drop them.
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
   Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
 - nginx proxies `/invites/*` (public invite previews, #179) with its own
-  rate limit (`pitwall_invites`, 2 r/s per address). The test site's
-  `nginx-test.conf` is not applied by CI (no sudo): install it as root when
-  it changes.
+  rate limit (`pitwall_invites`, 2 r/s per address).
+- The deploys install both nginx files through `infra/install-nginx.sh`, once
+  the owner has run `bash /opt/f1predict/install-nginx.sh setup` as root on the
+  server (or the copy in `~/f1predict-test` of the deploy user). It allows the
+  deploy user exactly two commands, `pitwall-nginx prod` and `pitwall-nginx test`.
+  Before that, and after a change to the script, the deploy shows a warning.
 - Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
   the owner sets them with
   `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`
   (signed in; the session is re-scored). Only user ids in `PITWALL_ADMINS`
   (server `.env`, comma-separated) may call it. The deploy adds the ids of
   the repository variable `PITWALL_ADMINS` to the server's list; to remove one, edit both.
+- Reported names (#387): `https://app.pitwall.guru/admin/names`, for the same
+  accounts. "Reset name" gives the player or league a neutral name, "Keep"
+  closes the reports. New reports are also announced to `support@pitwall.guru`
+  (`SUPPORT_EMAIL`), at most every ten minutes, once there is a mail server and
+  that mailbox. The refused
+  words are in `pitwall-api/src/main/resources/name-filter.txt`.
 - Usage numbers (#351): `https://app.pitwall.guru/admin/usage`, for the same
   `PITWALL_ADMINS` accounts. Opened with another account, the page shows the
   id to add. Counted by `pitwall-api` from the apps' own requests, so there is
@@ -53,9 +64,16 @@ A push to `main` deploys (`deploy.yml`, `deploy-web.yml`).
   (`analytics/usage/Platform.java`); anything else, such as the smoke test's
   curl, is not counted. If someone objects by email to being counted (the
   privacy policy offers it), run on `pitwall_db`, with their id from `users`:
-  `INSERT INTO usage_opt_outs VALUES ('<id>');` and
-  `DELETE FROM usage_active_users WHERE user_id = '<id>';`. It takes effect
+  `INSERT INTO usage_opt_outs VALUES ('<id>');`,
+  `DELETE FROM usage_active_users WHERE user_id = '<id>';` and
+  `DELETE FROM usage_sign_up_sources WHERE user_id = '<id>';`. It takes effect
   the next day at the latest.
+- Links in posts (#393): add `?ref=<channel>` to `https://app.pitwall.guru/`, with
+  a channel from `analytics/usage/SignUpSource.java` in lower case (`reddit`,
+  `discord`, `instagram`, `tiktok`, `youtube`, `x`, `site`). The usage page then shows how
+  far each channel's new players got. Invite links count by themselves, or as
+  the channel if they carry a `?ref=` too. A sign-up in the phone app only
+  counts as an invite, never as a channel.
 
 ## Web
 
@@ -107,6 +125,7 @@ and alerts on Telegram.
 - [ ] **APNs key**: Apple Developer → Keys → create a key with Apple Push Notifications service (and Sign in with Apple if a server-side Apple flow is added). Download the `.p8` once and store it as a secret. Set `APNS_KEY_ID`, `APNS_TEAM_ID=P46W22T3X8` and the key on the server.
 - [ ] **Invite links open the app (iOS)** (#329): the app now has the Associated Domains entitlement (`applinks:app.pitwall.guru`). Automatic signing adds the capability to the App ID; if a TestFlight build fails on provisioning, enable Associated Domains on `dev.huelin.pitwallguru` in Apple Developer → Identifiers. Check `https://app.pitwall.guru/.well-known/apple-app-site-association` serves JSON.
 - [ ] **Server environment**: `APNS_BUNDLE_ID=dev.huelin.pitwallguru`, `APPLE_CLIENT_ID=dev.huelin.pitwallguru`, `GOOGLE_CLIENT_ID` (see the audience note below).
+- [ ] **Google Play closed test** (#373): the rule applies to this account (owner, 2026-12-26). Start about 11 January, 25 January at the latest: `mobile/store/closed-test.md`.
 - [ ] **Google sign-in on Android, device check** (#336): sign in with Google on a Play internal build. If Google answers "Custom URI scheme is not enabled", turn on Advanced settings → "Enable custom URI scheme" on the Play signing Android client.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
 - [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play sign-in details (review account and password, owner only), target audience, then submit the data safety draft. Fill them once the issues in the "Before submission" table of `mobile/store/README.md` have shipped in mobile (#180, #181, #208, #220, #221).

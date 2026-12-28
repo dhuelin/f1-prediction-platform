@@ -2,14 +2,17 @@ package com.f1predict.scoring.controller;
 
 import com.f1predict.scoring.dto.MyRaceScore;
 import com.f1predict.scoring.dto.ProjectedStandingEntry;
+import com.f1predict.scoring.dto.RoundReport;
 import com.f1predict.scoring.dto.StandingEntry;
 import com.f1predict.scoring.model.RaceScore;
 import com.f1predict.scoring.repository.LeagueStandingRepository;
 import com.f1predict.scoring.repository.RaceScoreRepository;
 import com.f1predict.scoring.internal.LeagueLookup;
 import com.f1predict.scoring.service.ProjectedScoreService;
+import com.f1predict.scoring.service.RoundReportService;
 import com.f1predict.scoring.service.StandingsReader;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,12 +29,15 @@ public class ScoringController {
 
     private final LeagueLookup leagueLookup;
     private final StandingsReader standingsReader;
+    private final RoundReportService roundReportService;
 
     public ScoringController(LeagueStandingRepository standingRepository,
                               RaceScoreRepository raceScoreRepository,
                               ProjectedScoreService projectedScoreService,
                               LeagueLookup leagueLookup,
-                              StandingsReader standingsReader) {
+                              StandingsReader standingsReader,
+                              RoundReportService roundReportService) {
+        this.roundReportService = roundReportService;
         this.standingsReader = standingsReader;
         this.standingRepository = standingRepository;
         this.raceScoreRepository = raceScoreRepository;
@@ -82,6 +88,14 @@ public class ScoringController {
             .sorted(java.util.Comparator.comparing(RaceScore::getScoredAt).reversed())
             .map(MyRaceScore::of)
             .toList();
+    }
+
+    /** The last scored round in the signed-in user's leagues (#355); 204 before the first one. */
+    @GetMapping("/me/last-round")
+    public ResponseEntity<RoundReport> getLastRound(@RequestHeader("X-User-Id") UUID userId) {
+        return roundReportService.lastRound(userId)
+            .map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /** The signed-in user's points for one race, one entry per league and session (#181). */

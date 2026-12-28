@@ -77,10 +77,11 @@ so countdowns and locks read as on a real weekend.
   half-filled prediction is lost when someone steps.
 - **Phone app:** tap the version line seven times (sign-in screen or Profile)
   to turn on debug mode, and pick *Test season* under *Server* (*Production*
-  goes back). Switching while signed in signs you out first. Works in
-  TestFlight and store builds (one binary), so a store user who finds it could
-  switch too; the sign-in screen then says so. The app then shows
-  the same simulation bar and follows the simulated clock. Locally,
+  goes back). Switching while signed in signs you out first. Builds
+  for the stores (a version tag, or a manual Android run with track *closed*)
+  have no such switch (`EXPO_PUBLIC_INTERNAL_BUILD`, #388); nightly and other
+  manual builds do.
+  The app then shows the same simulation bar and follows the simulated clock. Locally,
   `EXPO_PUBLIC_API_BASE_URL=https://test.pitwall.guru npx expo start` in
   `mobile/` does the same without the switch (`mobile/src/lib/server.ts`).
 - To play the season again, run **Deploy Test Site** with *reset season*
@@ -88,8 +89,7 @@ so countdowns and locks read as on a real weekend.
 - The stack is always on (about 1.25 GB next to production's 2 GB). Bots
   exit when the season ends.
 - One-time setup outside the repo: a proxied DNS record `test` to the server
-  in Cloudflare, and `nginx-test.conf` installed as root (the deploy user
-  cannot sudo).
+  in Cloudflare, and the nginx setup in docs/DEPLOYMENT.md.
 
 ## Bot players
 

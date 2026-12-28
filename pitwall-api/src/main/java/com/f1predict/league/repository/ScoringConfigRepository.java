@@ -12,6 +12,8 @@ import java.util.UUID;
 public interface ScoringConfigRepository extends JpaRepository<ScoringConfig, UUID> {
     List<ScoringConfig> findByLeagueIdOrderByEffectiveFromSeasonDescEffectiveFromRaceDesc(UUID leagueId);
 
+    List<ScoringConfig> findByEffectiveFromSeasonOrderByEffectiveFromRaceAsc(int season);
+
     /** The latest version: the rules that apply from now on. */
     Optional<ScoringConfig> findTopByLeagueIdOrderByEffectiveFromSeasonDescEffectiveFromRaceDesc(UUID leagueId);
 

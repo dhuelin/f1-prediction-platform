@@ -20,6 +20,10 @@ public class User {
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 
+    /** False while the name is one we made up: the app then asks for a real one (#380). */
+    @Column(nullable = false)
+    private boolean usernameChosen = true;
+
     @Column(nullable = false)
     private boolean emailVerified = false;
 
@@ -59,6 +63,14 @@ public class User {
 
     public void setUsername(String username) {
         this.username = username;
+    }
+
+    public boolean isUsernameChosen() {
+        return usernameChosen;
+    }
+
+    public void setUsernameChosen(boolean usernameChosen) {
+        this.usernameChosen = usernameChosen;
     }
 
     public boolean isEmailVerified() {

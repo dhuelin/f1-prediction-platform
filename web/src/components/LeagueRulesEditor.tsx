@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import * as leaguesApi from '@/api/leagues'
 import * as f1Api from '@/api/f1data'
+import { hasLocked } from '@/lib/weekend'
 import type { LeagueScoringConfig, Race } from '@/api/types'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -127,7 +128,7 @@ export function LeagueRulesEditor({
       const now = Date.now()
       return [...races]
         .sort((a, b) => a.round - b.round)
-        .find((r) => new Date(r.sprintLockDateTime ?? r.qualifyingDateTime).getTime() > now)
+        .find((r) => !hasLocked(r, r.sprintWeekend ? 'SPRINT' : 'RACE', now))
     }
     f1Api.getCalendar()
       .then(async (cal) => firstOpen(cal.races) ?? firstOpen((await f1Api.getSeasonCalendar(cal.season + 1)).races))

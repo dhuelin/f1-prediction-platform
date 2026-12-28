@@ -23,8 +23,7 @@
         "aps-environment": "production"
       },
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["remote-notification"]
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -33,6 +32,7 @@
         "backgroundColor": "#0D0F11"
       },
       "package": "dev.huelin.pitwallguru",
+      "scheme": "dev.huelin.pitwallguru",
       "predictiveBackGestureEnabled": true,
       "intentFilters": [
         {
@@ -43,11 +43,15 @@
         }
       ],
       "versionCode": 1,
-      "permissions": ["NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"]
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "plugins": [
       ["expo-notifications", { "defaultChannel": "default" }],
-      "expo-secure-store",
+      ["expo-secure-store", { "faceIDPermission": false }],
       [
         "expo-build-properties",
         {

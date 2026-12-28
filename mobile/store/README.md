@@ -21,7 +21,11 @@ claim removed from `listing.json`, before the first submission:
 | Private leagues with invite codes, own scoring rules | Leagues created public, rules read-only | #221, #179 |
 | Live projected score | Screen exists, no way to reach it | #181 |
 | Reminder before the lock, only if not picked | Backend in PR #214; pushes do not reach phones yet | #208, #220 |
-| `pitwall.guru/privacy` and `/support` pages live | Not yet | #212 |
+| `pitwall.guru/privacy/` and `/support/` pages live | Yes, and linked from the app | #212 |
+
+**Submit only builds made from a `vX.Y.Z` tag** (the closed test: a manual Android
+run with track `closed`). Other nightly and manual builds
+still let testers switch to the test server (Profile, Debug); tag builds do not.
 
 If bets ship, re-check the age rating level (bets come every race, so
 "Frequent/Intense" may fit better than "Infrequent/Mild").
@@ -46,7 +50,9 @@ change it here when the app changes.
 **Age rating:** Simulated gambling: *Infrequent/Mild* (bonus bets stake points,
 never money). Contests: No. Real-money gambling: No. Unrestricted web access: No.
 User-generated content: display names and league names are visible to league
-members. Everything else: None.
+members. For guideline 1.2 and Play's user content policy (#387): the server
+refuses offensive names, a league has "Report a name", and the owner resets
+reported names at `https://app.pitwall.guru/admin/names`. Everything else: None.
 
 **App Privacy** (no tracking, nothing used for ads):
 
@@ -57,7 +63,7 @@ members. Everything else: None.
 | Identifiers → User ID | Yes | App functionality |
 | Identifiers → Device ID (push token) | Yes | App functionality (notifications) |
 | User content → Other (predictions, bets) | Yes | App functionality |
-| Usage data → Product interaction (days active, #351) | Yes | Analytics |
+| Usage data → Product interaction (days active, #351; where a sign-up came from, #393) | Yes | Analytics |
 
 **Review notes:** "Sign in with Apple works with any Apple ID; or use the review
 account below. Account deletion: Profile → Delete account. Outside the racing
@@ -78,7 +84,12 @@ season the next race card shows the next season's first race." Review account
 | Content rating (IARC) | Category "Game". Simulated gambling: Yes. Users interact (display names in leagues): Yes. Shares location: No. Digital purchases: No. Filed 2026-12-11 with gambling themes, racetrack-style betting and in-game currency ticked (bets mirror real race betting): PEGI 18, ESRB Teen, USK 16, Australia R18+. South Korea refused (GRAC review needed), so the app is unavailable there |
 | Target audience | 18 and over (simulated gambling; avoids the Families policy) |
 | News app / government / financial / health | No |
-| Data safety | Export the console's CSV first and fill only the response column. Collected, not shared, encrypted in transit, deletion in the app and at `https://pitwall.guru/privacy#delete`: email, name, user IDs, device IDs (push token), other user content (predictions, bets), purpose app functionality; and App activity → App interactions (days active, kept 90 days, #351), purpose analytics, required (no opt-out in the app). No third-party analytics SDK. No location, contacts, payment info or advertising ID |
+| Data safety | Export the console's CSV first and fill only the response column. Collected, not shared, encrypted in transit, deletion in the app and at `https://pitwall.guru/privacy#delete`: email, name, user IDs, device IDs (push token), other user content (predictions, bets), purpose app functionality; and App activity → App interactions (days active, #351, and where a sign-up came from, #393; both kept 90 days), purpose analytics, required (no opt-out in the app). No third-party analytics SDK. No location, contacts, payment info or advertising ID |
+
+## Closed test before production
+
+The owner's Play account needs one (confirmed 2026-12-26, #373): see
+[closed-test.md](closed-test.md) for the dates, the steps and the invitation.
 
 ## Graphics
 

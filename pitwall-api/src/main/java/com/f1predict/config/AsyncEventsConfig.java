@@ -30,8 +30,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  *
  * What is given up: durability. An event in flight during a restart is lost,
  * and a handler that throws is logged here instead of being parked on a .dlq
- * queue. Neither was retried automatically before either; at launch scale a
- * log line is the more useful place for it.
+ * queue. Scoring does not depend on it: SessionScoringService finds sessions
+ * that were never scored and scores them (#375).
  */
 @Configuration
 @EnableScheduling

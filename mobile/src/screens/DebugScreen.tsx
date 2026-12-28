@@ -10,7 +10,7 @@ import { clearLog, useLog, type LogEntry } from '@/debug/log'
 import { useTheme } from '@/hooks/useTheme'
 import { LOCALE, useT } from '@/i18n'
 import { haptics } from '@/lib/haptics'
-import { apiBaseUrl, useServerStore, type ServerChoice } from '@/lib/server'
+import { apiBaseUrl, CAN_SWITCH_SERVER, useServerStore, type ServerChoice } from '@/lib/server'
 import { getPushPermission, lastPushRegistration } from '@/notifications/push'
 import { useAuthStore } from '@/store/authStore'
 import { radius, spacing, typography } from '@/theme/tokens'
@@ -122,7 +122,7 @@ export default function DebugScreen() {
     try {
       // Tokens belong to one server: sign out there first, which also
       // unregisters this phone's notifications.
-      if (accessToken) await clearAuth()
+      await clearAuth()
       await setChoice(next)
     } catch (e) {
       console.warn('Switching server failed:', e)
@@ -185,11 +185,13 @@ export default function DebugScreen() {
 
       {heading(t('debug.server'))}
       <View style={groupStyle}>
-        <View style={styles.padded}>
-          {segments<ServerChoice>(t('debug.server'), [['build', t('server.production')], ['test', t('server.test')]], choice, pickServer, switching)}
-          <Text style={[styles.hint, { color: c.textMuted }]}>{t('debug.serverHint')}</Text>
-        </View>
-        {row([t('debug.address'), apiBaseUrl()], false)}
+        {CAN_SWITCH_SERVER && (
+          <View style={styles.padded}>
+            {segments<ServerChoice>(t('debug.server'), [['build', t('server.production')], ['test', t('server.test')]], choice, pickServer, switching)}
+            <Text style={[styles.hint, { color: c.textMuted }]}>{t('debug.serverHint')}</Text>
+          </View>
+        )}
+        {row([t('debug.address'), apiBaseUrl()], !CAN_SWITCH_SERVER)}
         <Pressable
           onPress={runCheck}
           accessibilityRole="button"

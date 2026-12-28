@@ -24,6 +24,7 @@ import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
 import { useAuthStore } from '@/store/authStore'
+import { hasLocked, lockTime } from '@/lib/weekend'
 import type { BetType, BonusBet, Driver, LeagueScoringConfig, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import { ruleFacts } from '@/lib/scoring'
 import { cn } from '@/lib/utils'
@@ -173,12 +174,15 @@ function formatLockTime(iso: string): string {
 // Small pieces
 // ---------------------------------------------------------------------------
 /** Code and name behind a 4 px team-colour bar. No team name: the colour is the key. */
-function DriverChip({ driver }: { driver: Driver }) {
+function DriverChip({ driver, short = false }: { driver: Driver; short?: boolean }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span aria-hidden="true" className="h-7 w-1 shrink-0 rounded-full" style={{ backgroundColor: teamColor(driver.team) }} />
       <span className="w-9 shrink-0 font-display text-[15px] font-semibold tracking-wider text-text-secondary">{driver.code}</span>
-      <span className="truncate text-[15px] font-medium text-text-primary">{driver.name}</span>
+      <span className="truncate text-[15px] font-medium text-text-primary">
+        {/* Next to the row's buttons a phone has room for the surname only. */}
+        {short ? <><span className="sm:hidden">{driver.name.split(' ').pop()}</span><span className="hidden sm:inline">{driver.name}</span></> : driver.name}
+      </span>
     </div>
   )
 }
@@ -321,7 +325,8 @@ export function PredictPage() {
       try {
         const [driverList, calendar, championship] = await Promise.all([
           f1Api.getDrivers(),
-          f1Api.getCalendar(),
+          // The season is in the race id ("2027-01"): the next race can be next season's.
+          f1Api.getSeasonCalendar(Number(raceId?.split('-')[0])),
           // Only sets the order of the list; without it the list still works.
           f1Api.getDriverStandings().catch(() => null),
         ])
@@ -670,9 +675,12 @@ export function PredictPage() {
   }
 
   // Deadline
-  const lockIso = (isSprint ? race?.sprintLockDateTime : null) ?? race?.qualifyingDateTime ?? null
-  const secsLeft = useSecondsLeft(lockIso)
-  const deadlineExpired = secsLeft === 0
+  // Null while the time isn't known yet: open, "to be confirmed" (#381).
+  const lockIso = race ? lockTime(race, sessionType) : null
+  // Without it the page still closes when the race starts, as in hasLocked().
+  const secsToClose = useSecondsLeft(lockIso ?? race?.raceDateTime ?? null)
+  const secsLeft = lockIso ? secsToClose : null
+  const deadlineExpired = race !== null && (secsToClose === 0 || hasLocked(race, sessionType))
   const deadlineUrgent = secsLeft !== null && secsLeft > 0 && secsLeft < 3600
 
   if (loading) {
@@ -683,7 +691,7 @@ export function PredictPage() {
     )
   }
 
-  if (loadError || secsLeft === null || !lockIso) {
+  if (loadError || !race) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-6">
         <Card>
@@ -696,7 +704,7 @@ export function PredictPage() {
     )
   }
 
-  const lockText = formatLockTime(lockIso)
+  const lockText = lockIso ? formatLockTime(lockIso) : ''
 
   function betSummary(b: BonusBet): string {
     const name = (code: string) => driverMap.get(code.toUpperCase())?.name ?? code
@@ -723,7 +731,7 @@ export function PredictPage() {
   ].filter(Boolean).join(' ')
   const editing = !((isLocked || showSummary) && savedCodes)
 
-  const countdown = secsLeft >= 86400
+  const countdown = secsLeft === null ? null : secsLeft >= 86400
     ? t('predict.leftDays', { days: Math.floor(secsLeft / 86400), hours: Math.floor((secsLeft % 86400) / 3600) })
     : secsLeft >= 3600
       ? t('predict.leftHours', { hours: Math.floor(secsLeft / 3600), minutes: Math.floor((secsLeft % 3600) / 60) })
@@ -772,14 +780,14 @@ export function PredictPage() {
               {race ? t('predict.titleRound', { country: race.country, round: race.round }) : t('nav.predict')}
             </h1>
             <p className="mt-0.5 text-[13px] text-text-muted">
-              {deadlineExpired
+              {!lockIso ? t(deadlineExpired ? 'predict.lockedUnknown' : 'predict.lockUnknown', { race: race.name }) : deadlineExpired
                 ? t(isSprint ? 'predict.lockedAtSprint' : 'predict.lockedAt', { race: race?.name ?? '', time: lockText })
                 : t(isSprint ? 'predict.locksAtSprint' : 'predict.locksAt', { race: race?.name ?? '', time: lockText })}
             </p>
           </div>
           {isLocked || deadlineExpired ? (
             <Badge variant="locked">{t('home.locked')}</Badge>
-          ) : (
+          ) : secsLeft !== null && (
             <span
               className={cn(
                 'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold tabular-nums',
@@ -844,7 +852,7 @@ export function PredictPage() {
 
       {!editing && savedCodes ? (
         // Summary after a save
-        <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
           <Card
             header={<span className="font-semibold text-text-primary">{isLocked ? t('predict.lockedPrediction') : t('predict.yourTop', { count: savedCodes.length })}</span>}
             noPadding
@@ -879,7 +887,7 @@ export function PredictPage() {
               )}
             </Card>
             <p className="text-sm text-text-secondary">
-              {isLocked || deadlineExpired ? t('home.lockedBody') : t('predict.editUntil', { time: lockText })}
+              {isLocked || deadlineExpired ? t('home.lockedBody') : lockIso ? t('predict.editUntil', { time: lockText }) : t('predict.editUntilUnknown')}
             </p>
             {!deadlineExpired && !isLocked && (
               <Button variant="primary" size="lg" className="w-full" onClick={() => { setShowSummary(false); setStep('top') }}>
@@ -920,7 +928,7 @@ export function PredictPage() {
             </p>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
             {/* Left: ranking */}
             <div className={cn('space-y-4', hasBets && step !== 'top' && 'hidden lg:block')}>
               <Card
@@ -992,7 +1000,7 @@ export function PredictPage() {
                                       </span>
                                       <span className="w-7 text-center font-display text-xl font-bold tabular-nums text-text-primary">{idx + 1}</span>
                                       <div className="min-w-0 flex-1 pl-1">
-                                        {driver ? <DriverChip driver={driver} /> : <span className="font-display text-[15px] font-semibold tracking-wider">{driverId}</span>}
+                                        {driver ? <DriverChip driver={driver} short /> : <span className="font-display text-[15px] font-semibold tracking-wider">{driverId}</span>}
                                       </div>
                                       <button type="button" className={rowButton}
                                         onClick={() => movePick(idx, idx - 1)} disabled={idx === 0} aria-label={t('predict.moveUp', { name })}>
@@ -1028,6 +1036,7 @@ export function PredictPage() {
                 noPadding
               >
                 <div className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2">
+                  {drivers.length === 0 && <p className="py-3 text-sm text-text-secondary">{t('predict.noDrivers')}</p>}
                   {drivers.map((d) => {
                     const picked = pickedSet.has(d.id)
                     const pos = picked ? picks.indexOf(d.id) + 1 : null

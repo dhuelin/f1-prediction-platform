@@ -18,11 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 @Service
@@ -200,6 +203,14 @@ public class PredictionService implements PredictionDirectory {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Integer> countRacesPredicted(Collection<UUID> userIds) {
+        if (userIds.isEmpty()) return Map.of();
+        return predictionRepository.countRacesByUserIdIn(userIds).stream()
+            .collect(Collectors.toMap(row -> (UUID) row[0], row -> ((Number) row[1]).intValue()));
+    }
+
+    @Override
     @Transactional
     public int lockRemaining(String raceId, String sessionType) {
         List<Prediction> open = predictionRepository.findByRaceIdAndSessionType(raceId, sessionType).stream()
@@ -223,11 +234,19 @@ public class PredictionService implements PredictionDirectory {
 
     @Override
     @Transactional(readOnly = true)
-    public List<InternalPredictionResponse> getPredictions(String raceId, String sessionType) {
-        return predictionRepository.findByRaceIdAndSessionType(raceId, sessionType)
+    public List<InternalPredictionResponse> getPredictions(String raceId, String sessionType,
+                                                           java.util.Collection<UUID> userIds) {
+        return predictionRepository.findByRaceIdAndSessionTypeAndUserIdIn(raceId, sessionType, userIds)
             .stream()
             .map(PredictionService::toInternal)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<InternalPredictionResponse> findPrediction(UUID userId, String raceId, String sessionType) {
+        return predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
+            .map(PredictionService::toInternal);
     }
 
     private static InternalPredictionResponse toInternal(Prediction p) {
@@ -247,6 +266,9 @@ public class PredictionService implements PredictionDirectory {
     }
 
     private List<PredictionEntry> buildEntries(List<String> driverCodes, Prediction prediction) {
+        if (Set.copyOf(driverCodes).size() != driverCodes.size()) {
+            throw new IllegalArgumentException("Each driver can be picked once");
+        }
         return IntStream.range(0, driverCodes.size())
             .mapToObj(i -> {
                 PredictionEntry entry = new PredictionEntry();

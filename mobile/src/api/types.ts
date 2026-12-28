@@ -9,6 +9,8 @@ export interface User {
   id: string
   email: string
   username: string
+  /** False while the server made the name up: the app asks for one (#380). Missing from older servers. */
+  usernameChosen?: boolean
   emailVerified: boolean
   createdAt: string
 }
@@ -60,8 +62,8 @@ export interface Race {
   city: string
   /** ISO-8601 date string of race start */
   raceDateTime: string
-  /** ISO-8601 date string — predictions lock at qualifying start */
-  qualifyingDateTime: string
+  /** ISO-8601 date string — predictions lock at qualifying start; null while unknown */
+  qualifyingDateTime: string | null
   round: number
   season: number
   status: RaceStatus
@@ -69,6 +71,8 @@ export interface Race {
   sprintWeekend?: boolean
   /** When sprint predictions lock (sprint qualifying); only on sprint weekends. */
   sprintLockDateTime?: string | null
+  /** Sprint start; only on sprint weekends, null while unknown. */
+  sprintDateTime?: string | null
 }
 
 export interface RaceResult {
@@ -77,7 +81,7 @@ export interface RaceResult {
   /** Same value as driverCode — the API keys drivers by their 3-letter code. */
   driverId: string
   driverCode: string
-  /** Finish time, gap, or a status like "DNF". */
+  /** CLASSIFIED, DNF, DSQ or DNS; the last three can still have a position. */
   timeOrStatus: string
   fastestLap: boolean
 }
@@ -314,4 +318,26 @@ export interface MemberPicks {
   bets: { betType: BetType; betValue: string; stake: number }[]
   /** null until scored. */
   points: { topNPoints: number; bonusPoints: number; totalPoints: number } | null
+}
+
+/** GET /scores/me/last-round (#355): the last scored round next to the player's leagues. */
+export interface RoundReport {
+  raceId: string
+  leagues: LeagueRound[]
+  /** The pick that earned most; null without a scoring pick or a readable result. */
+  bestPick: { sessionType: SessionType; driverCode: string; predictedPosition: number; finishPosition: number } | null
+}
+
+/** One league's round, race and sprint summed. */
+export interface LeagueRound {
+  leagueId: string
+  /** The player's points and place in this round alone; null without a score. */
+  points: number | null
+  rank: number | null
+  /** Another player has the same points. */
+  tied: boolean
+  /** Players with a score in this round. */
+  players: number
+  average: number
+  best: number
 }

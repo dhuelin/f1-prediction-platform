@@ -7,11 +7,12 @@ import VersionLine from '@/debug/VersionLine'
 import { getPushPermission, registerForPushNotifications } from '@/notifications/push'
 import { isAxiosError } from 'axios'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
-import { Avatar, Button, Loader, TextInput } from '@/components/ui'
+import { Avatar, Button, Icon, Loader, TextInput } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { useThemeStore, type ThemePreference } from '@/store/themeStore'
 import { haptics } from '@/lib/haptics'
+import { openPage, PRIVACY_URL, SUPPORT_URL } from '@/lib/links'
 import { deleteAccount, getMe, updateProfile } from '@/api/auth'
 import apiClient from '@/api/client'
 import { radius, spacing, typography } from '@/theme/tokens'
@@ -116,8 +117,11 @@ export default function ProfileScreen() {
       setUser(updated as User)
       setEditingName(false)
     } catch (err) {
-      const taken = isAxiosError(err) && err.response?.status === 409
-      Alert.alert(t('profile.nameTitle'), t(taken ? 'profile.nameTaken' : 'profile.nameSaveError'))
+      const res = isAxiosError(err) ? err.response : undefined
+      Alert.alert(t('profile.nameTitle'),
+        res?.status === 409 ? t('profile.nameTaken')
+          // The server says why it refuses a name.
+          : res?.status === 400 && res.data?.message ? res.data.message : t('profile.nameSaveError'))
     } finally {
       setSavingName(false)
     }
@@ -230,6 +234,19 @@ export default function ProfileScreen() {
         </Pressable>
       )}
 
+      <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.season')}</Text>
+      <View style={groupStyle}>
+        <Pressable
+          onPress={() => navigation.navigate('History')}
+          accessibilityRole="button"
+          android_ripple={{ color: c.surface3 }}
+          style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.surfaceElevated }]}
+        >
+          <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{t('profile.history')}</Text>
+          <Icon name="chevronRight" color={c.textMuted} size={18} />
+        </Pressable>
+      </View>
+
       <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.appearance')}</Text>
       <View style={groupStyle}>
         <View style={styles.row}>
@@ -283,6 +300,22 @@ export default function ProfileScreen() {
         >
           <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{t('profile.signOut')}</Text>
         </Pressable>
+      </View>
+
+      <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('profile.help')}</Text>
+      <View style={groupStyle}>
+        {([['profile.support', SUPPORT_URL], ['profile.privacy', PRIVACY_URL]] as const).map(([label, url], i) => (
+          <Pressable
+            key={url}
+            onPress={() => openPage(url)}
+            accessibilityRole="link"
+            android_ripple={{ color: c.surface3 }}
+            style={({ pressed }) => [styles.row, i > 0 && divider, pressed && { backgroundColor: c.surfaceElevated }]}
+          >
+            <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{t(label)}</Text>
+            <Icon name="chevronRight" color={c.textMuted} size={18} />
+          </Pressable>
+        ))}
       </View>
 
       {/* Destructive = outline, never a filled red button (redesign rule). */}

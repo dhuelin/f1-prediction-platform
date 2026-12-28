@@ -8,9 +8,9 @@ class AmendedTextTest {
 
     @Test
     void reasonCodes_becomeReadableText() {
-        assertThat(NotificationService.amendedText("2026-06", "RULING_CANCELLED"))
-            .isEqualTo("Race 2026-06 was cancelled, so it scores no points. Your score may have changed.");
-        assertThat(NotificationService.amendedText("2026-03", "POST_RACE_DSQ")).doesNotContain("POST_RACE");
-        assertThat(NotificationService.amendedText("2026-03", null)).startsWith("The results of race 2026-03");
+        assertThat(NotificationService.amendedText("the Bahrain Grand Prix", "RULING_CANCELLED"))
+            .isEqualTo("The Bahrain Grand Prix was cancelled, so it scores no points. Your score may have changed.");
+        assertThat(NotificationService.amendedText("the Bahrain Grand Prix sprint", "POST_RACE_DSQ")).doesNotContain("POST_RACE");
+        assertThat(NotificationService.amendedText("the Bahrain Grand Prix sprint", null)).startsWith("The results of the Bahrain Grand Prix sprint");
     }
 }

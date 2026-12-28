@@ -1,11 +1,9 @@
 name: Deploy Web App
 
+# Called by deploy.yml once the new API is up, so the web app never goes live
+# before the API it needs (#399). The manual run deploys the web app alone.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'web/**'
-      - '.github/workflows/deploy-web.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -56,4 +54,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy web/dist --project-name=pitwall-app --branch=main
+          # From web/, so that web/functions (invite links, #391) is deployed too.
+          workingDirectory: web
+          command: pages deploy dist --project-name=pitwall-app --branch=main

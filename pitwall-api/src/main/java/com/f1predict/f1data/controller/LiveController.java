@@ -5,7 +5,7 @@ import com.f1predict.f1data.client.OpenF1Client;
 import com.f1predict.f1data.dto.openf1.OpenF1LapDto;
 import com.f1predict.f1data.dto.openf1.OpenF1RaceControlDto;
 import com.f1predict.f1data.model.Driver;
-import com.f1predict.f1data.repository.DriverRepository;
+import com.f1predict.f1data.service.Seasons;
 import com.f1predict.f1data.service.LiveSessionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,17 +23,17 @@ import java.util.stream.Collectors;
 public class LiveController {
 
     private final LiveSessionService liveSessionService;
-    private final DriverRepository driverRepository;
+    private final Seasons seasons;
     private final OpenF1Client openF1Client;
     private final Clock clock;
 
     public LiveController(LiveSessionService liveSessionService,
-                          DriverRepository driverRepository,
+                          Seasons seasons,
                           OpenF1Client openF1Client,
                           Clock clock) {
         this.clock = clock;
         this.liveSessionService = liveSessionService;
-        this.driverRepository = driverRepository;
+        this.seasons = seasons;
         this.openF1Client = openF1Client;
     }
 
@@ -62,8 +62,8 @@ public class LiveController {
             return ResponseEntity.ok(new RaceStateResponse(0, 0, null, null, List.of()));
         }
 
-        Map<Integer, String> driverCodeByNumber = driverRepository
-                .findBySeason(Year.now(clock).getValue())
+        Map<Integer, String> driverCodeByNumber = seasons
+                .lineup(Year.now(clock).getValue())
                 .stream()
                 // Reserve drivers can have no number; two numbers must not clash either.
                 .filter(d -> d.getDriverNumber() != null)

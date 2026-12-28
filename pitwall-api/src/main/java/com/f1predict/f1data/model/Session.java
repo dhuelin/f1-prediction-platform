@@ -40,6 +40,25 @@ public class Session {
     /** Safety cars deployed in a race or sprint, from OpenF1; null = not known (#250). */
     private Integer safetyCars;
 
+    /**
+     * Counts the changes that need (re-)scoring: results stored, amended or ruled on (#375).
+     * Changed only by SessionRepository.resultsChanged, never by saving the entity.
+     */
+    @Column(nullable = false, insertable = false, updatable = false)
+    private int resultsVersion;
+
+    /** The results version that was last scored completely; set by SessionRepository.markScored. */
+    @Column(nullable = false, insertable = false, updatable = false)
+    private int scoredVersion;
+
+    public int getResultsVersion() {
+        return resultsVersion;
+    }
+
+    public int getScoredVersion() {
+        return scoredVersion;
+    }
+
     public Integer getSafetyCars() {
         return safetyCars;
     }

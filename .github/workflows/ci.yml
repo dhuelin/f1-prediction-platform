@@ -301,7 +301,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web != 'false'
     runs-on: ubuntu-latest
-    container: node:20
+    container: node:24
     steps:
       - uses: actions/checkout@v4
 
@@ -337,7 +337,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mobile != 'false'
     runs-on: ubuntu-latest
-    container: node:22
+    container: node:24
     steps:
       - uses: actions/checkout@v4
 

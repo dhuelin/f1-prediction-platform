@@ -122,6 +122,50 @@ class UsageIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM usage_opt_outs", Integer.class)).isZero();
     }
 
+    @Test
+    void theFunnelFollowsNewAccountsFromTheirSource() throws Exception {
+        String dora = register("dora");
+        UUID id = jdbc.queryForObject("SELECT id FROM users WHERE username = 'dora'", UUID.class);
+        source(dora, "reddit");
+        source(dora, "discord"); // the first one stays
+        call(post("/leagues").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"Funnel league\",\"visibility\":\"PRIVATE\"}"), dora, WEB)
+            .andExpect(status().is2xxSuccessful());
+        for (String[] p : new String[][] {{"2027-01", "SPRINT"}, {"2027-01", "RACE"}, {"2027-02", "RACE"}}) {
+            jdbc.update("INSERT INTO predictions (user_id, race_id, session_type) VALUES (?, ?, ?)", id, p[0], p[1]);
+        }
+        // An account that isn't new has no sign-up to explain; one whose owner objected isn't followed.
+        String evan = register("evan");
+        jdbc.update("UPDATE users SET created_at = now() - INTERVAL '2 hours' WHERE username = 'evan'");
+        source(evan, "reddit");
+        String finn = register("finn");
+        jdbc.update("INSERT INTO usage_opt_outs SELECT id FROM users WHERE username = 'finn'");
+        source(finn, "reddit");
+
+        UsageReport report = reports.report(today, 7);
+
+        assertThat(report.sources()).containsExactly(
+            new UsageReport.FunnelSource(SignUpSource.REDDIT, new UsageReport.Funnel(1, 1, 1, 1)),
+            new UsageReport.FunnelSource(null, new UsageReport.Funnel(1, 0, 0, 0)));
+        assertThat(report.funnel()).hasSize(UsageReportService.COHORT_WEEKS);
+        call(post("/analytics/source").contentType(MediaType.APPLICATION_JSON).content("{}"), dora, WEB)
+            .andExpect(status().isBadRequest());
+
+        store.purgeBefore(today.plusDays(1));
+        assertThat(store.sources()).isEmpty();
+        source(dora, "x");
+        for (String token : new String[] {dora, evan, finn}) {
+            call(delete("/auth/me"), token, WEB).andExpect(status().isNoContent());
+        }
+        assertThat(store.sources()).isEmpty();
+        jdbc.update("DELETE FROM usage_daily");
+    }
+
+    private void source(String token, String source) throws Exception {
+        call(post("/analytics/source").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"source\":\"%s\"}".formatted(source)), token, WEB).andExpect(status().isNoContent());
+    }
+
     /** Renaming an endpoint must not silently stop its feature from being counted. */
     @Test
     void everyCountedRouteExists() {

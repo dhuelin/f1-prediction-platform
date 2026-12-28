@@ -4,6 +4,7 @@ import com.f1predict.prediction.dto.InternalPredictionResponse;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -39,4 +40,7 @@ public interface PredictionDirectory {
 
     /** Users who have a prediction (locked or not) for a race and session type. */
     Set<UUID> usersWithPrediction(String raceId, String sessionType);
+
+    /** For how many races each of these players saved a prediction, sprint or Grand Prix; none is missing, not 0. */
+    Map<UUID, Integer> countRacesPredicted(Collection<UUID> userIds);
 }

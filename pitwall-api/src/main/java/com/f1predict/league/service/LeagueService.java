@@ -497,6 +497,11 @@ public class LeagueService implements LeagueDirectory {
     }
 
     @Override
+    public java.util.Set<UUID> usersInOwnLeague(java.util.Collection<UUID> userIds) {
+        return userIds.isEmpty() ? java.util.Set.of() : memberRepository.findUserIdsInOwnLeague(userIds);
+    }
+
+    @Override
     public Optional<LeagueScoringConfig> getEffectiveConfig(UUID leagueId, int season, int raceNumber) {
         return configRepository.findInForceAt(leagueId, season, raceNumber).stream().findFirst()
             .or(() -> configRepository.findTopByLeagueIdOrderByEffectiveFromSeasonAscEffectiveFromRaceAsc(leagueId))

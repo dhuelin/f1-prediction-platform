@@ -32,6 +32,14 @@ export async function loginWithApple(identityToken: string): Promise<AuthRespons
   return data
 }
 
+/**
+ * Notes that an invite link brought this new account (#393); the server ignores it
+ * for older ones. Statistics must never get in the way of signing in.
+ */
+export function reportInvited(): void {
+  apiClient.post('/analytics/source', { source: 'invite' }).catch(() => {})
+}
+
 export async function getMe(): Promise<UserProfile> {
   const { data } = await apiClient.get<UserProfile>('/auth/me')
   return data

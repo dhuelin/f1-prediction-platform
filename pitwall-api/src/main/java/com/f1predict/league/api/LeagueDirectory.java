@@ -33,6 +33,9 @@ public interface LeagueDirectory {
     /** Every league that at least one of these users is a member of. */
     Set<UUID> getLeagueIdsOfUsers(Collection<UUID> userIds);
 
+    /** Which of these users are in a league besides the global one. */
+    Set<UUID> usersInOwnLeague(Collection<UUID> userIds);
+
     /**
      * Whether this user may read the league's standings and settings: anyone
      * signed in for a PUBLIC league, members only for a PRIVATE one. False when

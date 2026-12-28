@@ -17,7 +17,9 @@ public record UsageReport(
     Map<String, Integer> activeLast28Days,
     List<Day> days,
     List<Feature> features,
-    List<Cohort> cohorts) {
+    List<Cohort> cohorts,
+    List<FunnelWeek> funnel,
+    List<FunnelSource> sources) {
 
     /** One UTC day; every day of the period is present, quiet ones too. */
     public record Day(LocalDate day, int signUps, Map<String, Integer> active) {}
@@ -32,4 +34,20 @@ public record UsageReport(
      * counting began.
      */
     public record Cohort(LocalDate week, int signUps, List<Integer> returned) {}
+
+    /**
+     * How far new accounts got (#393). Each number counts on its own: someone in a
+     * league without a prediction counts in inLeague only.
+     *
+     * @param predicted     saved a prediction for at least one race
+     * @param inLeague      in a league besides the global one, which everyone joins
+     * @param predictedMore saved predictions for two or more races
+     */
+    public record Funnel(int signUps, int predicted, int inLeague, int predictedMore) {}
+
+    /** Accounts created in the week starting on this Monday. */
+    public record FunnelWeek(LocalDate week, Funnel funnel) {}
+
+    /** The same accounts by where they came from; null for those that came without a known source. */
+    public record FunnelSource(SignUpSource source, Funnel funnel) {}
 }

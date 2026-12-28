@@ -64,9 +64,16 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   (`analytics/usage/Platform.java`); anything else, such as the smoke test's
   curl, is not counted. If someone objects by email to being counted (the
   privacy policy offers it), run on `pitwall_db`, with their id from `users`:
-  `INSERT INTO usage_opt_outs VALUES ('<id>');` and
-  `DELETE FROM usage_active_users WHERE user_id = '<id>';`. It takes effect
+  `INSERT INTO usage_opt_outs VALUES ('<id>');`,
+  `DELETE FROM usage_active_users WHERE user_id = '<id>';` and
+  `DELETE FROM usage_sign_up_sources WHERE user_id = '<id>';`. It takes effect
   the next day at the latest.
+- Links in posts (#393): add `?ref=<channel>` to `https://app.pitwall.guru/`, with
+  a channel from `analytics/usage/SignUpSource.java` in lower case (`reddit`,
+  `discord`, `instagram`, `tiktok`, `youtube`, `x`, `site`). The usage page then shows how
+  far each channel's new players got. Invite links count by themselves, or as
+  the channel if they carry a `?ref=` too. A sign-up in the phone app only
+  counts as an invite, never as a channel.
 
 ## Web
 

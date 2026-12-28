@@ -146,6 +146,22 @@ class ResultAmendmentServiceTest {
     }
 
     @Test
+    void aCorrectedDriverCode_replacesTheOldRow_butAShortListRemovesNobody() {
+        when(raceRepository.findById("2026-01")).thenReturn(java.util.Optional.of(race("2026-01", 1)));
+        when(raceResultRepository.findByRaceIdAndSessionType("2026-01", Session.SessionType.RACE))
+            .thenReturn(List.of(stored("RUS", 1, false), stored("XXX", 2, false), stored("LEC", 3, false)));
+        when(feed.fetchSessionResults(2026, 1, Session.SessionType.RACE))
+            .thenReturn(List.of(feedRow("RUS", 1, "1", false)))
+            .thenReturn(List.of(feedRow("RUS", 1, "1", false), feedRow("ANT", 2, "2", false), feedRow("LEC", 3, "3", false)));
+
+        assertThat(service.recheck("2026-01", Session.SessionType.RACE)).isFalse();
+        assertThat(service.recheck("2026-01", Session.SessionType.RACE)).isTrue();
+
+        assertThat(published().amendedResults()).extracting(RaceResultFinalEvent.DriverResult::driverCode)
+            .containsExactlyInAnyOrder("RUS", "ANT", "LEC");
+    }
+
+    @Test
     void sprintAmendments_areCheckedToo() {
         when(raceRepository.findByRaceDateBetween(any(), any())).thenReturn(List.of(race("2026-02", 2)));
         when(raceResultRepository.findByRaceIdAndSessionType("2026-02", Session.SessionType.SPRINT))

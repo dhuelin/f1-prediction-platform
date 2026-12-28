@@ -55,7 +55,9 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   hours after a race. For a later correction, the same accounts call
   `POST /f1/admin/races/{raceId}/recheck?session=RACE|SPRINT`. It fetches the
   results again and re-scores if something changed. It also picks up results
-  that came more than four days late.
+  that came more than four days late. A change sends the "Scores updated" push.
+  `changed: false` means the results are the same, or there are none; for a
+  cancelled race, set the ruling to `NORMAL` first.
 - Reported names (#387): `https://app.pitwall.guru/admin/names`, for the same
   accounts. "Reset name" gives the player or league a neutral name, "Keep"
   closes the reports. New reports are also announced to `support@pitwall.guru`

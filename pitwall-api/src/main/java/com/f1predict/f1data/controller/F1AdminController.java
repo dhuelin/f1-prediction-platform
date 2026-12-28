@@ -8,6 +8,7 @@ import com.f1predict.f1data.service.ResultIngestionService;
 import com.f1predict.f1data.service.SessionRulingService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.NoSuchElementException;
@@ -71,7 +72,7 @@ public class F1AdminController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        } catch (F1ApiException e) {
+        } catch (F1ApiException | RestClientException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The results feed did not answer. Try again later.");
         }
     }

@@ -94,9 +94,12 @@ public class ResultAmendmentService {
 
     private boolean check(Race race, Session.SessionType type) {
         // Feed call outside a transaction; the update in one.
-        List<JolpicaResultDto> latest = feed.fetchSessionResults(race.getSeason(), race.getRound(), type)
-            .stream().filter(r -> r.driver() != null && r.driver().code() != null).toList();
+        List<JolpicaResultDto> all = feed.fetchSessionResults(race.getSeason(), race.getRound(), type);
+        List<JolpicaResultDto> latest = all.stream().filter(r -> r.driver() != null && r.driver().code() != null).toList();
         if (latest.isEmpty()) return false;
+        if (latest.size() < all.size()) {
+            log.warn("{} driver(s) without a code in the results of {} {}", all.size() - latest.size(), race.getId(), type);
+        }
         ResultAmendedEvent event = tx.execute(s -> applyChanges(race, type, latest));
         if (event == null) return false;
         eventPublisher.publishResultAmended(event);   // after commit
@@ -106,6 +109,7 @@ public class ResultAmendmentService {
     private ResultAmendedEvent applyChanges(Race race, Session.SessionType type, List<JolpicaResultDto> latest) {
         List<RaceResult> stored = new ArrayList<>(raceResultRepository.findByRaceIdAndSessionType(race.getId(), type));
         if (stored.isEmpty()) return null;   // not ingested yet: ingestion, not amendment, handles it
+        int storedBefore = stored.size();
         Map<String, RaceResult> storedByDriver = new HashMap<>();
         for (RaceResult r : stored) storedByDriver.put(r.getDriverCode(), r);
 
@@ -141,6 +145,15 @@ public class ResultAmendmentService {
             row.setFastestLap(dto.isFastestLap());
             row.setAmendedAt(clock.instant());
             raceResultRepository.save(row);
+        }
+        // A corrected driver code: the old row would push everyone behind it down a place.
+        // Only when the feed isn't shorter, because a short list may just be incomplete.
+        Set<String> listed = new HashSet<>();
+        for (JolpicaResultDto dto : latest) listed.add(dto.driver().code());
+        if (added && latest.size() >= storedBefore) {
+            List<RaceResult> gone = stored.stream().filter(r -> !listed.contains(r.getDriverCode())).toList();
+            raceResultRepository.deleteAll(gone);
+            stored.removeAll(gone);
         }
         if (!dsq && !added && !positions && !fastestLap) return null;
 

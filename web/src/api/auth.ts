@@ -20,7 +20,10 @@ export async function canConfirmEmail(): Promise<boolean> {
 
 /** The address goes in the body, so it is in no server log. */
 export async function resendConfirmation(email: string): Promise<void> {
-  await apiClient.post('/auth/resend-verification', new URLSearchParams({ email }))
+  await apiClient.post('/auth/resend-verification', new URLSearchParams({ email }), {
+    // The client's default is JSON, which the server would not read as a form.
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  })
 }
 
 async function fetchProfile(): Promise<User> {

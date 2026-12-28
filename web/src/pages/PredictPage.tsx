@@ -23,6 +23,7 @@ import * as f1Api from '@/api/f1data'
 import * as predictionsApi from '@/api/predictions'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
+import { REFRESH_TOKEN_KEY } from '@/api/client'
 import { useAuthStore } from '@/store/authStore'
 import { hasLocked, lockTime } from '@/lib/weekend'
 import type { BetType, BonusBet, Driver, LeagueScoringConfig, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
@@ -569,15 +570,6 @@ export function PredictPage() {
     })
   }, [stakeMax])
 
-  // Move focus to the page heading when the form and the summary swap, so
-  // keyboard and screen-reader users don't land on <body> (WCAG 2.4.3).
-  const headingRef = React.useRef<HTMLHeadingElement>(null)
-  const firstView = React.useRef(true)
-  useEffect(() => {
-    if (firstView.current) { firstView.current = false; return }
-    headingRef.current?.focus()
-  }, [showSummary])
-
   // --- Submit -----------------------------------------------------------
   async function handleSubmit() {
     if (!raceId) return
@@ -685,20 +677,35 @@ export function PredictPage() {
   const deadlineExpired = race !== null && (secsToClose === 0 || hasLocked(race, sessionType))
   const closed = isLocked || deadlineExpired
 
+  // Move focus to the page heading when the form and the summary swap or the lock closes the form, so
+  // keyboard and screen-reader users don't land on <body> (WCAG 2.4.3).
+  const headingRef = React.useRef<HTMLHeadingElement>(null)
+  const firstView = React.useRef(true)
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return }
+    headingRef.current?.focus()
+  }, [showSummary, closed])
+
   // Compared as they would be saved: a stake without a bet, or one above the limit, is no edit.
   const asSaved = (form: { picks: string[]; bets: BetsState }) =>
-    JSON.stringify([form.picks, betsToRequest(clampStakes(form.bets), enabledBets)])
+    JSON.stringify([form.picks, betsToRequest(clampStakes({ ...form.bets, dnf: [...form.bets.dnf].sort() }), enabledBets)])
   const edited = !loading && !loadError && !showSummary && asSaved({ picks, bets }) !== asSaved(cleanForm)
-  const unsaved = edited && !closed
+  // A save that is on its way goes through, whether the page stays open or not.
+  const unsaved = edited && !closed && !submitting
 
   // Leaving with unsaved picks asks first. The steps of the form share an address, so they don't count.
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     unsaved && (currentLocation.pathname !== nextLocation.pathname
       || new URLSearchParams(currentLocation.search).get('session') !== new URLSearchParams(nextLocation.search).get('session')))
+  // The lock passed while the question was open: nothing is left to save.
+  useEffect(() => {
+    if (blocker.state === 'blocked' && !unsaved) blocker.proceed()
+  }, [blocker, unsaved])
   useEffect(() => {
     if (!unsaved) return
     // Closing the tab or reloading: the browser asks, in its own words.
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    // Not when the session is over: staying would show a page that can't save.
+    const ask = (e: BeforeUnloadEvent) => { if (localStorage.getItem(REFRESH_TOKEN_KEY)) e.preventDefault() }
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [unsaved])
@@ -753,8 +760,15 @@ export function PredictPage() {
   ].filter(Boolean).join(' ')
   const hiddenDrivers = mainCodes && !showAllDrivers ? drivers.length - mainCodes.size : 0
   const shownDrivers = hiddenDrivers > 0 && mainCodes ? drivers.filter((d) => mainCodes.has(d.code)) : drivers
+  /** The button goes away, so focus moves to the first driver that took its place. */
+  function showMoreDrivers(e: React.MouseEvent<HTMLButtonElement>) {
+    const list = e.currentTarget.parentElement
+    const at = list ? [...list.children].indexOf(e.currentTarget) : -1
+    setShowAllDrivers(true)
+    requestAnimationFrame(() => (list?.children[at] as HTMLElement | undefined)?.focus())
+  }
   const moreDrivers = hiddenDrivers > 0 && (
-    <button type="button" className="min-h-11 text-sm text-text-secondary underline underline-offset-2" onClick={() => setShowAllDrivers(true)}>
+    <button type="button" className="min-h-11 text-sm text-text-secondary underline underline-offset-2" onClick={showMoreDrivers}>
       {t('predict.moreDrivers', { count: hiddenDrivers })}
     </button>
   )
@@ -893,7 +907,7 @@ export function PredictPage() {
       )}
 
       {closed && !savedCodes ? (
-        <Card><EmptyState title={t('predict.lockedNone')} /></Card>
+        <Card><EmptyState title={t(isSprint ? 'predict.lockedNoneSprint' : 'predict.lockedNone')} /></Card>
       ) : (closed || showSummary) && savedCodes ? (
         // Summary after a save
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">

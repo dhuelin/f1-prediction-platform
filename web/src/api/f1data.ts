@@ -92,13 +92,13 @@ export function byChampionship<T extends { code: string }>(drivers: T[], standin
 const MOST_RACE_DRIVERS = 24
 
 /**
- * Codes of the drivers to show first: those with a race in the championship. Null when
- * the list needs no split: it is a plain grid, or too few of it raced to tell (a new
- * season's rookies must not disappear).
+ * Codes of the drivers to show first: those with a race in the championship, and those of a
+ * newer season, who may be its rookies. Null when the list needs no split: it is a plain
+ * grid, or too few of it raced to tell.
  */
-export function mainDrivers(drivers: { code: string }[], standings: DriverStandings | null): Set<string> | null {
+export function mainDrivers(drivers: { code: string; season: number }[], standings: DriverStandings | null): Set<string> | null {
   if (drivers.length <= MOST_RACE_DRIVERS) return null
   const raced = new Set((standings?.drivers ?? []).map((d) => d.driverCode))
-  const main = drivers.filter((d) => raced.has(d.code)).map((d) => d.code)
+  const main = drivers.filter((d) => raced.has(d.code) || d.season > (standings?.season ?? 0)).map((d) => d.code)
   return main.length >= 20 && main.length < drivers.length ? new Set(main) : null
 }

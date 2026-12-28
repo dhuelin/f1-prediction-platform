@@ -56,7 +56,7 @@ test('drivers without a race are behind a button', async ({ page }) => {
   await fakeApi(page, errors)
   const drivers = Array.from({ length: 30 }, (_, i) => {
     const code = `D${String(i).padStart(2, '0')}`
-    return { id: code, code, name: `Driver ${i}`, team: 'Team', number: i, nationality: '', season: 2027 }
+    return { id: code, code, name: `Driver ${i}`, team: 'Team', number: i, nationality: '', season: 2026 }
   })
   await answer(page, '/f1/drivers', drivers)
   await answer(page, '/f1/standings/drivers', {
@@ -67,6 +67,7 @@ test('drivers without a race are behind a button', async ({ page }) => {
   await expect(picks).toHaveCount(22)
   await page.getByRole('button', { name: 'Show 8 more drivers' }).first().click()
   await expect(picks).toHaveCount(30)
+  await expect(page.getByRole('button', { name: /^Pick Driver 22 for/ })).toBeFocused()
 })
 
 test('Escape closes the user menu', async ({ page }) => {
@@ -88,7 +89,8 @@ test('the confirmation email can be sent again', async ({ page }) => {
   const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/auth/resend-verification'))
   await page.getByRole('button', { name: 'Send the email again' }).click()
   expect((await sent).postData()).toBe('email=anna%40example.com')
-  await expect(page.getByText('Sent. Open the link in the email')).toBeVisible()
+  expect((await sent).headers()['content-type']).toContain('application/x-www-form-urlencoded')
+  await expect(page.getByText('Check your inbox.')).toBeVisible()
 })
 
 test('deleting the account says so', async ({ page }) => {

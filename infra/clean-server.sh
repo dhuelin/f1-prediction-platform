@@ -9,8 +9,8 @@
 set -euo pipefail
 
 DAYS="${DAYS:-14}"
-IMAGES="${IMAGES:-ghcr.io/*/f1-predict/*}"
-STACK_DIRS="${STACK_DIRS:-/opt/f1predict $HOME/f1predict-test}"
+IMAGES="${IMAGES:-ghcr.io/*/f1-predict/* ghcr.io/*/pitwall-guru/*}"
+STACK_DIRS="${STACK_DIRS:-/opt/f1predict $HOME/pitwall-guru-test}"
 WARN_PERCENT="${WARN_PERCENT:-80}"
 
 docker image prune -f >/dev/null
@@ -21,7 +21,10 @@ for dir in $STACK_DIRS; do
 done
 
 cutoff=$(date -u -d "$DAYS days ago" +%s)
-for image in $(docker image ls --filter "reference=$IMAGES" --format '{{.Repository}}:{{.Tag}}'); do
+filters=()
+read -ra patterns <<<"$IMAGES"   # not a plain loop: the shell would expand the stars
+for pattern in "${patterns[@]}"; do filters+=(--filter "reference=$pattern"); done
+for image in $(docker image ls "${filters[@]}" --format '{{.Repository}}:{{.Tag}}'); do
   grep -qF -- "$image" <<<"$named" && continue
   created=$(date -u -d "$(docker image inspect -f '{{.Created}}' "$image")" +%s) || continue
   [ "$created" -lt "$cutoff" ] || continue

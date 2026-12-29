@@ -242,7 +242,7 @@ deploy), the APNs key, mail and R2 settings.
 
 Production (`/opt/f1predict`) is two containers: Postgres and `pitwall-api`,
 published on `127.0.0.1:8080` behind host nginx. The test site
-(`~/f1predict-test`, project name `f1predict-test`, `127.0.0.1:8090`) runs beside
+(`~/pitwall-guru-test`, project name `pitwall-guru-test`, `127.0.0.1:8090`) runs beside
 it all the time: the season simulation on `test.pitwall.guru`, deployed from `dev`.
 
 Every container has an explicit `mem_limit`, and `JAVA_TOOL_OPTIONS` makes the
@@ -263,7 +263,7 @@ Before the consolidation the same two stacks were 14 containers and needed an
 To stop the test site when production needs the memory (`start` brings it back):
 
 ```bash
-cd ~/f1predict-test && docker compose --project-name f1predict-test \
+cd ~/pitwall-guru-test && docker compose --project-name pitwall-guru-test \
   -f docker-compose.yml -f docker-compose.test.yml stop
 ```
 

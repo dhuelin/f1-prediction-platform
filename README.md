@@ -63,7 +63,7 @@ whole backend: a small user base does not need more, and it fits a 4 GB server.
 `pitwall-api` is a modular monolith. Auth, league, prediction, scoring,
 notification, analytics and F1 data were separate Spring Boot services, with an
 API gateway, RabbitMQ and Redis between them, until they were consolidated.
-Each domain keeps its own package under `com.f1predict.*` and its own tables;
+Each domain keeps its own package under `dev.huelin.pitwallguru.*` and its own tables;
 they share one process and one database (`pitwall_db`).
 
 Where a domain needs something from another, it calls a published in-process
@@ -76,7 +76,7 @@ contract rather than making an HTTP request:
 | `scoring.api.ScoringDirectory` | `ScoringDirectoryService` | prediction, league |
 | `integration.f1data.F1DataClient` | f1data repositories, `LiveSessionService` | prediction, scoring, league, notification |
 
-What the gateway did is `com.f1predict.edge`:
+What the gateway did is `dev.huelin.pitwallguru.edge`:
 - **JWT** check on protected paths, and `X-User-Id` set from the token (any
   client-supplied value is always stripped, so it cannot be forged).
 - **CORS** for the web app origins (`cors.allowed-origins`).

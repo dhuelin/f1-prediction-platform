@@ -175,7 +175,7 @@ jobs:
             echo
             echo
             echo "Re-running one integration test with output shown:"
-            ./gradlew :pitwall-api:test --tests 'com.f1predict.notification.MigrationTest' \
+            ./gradlew :pitwall-api:test --tests 'dev.huelin.pitwallguru.notification.MigrationTest' \
               -PtestOutput --no-daemon 2>&1 \
               | grep -aiE "docker|testcontainers|ping|socket|version|strategy" \
               | head -60 | sed 's/^/  /' || true

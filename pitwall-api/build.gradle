@@ -13,7 +13,7 @@ ext['netty.version'] = '4.1.142.Final'
 
 // The whole backend: the former auth-, league-, prediction-, scoring-,
 // notification-, analytics- and f1-data-service modules and the api-gateway's
-// job (com.f1predict.edge). No broker and no cache: events are in-process and
+// job (dev.huelin.pitwallguru.edge). No broker and no cache: events are in-process and
 // the STOMP broker is Spring's in-memory one.
 dependencies {
     implementation project(':common')

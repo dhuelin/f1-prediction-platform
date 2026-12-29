@@ -206,6 +206,18 @@ public class F1DataClient {
             .map(SessionRef::of).toList();
     }
 
+    /** A Grand Prix and when it starts. */
+    public record RaceStart(String raceId, String raceName, Instant startsAt) {}
+
+    /** Grands Prix that start in this period, without cancelled ones, earliest first. */
+    public List<RaceStart> raceStartsBetween(Instant from, Instant to) {
+        return sessionRepository.findStarting(Session.SessionType.RACE, from, to).stream()
+            .filter(s -> s.getRuling() != Session.Ruling.CANCELLED)
+            .map(s -> new RaceStart(s.getRace().getId(), s.getRace().getRaceName(), s.getScheduledAt()))
+            .sorted(Comparator.comparing(RaceStart::startsAt))
+            .toList();
+    }
+
     /** "Bahrain Grand Prix"; empty when the race is unknown or cannot be read. */
     public Optional<String> raceName(String raceId) {
         try {

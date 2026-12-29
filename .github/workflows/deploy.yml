@@ -265,6 +265,37 @@ jobs:
             echo "  PITWALL_ADMINS: updated"
           SH
 
+      - name: Dashboard key in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # Lets ops.huelin.dev read how many people predicted a race. Optional.
+          PITWALL_STATS_KEY: ${{ secrets.PITWALL_STATS_KEY }}
+        run: |
+          key=$(printf '%s' "$PITWALL_STATS_KEY" | tr -d '[:space:]')
+          if [ -z "$key" ]; then
+            echo "::notice::PITWALL_STATS_KEY is not set: the server keeps the key it has (see docs/DEPLOYMENT.md)."
+            exit 0
+          fi
+          [[ "$key" =~ ^[A-Za-z0-9]{32,128}$ ]] \
+            || { echo "::error::PITWALL_STATS_KEY must be 32 to 128 letters and digits"; exit 1; }
+          # On stdin, so it never shows in a process list.
+          printf '%s' "$key" | ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd /opt/f1predict
+            line="PITWALL_STATS_KEY=$(cat)"
+            if [ "$(grep "^PITWALL_STATS_KEY=" .env || true)" = "$line" ]; then
+              echo "  PITWALL_STATS_KEY: already set"
+              exit 0
+            fi
+            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
+            tmp=$(mktemp .env.XXXXXX)
+            cp -p .env "$tmp"
+            { grep -v "^PITWALL_STATS_KEY=" .env || true; echo "$line"; } > "$tmp"
+            mv "$tmp" .env
+            echo "  PITWALL_STATS_KEY: updated"
+          '
+
       - name: Push credentials in server .env
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}

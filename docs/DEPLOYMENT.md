@@ -89,6 +89,13 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   `DELETE FROM usage_active_users WHERE user_id = '<id>';` and
   `DELETE FROM usage_sign_up_sources WHERE user_id = '<id>';`. It takes effect
   the next day at the latest.
+- Race totals for the owner's dashboard (`dhuelin/huelin-ops`):
+  `GET https://pitwall.guru/analytics/race-totals` with the header
+  `X-Pitwall-Stats-Key`. Counts only: how many people predicted the latest race,
+  the one before and the next, how many of the race before came back, and new
+  accounts in 7 days. The key is the repository secret `PITWALL_STATS_KEY` (32
+  or more letters and digits); the deploy writes it to the server. Without a key,
+  or with a wrong one, the address is a 404.
 - Links in posts (#393): add `?ref=<channel>` to `https://app.pitwall.guru/`, with
   a channel from `analytics/usage/SignUpSource.java` in lower case (`reddit`,
   `discord`, `instagram`, `tiktok`, `youtube`, `x`, `site`). The usage page then shows how

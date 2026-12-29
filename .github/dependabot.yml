@@ -1,0 +1,42 @@
+# Library updates, once a month and grouped: one pull request per area, into dev (#406).
+# Security updates are separate: they are switched on in Settings > Advanced Security.
+# New major versions of libraries are moved to by hand, with an issue.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      backend: { patterns: ['*'] }
+    ignore:
+      - { dependency-name: '*', update-types: ['version-update:semver-major'] }
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: monthly }
+    groups:
+      web: { patterns: ['*'] }
+    ignore:
+      - { dependency-name: '*', update-types: ['version-update:semver-major'] }
+      # Its version is also in web-phone.yml, as the image with the browsers: raise both together.
+      - { dependency-name: '@playwright/test', update-types: ['version-update:semver-minor', 'version-update:semver-patch'] }
+
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule: { interval: monthly }
+    groups:
+      mobile: { patterns: ['*'] }
+    ignore:
+      - { dependency-name: '*', update-types: ['version-update:semver-major'] }
+      # Expo decides these versions: `npx expo install --fix` after an SDK update.
+      - { dependency-name: 'expo*', update-types: ['version-update:semver-minor', 'version-update:semver-patch'] }
+      - { dependency-name: 'react', update-types: ['version-update:semver-minor', 'version-update:semver-patch'] }
+      - { dependency-name: 'react-native*', update-types: ['version-update:semver-minor', 'version-update:semver-patch'] }
+      - { dependency-name: '@types/react', update-types: ['version-update:semver-minor', 'version-update:semver-patch'] }
+      - { dependency-name: 'typescript', update-types: ['version-update:semver-minor', 'version-update:semver-patch'] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ['*'] }

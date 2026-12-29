@@ -64,6 +64,7 @@ reported names at `https://app.pitwall.guru/admin/names`. Everything else: None.
 | Identifiers → Device ID (push token) | Yes | App functionality (notifications) |
 | User content → Other (predictions, bets) | Yes | App functionality |
 | Usage data → Product interaction (days active, #351; where a sign-up came from, #393) | Yes | Analytics |
+| Diagnostics → Crash data (Sentry, #359) | No | App functionality |
 
 **Review notes:** "Sign in with Apple works with any Apple ID; or use the review
 account below. Account deletion: Profile → Delete account. Outside the racing
@@ -85,6 +86,7 @@ season the next race card shows the next season's first race." Review account
 | Target audience | 18 and over (simulated gambling; avoids the Families policy) |
 | News app / government / financial / health | No |
 | Data safety | Export the console's CSV first and fill only the response column. Collected, not shared, encrypted in transit, deletion in the app and at `https://pitwall.guru/privacy#delete`: email, name, user IDs, device IDs (push token), other user content (predictions, bets), purpose app functionality; and App activity → App interactions (days active, #351, and where a sign-up came from, #393; both kept 90 days), purpose analytics, required (no opt-out in the app). No third-party analytics SDK. No location, contacts, payment info or advertising ID |
+| Data safety: crash reports (#359) | Add App info and performance → Crash logs and Diagnostics, and tick Analytics (Google's purpose for diagnostics) for Device or other IDs too (Sentry's random installation id). Collected, not shared (Sentry is a service provider), required, not linked to the account |
 
 ## Closed test before production
 

@@ -1,6 +1,7 @@
 import apiClient from './client'
 import type {
   BonusBet,
+  MyPrediction,
   Prediction,
   SessionType,
   SubmitBetRequest,
@@ -23,6 +24,12 @@ export async function getPrediction(
     if (status === 404) return null
     throw e
   }
+}
+
+/** All of the user's race and sprint predictions of a season. */
+export async function getMyPredictions(season: number): Promise<MyPrediction[]> {
+  const { data } = await apiClient.get<MyPrediction[]>('/predictions/mine', { params: { season } })
+  return data
 }
 
 export async function submitPrediction(

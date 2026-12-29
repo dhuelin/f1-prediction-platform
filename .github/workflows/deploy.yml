@@ -5,9 +5,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
-  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/f1-predict
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/pitwall-guru
 
 jobs:
   # ── 0. The tests of exactly this commit ───────────────────────────────────
@@ -33,21 +36,21 @@ jobs:
             dockerfile: pitwall-api/Dockerfile
             port: 8080
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Extract metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE_PREFIX }}/${{ matrix.service.name }}
           tags: |
@@ -55,7 +58,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push ${{ matrix.service.name }}
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.service.context }}
           file: ${{ matrix.service.dockerfile }}
@@ -70,12 +73,15 @@ jobs:
     name: Deploy to Production Server
     runs-on: ubuntu-latest
     needs: [ci, build-images]
+    permissions:
+      contents: read
+      packages: read   # the server pulls the image with this job's token
     environment: production
     concurrency:
       group: production-deploy
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install SSH key
         uses: shimataro/ssh-key-action@87a8f067114a8ce263df83e9ed5c849953548bc3 # v2.8.1
@@ -110,20 +116,29 @@ jobs:
             -e "s|IMAGE_TAG|sha-${SHA::7}|g" \
             .github/deploy/docker-compose.prod.yml.tpl > docker-compose.prod.yml
 
+      # Once: moves the running version and its data to the new name (#456). After that
+      # it does nothing. If it fails, the old stack runs again and the deploy stops.
+      - name: Move production to its new name
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        run: |
+          scp infra/rename-stack.sh "$TARGET":/tmp/rename-stack.sh
+          ssh "$TARGET" 'exec 9>/tmp/pitwall-deploy.lock && flock -w 1800 9 && bash /tmp/rename-stack.sh'
+
       - name: Copy compose files to server
         run: |
           # What runs now is what a failed start goes back to (infra/start-api.sh).
           # The script records it after each healthy start; this is for the first time.
           ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} '
-            cd /opt/f1predict
+            cd /opt/pitwall-guru
             if [ ! -d .last-good ] && [ -f docker-compose.yml ] && [ -f docker-compose.prod.yml ]; then
               mkdir .last-good && cp docker-compose.yml docker-compose.prod.yml .last-good/
             fi
           '
           scp docker-compose.yml docker-compose.prod.yml \
-            infra/backup-db.sh infra/restore-db.sh infra/start-api.sh infra/install-nginx.sh \
+            infra/backup-db.sh infra/restore-db.sh infra/start-api.sh infra/clean-server.sh infra/install-nginx.sh \
             .github/deploy/nginx-pitwall.conf \
-            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/f1predict/
+            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/pitwall-guru/
 
       - name: Bootstrap server .env (generate secrets if missing)
         env:
@@ -131,8 +146,8 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
-            touch /opt/f1predict/.env
-            cd /opt/f1predict
+            touch /opt/pitwall-guru/.env
+            cd /opt/pitwall-guru
             # Generate JWT_SECRET if not already set to a non-empty value
             if ! grep -q "^JWT_SECRET=.\+" .env 2>/dev/null; then
               JWT_SECRET=$(openssl rand -base64 48)
@@ -165,7 +180,7 @@ jobs:
           # (e.g. Android). Backs the file up before the first change.
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} "REQUIRED_IDS='${REQUIRED_IDS}' bash -s" <<'SH'
             set -euo pipefail
-            cd /opt/f1predict
+            cd /opt/pitwall-guru
             current=$(grep -m1 '^GOOGLE_CLIENT_ID=' .env | cut -d= -f2- | tr -d "\"' \r" || true)
             ids=$(echo "${current},${REQUIRED_IDS// /,}" | tr ',' '\n' | sed '/^$/d' | awk '!seen[$0]++' | paste -sd, -)
             if [ "$ids" = "$current" ]; then
@@ -180,6 +195,49 @@ jobs:
             fi
             echo "  GOOGLE_CLIENT_ID: '${current}' -> '${ids}'"
           SH
+
+      - name: Apple sign-in and push settings in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # Key from Apple Developer for iPhone pushes (#453). Optional: without it
+          # the API logs those pushes instead of sending them.
+          APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+          APNS_AUTH_KEY: ${{ secrets.APNS_AUTH_KEY }}
+          APPLE_TEAM: P46W22T3X8
+        run: |
+          # The iPhone app's sign-in tokens are made out to its bundle id (#452).
+          bundle=$(jq -er .expo.ios.bundleIdentifier mobile/app.json)
+          settings=$(printf '%s\n' "APPLE_CLIENT_ID=$bundle" "APNS_BUNDLE_ID=$bundle" "APNS_TEAM_ID=$APPLE_TEAM")
+          key_id=$(printf '%s' "$APNS_KEY_ID" | tr -d '[:space:]')
+          if [ -z "$key_id" ] || [ -z "$APNS_AUTH_KEY" ]; then
+            echo "::notice::APNS_KEY_ID or APNS_AUTH_KEY is not set: iPhone push stays as it is (see docs/DEPLOYMENT.md)."
+          else
+            [[ "$key_id" =~ ^[A-Z0-9]{10}$ ]] \
+              || { echo "::error::APNS_KEY_ID is not a 10-character Apple key id"; exit 1; }
+            printf '%s\n' "$APNS_AUTH_KEY" | openssl pkey -noout 2>/dev/null \
+              || { echo "::error::APNS_AUTH_KEY is not the text of a .p8 key"; exit 1; }
+            # One base64 line, as for Firebase below.
+            settings=$(printf '%s\n' "$settings" "APNS_KEY_ID=$key_id" "APNS_AUTH_KEY=$(printf '%s\n' "$APNS_AUTH_KEY" | base64 -w0)")
+          fi
+          # On stdin, so nothing shows in a process list. Only names are printed.
+          printf '%s\n' "$settings" | ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd /opt/pitwall-guru
+            tmp=$(mktemp .env.XXXXXX)
+            trap "rm -f $tmp" EXIT
+            cp -p .env "$tmp"
+            while IFS= read -r line; do
+              name=${line%%=*}
+              [ "$(grep "^$name=" .env || true)" != "$line" ] || continue
+              rest=$(grep -v "^$name=" "$tmp" || true)
+              printf "%s\n" "$rest" "$line" > "$tmp"
+              echo "  $name: updated"
+            done
+            if cmp -s "$tmp" .env; then echo "  Apple settings: already set"; exit 0; fi
+            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
+            mv "$tmp" .env
+          '
 
       - name: Owner accounts in server .env
         env:
@@ -200,7 +258,7 @@ jobs:
           # Adds missing ids and keeps any already there, like GOOGLE_CLIENT_ID above.
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} "ADMINS='${ADMINS}' bash -s" <<'SH'
             set -euo pipefail
-            cd /opt/f1predict
+            cd /opt/pitwall-guru
             current=$(grep -m1 '^PITWALL_ADMINS=' .env | cut -d= -f2- | tr -d "\"' \r" || true)
             ids=$(echo "${current},${ADMINS}" | tr ',' '\n' | sed '/^$/d' | awk '!seen[$0]++' | paste -sd, -)
             if [ "$ids" = "$current" ]; then
@@ -215,6 +273,37 @@ jobs:
             fi
             echo "  PITWALL_ADMINS: updated"
           SH
+
+      - name: Dashboard key in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # Lets ops.huelin.dev read how many people predicted a race. Optional.
+          PITWALL_STATS_KEY: ${{ secrets.PITWALL_STATS_KEY }}
+        run: |
+          key=$(printf '%s' "$PITWALL_STATS_KEY" | tr -d '[:space:]')
+          if [ -z "$key" ]; then
+            echo "::notice::PITWALL_STATS_KEY is not set: the server keeps the key it has (see docs/DEPLOYMENT.md)."
+            exit 0
+          fi
+          [[ "$key" =~ ^[A-Za-z0-9]{32,128}$ ]] \
+            || { echo "::error::PITWALL_STATS_KEY must be 32 to 128 letters and digits"; exit 1; }
+          # On stdin, so it never shows in a process list.
+          printf '%s' "$key" | ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd /opt/pitwall-guru
+            line="PITWALL_STATS_KEY=$(cat)"
+            if [ "$(grep "^PITWALL_STATS_KEY=" .env || true)" = "$line" ]; then
+              echo "  PITWALL_STATS_KEY: already set"
+              exit 0
+            fi
+            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
+            tmp=$(mktemp .env.XXXXXX)
+            cp -p .env "$tmp"
+            { grep -v "^PITWALL_STATS_KEY=" .env || true; echo "$line"; } > "$tmp"
+            mv "$tmp" .env
+            echo "  PITWALL_STATS_KEY: updated"
+          '
 
       - name: Push credentials in server .env
         env:
@@ -235,7 +324,7 @@ jobs:
           # never shows in a process list or the log.
           printf '%s' "$FIREBASE_CREDENTIALS_JSON" | base64 -w0 | ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
             set -euo pipefail
-            cd /opt/f1predict
+            cd /opt/pitwall-guru
             value=$(cat)
             [ -n "$value" ] || { echo "empty value"; exit 1; }
             current=$(grep -m1 "^FIREBASE_CREDENTIALS_JSON=" .env | cut -d= -f2- || true)
@@ -264,7 +353,7 @@ jobs:
           # backup is the one thing worth stopping for.
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
             set -euo pipefail
-            cd /opt/f1predict
+            cd /opt/pitwall-guru
             chmod +x backup-db.sh restore-db.sh start-api.sh
 
             # Postgres has to be up to dump it, but it must NOT be recreated
@@ -281,7 +370,7 @@ jobs:
             # even when the config has changed; postgres picks up its mem_limit
             # later, in the step that replaces the application containers, by
             # which point the old JVMs are gone and the memory is free.
-            if [ -n "$(docker ps -q -f name=^f1predict-postgres-1$)" ]; then
+            if [ -n "$(docker ps -q -f name=^pitwall-guru-postgres-1$)" ]; then
               echo "  postgres: already running, left untouched"
             else
               echo "  postgres: not running, starting without recreating"
@@ -289,13 +378,13 @@ jobs:
                 up -d --no-recreate postgres
             fi
             for i in $(seq 1 24); do
-              docker exec f1predict-postgres-1 pg_isready -U f1predict >/dev/null 2>&1 && break
+              docker exec pitwall-guru-postgres-1 pg_isready -U pitwall_guru >/dev/null 2>&1 && break
               echo "  waiting for postgres... ($i/24)"
               sleep 5
             done
-            docker exec f1predict-postgres-1 pg_isready -U f1predict
+            docker exec pitwall-guru-postgres-1 pg_isready -U pitwall_guru
 
-            ALL=$(docker exec f1predict-postgres-1 psql -U f1predict -d postgres -tAc \
+            ALL=$(docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d postgres -tAc \
               "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> '"'"'postgres'"'"' ORDER BY 1" \
               | tr -d "\r" | tr "\n" " ")
             echo "  databases on the box: ${ALL:-none}"
@@ -305,7 +394,7 @@ jobs:
             # cheaper than count(*) over every table.
             echo "  non-empty tables before the deploy (estimated row counts):"
             for db in $ALL; do
-              docker exec f1predict-postgres-1 psql -U f1predict -d "$db" -tAc "
+              docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d "$db" -tAc "
                 SELECT '"'"'    '"'"' || current_database() || '"'"'.'"'"' || relname
                        || '"'"' ~ '"'"' || n_live_tup
                 FROM pg_stat_user_tables WHERE n_live_tup > 0 ORDER BY relname" || true
@@ -313,8 +402,8 @@ jobs:
 
             # V22 (#248) lower-cases emails but leaves accounts whose lower-case
             # forms collide, to be merged by hand. Report them; do not stop.
-            if docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc "SELECT to_regclass('"'"'users'"'"')" 2>/dev/null | grep -q users; then
-              DUPES=$(docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc "
+            if docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d pitwall_db -tAc "SELECT to_regclass('"'"'users'"'"')" 2>/dev/null | grep -q users; then
+              DUPES=$(docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d pitwall_db -tAc "
                 SELECT string_agg(ids, '"'"'; '"'"') FROM (
                   SELECT string_agg(id::text, '"'"','"'"') AS ids FROM users
                   GROUP BY lower(trim(email)) HAVING count(*) > 1) d" | tr -d "\r" || true)
@@ -326,9 +415,9 @@ jobs:
             fi
 
             if [ -n "${ALL// /}" ]; then
-              DATABASES="$ALL" STACK_DIR=/opt/f1predict ./backup-db.sh
+              DATABASES="$ALL" STACK_DIR=/opt/pitwall-guru ./backup-db.sh
               echo "  backups on disk:"
-              ls -lh /opt/f1predict/backups/*.sql.gz | tail -20
+              ls -lh /opt/pitwall-guru/backups/*.sql.gz | tail -20
             else
               echo "  no databases yet -- nothing to back up"
             fi
@@ -344,8 +433,8 @@ jobs:
             # Sync BEFORE docker compose up so the web-static volume has content on first boot
             # The git data lives beside the site root, not in it: nginx serves
             # everything under web-static, .git included.
-            SITE=/opt/f1predict/web-static
-            GITDIR=/opt/f1predict/web-static.git
+            SITE=/opt/pitwall-guru/web-static
+            GITDIR=/opt/pitwall-guru/web-static.git
             if [ -d "$SITE/.git" ] && [ ! -e "$GITDIR" ]; then
               mv "$SITE/.git" "$GITDIR"
             fi
@@ -358,7 +447,7 @@ jobs:
                 https://github.com/dhuelin/pitwall-launch.git "$SITE"
               rm -f "$SITE/.git"
             fi
-            echo "  launch page: synced ($(ls /opt/f1predict/web-static | wc -l) files)"
+            echo "  launch page: synced ($(ls /opt/pitwall-guru/web-static | wc -l) files)"
           '
 
       - name: Install nginx config and Cloudflare client-IP trust
@@ -371,7 +460,7 @@ jobs:
           # Needs one manual step on the server (docs/DEPLOYMENT.md); without it this
           # only warns when the server is out of date. It never fails the deploy: the
           # script puts the old files back if nginx refuses the new ones.
-          ssh ${DEPLOY_USER}@${DEPLOY_HOST} 'bash /opt/f1predict/install-nginx.sh auto prod' \
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} 'bash /opt/pitwall-guru/install-nginx.sh auto prod' \
             || echo "::warning::nginx step did not complete -- see above. The site is unaffected."
 
       # Before the application containers, not after: pitwall-api connects to
@@ -386,16 +475,16 @@ jobs:
             # Postgres is already up and ready -- the backup step above waited
             # for it -- but check again so this step stands on its own.
             for i in $(seq 1 12); do
-              docker exec f1predict-postgres-1 pg_isready -U f1predict 2>/dev/null && break
+              docker exec pitwall-guru-postgres-1 pg_isready -U pitwall_guru 2>/dev/null && break
               echo "Waiting for postgres... ($i/12)"
               sleep 5
             done
             # Create each database if it does not already exist (safe on every deploy)
             for db in pitwall_db; do
-              docker exec f1predict-postgres-1 psql -U f1predict -d postgres -tc \
+              docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d postgres -tc \
                 "SELECT 1 FROM pg_database WHERE datname = '"'"'${db}'"'"'" \
                 | grep -q 1 \
-                || docker exec f1predict-postgres-1 psql -U f1predict -d postgres -c "CREATE DATABASE ${db};"
+                || docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d postgres -c "CREATE DATABASE ${db};"
               echo "  ${db}: ready"
             done
           '
@@ -412,13 +501,14 @@ jobs:
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
             set -e
             exec 9>/tmp/pitwall-deploy.lock && flock -w 1800 9
-            cd /opt/f1predict
+            cd /opt/pitwall-guru
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose -f docker-compose.yml -f docker-compose.prod.yml pull pitwall-api
-            STACK_DIR=/opt/f1predict ./start-api.sh
-            docker image prune -f
+            STACK_DIR=/opt/pitwall-guru ./start-api.sh
+            bash clean-server.sh || echo "::warning::Cleaning up old images and logs failed."
           '
 
+      # Also cleans up after old deploys, so logs go in time when nothing is deployed.
       - name: Install daily database backup cron
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -426,9 +516,9 @@ jobs:
         run: |
           ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
             set -e
-            chmod +x /opt/f1predict/backup-db.sh
-            mkdir -p /opt/f1predict/backups
-            ENTRY="15 3 * * * STACK_DIR=/opt/f1predict /opt/f1predict/backup-db.sh >> /opt/f1predict/backups/cron.log 2>&1"
+            chmod +x /opt/pitwall-guru/backup-db.sh
+            mkdir -p /opt/pitwall-guru/backups
+            ENTRY="15 3 * * * STACK_DIR=/opt/pitwall-guru /opt/pitwall-guru/backup-db.sh >> /opt/pitwall-guru/backups/cron.log 2>&1; flock -w 600 /tmp/pitwall-deploy.lock bash /opt/pitwall-guru/clean-server.sh >> /opt/pitwall-guru/backups/cron.log 2>&1"
             # Idempotent: replace any previous entry rather than stacking duplicates
             # on every deploy, and keep every unrelated job.
             #
@@ -491,11 +581,8 @@ jobs:
               echo "      deployment, not the configuration."
               exit 1
             fi
-            # Production may be perfectly healthy behind a base URL that simply
-            # does not terminate TLS, which is what happened on run 28:
-            # api.pitwall.guru is a DNS-only record whose nginx has no 443
-            # listener and no certificate, so HTTPS to it is reset
-            # mid-handshake and every attempt reads as HTTP 000. Failing the
+            # Production may be perfectly healthy behind a base URL that is
+            # simply out of date, which is what happened on run 28. Failing the
             # deploy over a stale repository variable, while the apex is
             # serving, reports the wrong problem. Verify against the apex --
             # which nginx-pitwall.conf makes the API host anyway -- and leave
@@ -576,7 +663,7 @@ jobs:
               -X DELETE -H "Authorization: Bearer $1" "${BASE}/auth/me"
           }
           echo "  ${SMOKE_EMAIL} → HTTP $(delete_account "$TOKEN")"
-          OLD=$(ssh ${DEPLOY_USER}@${DEPLOY_HOST} "docker exec f1predict-postgres-1 psql -U f1predict -d pitwall_db -tAc \"SELECT email FROM users WHERE email ~ '^smoke-[0-9]+@pitwall[.]guru\$'\"" 2>/dev/null | tr -d '\r' || true)
+          OLD=$(ssh ${DEPLOY_USER}@${DEPLOY_HOST} "docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d pitwall_db -tAc \"SELECT email FROM users WHERE email ~ '^smoke-[0-9]+@pitwall[.]guru\$'\"" 2>/dev/null | tr -d '\r' || true)
           for email in $OLD; do
             LOGIN=$(curl -s -X POST "${BASE}/auth/login" -H "Content-Type: application/json" \
               -d "{\"email\":\"${email}\",\"password\":\"SmokeTest1!\"}")

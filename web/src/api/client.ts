@@ -2,10 +2,22 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import type { RefreshTokenResponse } from './types'
 import { recordRequests } from '@/debug/log'
 
-const ACCESS_TOKEN_KEY = 'f1_access_token'
-const REFRESH_TOKEN_KEY = 'f1_refresh_token'
+const ACCESS_TOKEN_KEY = 'pitwall_guru_access_token'
+const REFRESH_TOKEN_KEY = 'pitwall_guru_refresh_token'
 /** Where the auth store keeps who is signed in. */
-const AUTH_STATE_KEY = 'f1_auth'
+const AUTH_STATE_KEY = 'pitwall_guru_auth'
+
+/** Moves a session saved under the names used before #454, so nobody is signed out by the rename. */
+function moveOldSession() {
+  for (const [old, key] of [['f1_access_token', ACCESS_TOKEN_KEY], ['f1_refresh_token', REFRESH_TOKEN_KEY], ['f1_auth', AUTH_STATE_KEY]]) {
+    const saved = localStorage.getItem(old)
+    if (saved === null) continue
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, saved)
+    localStorage.removeItem(old)
+  }
+}
+// While this module loads: the auth store reads the session as soon as it is created.
+try { moveOldSession() } catch { /* storage is blocked or full: the old session stays where it is */ }
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080',

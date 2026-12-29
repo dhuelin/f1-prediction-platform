@@ -1,4 +1,4 @@
-rootProject.name = 'f1-prediction-platform'
+rootProject.name = 'pitwall-guru'
 
 include 'common'
 include 'pitwall-api'

@@ -4,14 +4,14 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: f1predict
-      POSTGRES_PASSWORD: f1predict
+      POSTGRES_USER: pitwall_guru
+      POSTGRES_PASSWORD: pitwall_guru
       POSTGRES_DB: postgres
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/init-db.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U f1predict"]
+      test: ["CMD-SHELL", "pg_isready -U pitwall_guru"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,8 +22,8 @@ services:
       dockerfile: pitwall-api/Dockerfile
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pitwall_db
-      SPRING_DATASOURCE_USERNAME: f1predict
-      SPRING_DATASOURCE_PASSWORD: f1predict
+      SPRING_DATASOURCE_USERNAME: pitwall_guru
+      SPRING_DATASOURCE_PASSWORD: pitwall_guru
       JWT_SECRET: change-me-in-production-use-256-bit-key-minimum
       APNS_TEAM_ID: ""
       APNS_KEY_ID: ""

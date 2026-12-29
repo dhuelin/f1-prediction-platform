@@ -16,14 +16,20 @@
 # JVM sizes its heap from the cgroup rather than from host RAM.
 #
 # The launch page at pitwall.guru/ is served by host nginx straight from
-# /opt/f1predict/web-static (see nginx-pitwall.conf); no container needed.
+# /opt/pitwall-guru/web-static (see nginx-pitwall.conf); no container needed.
+
+name: pitwall-guru
 
 services:
   postgres:
     restart: unless-stopped
     mem_limit: 768m
+    # Docker keeps container logs without a limit unless told otherwise.
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U f1predict"]
+      test: ["CMD-SHELL", "pg_isready -U pitwall_guru"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -33,6 +39,9 @@ services:
     image: IMAGE_PREFIX/pitwall-api:IMAGE_TAG
     restart: unless-stopped
     mem_limit: 1280m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     # Loopback only. Docker writes its own iptables rules for published ports,
     # so a plain "8080:8080" is reachable from the internet even with ufw
     # denying it. nginx on the host is the only thing that should reach this.
@@ -58,6 +67,8 @@ services:
       F1_SYNC_ON_STARTUP: "true"
       # Owner user ids allowed to rule a race half points or cancelled (#192); empty = nobody.
       PITWALL_ADMINS: "${PITWALL_ADMINS:-}"
+      # Lets ops.huelin.dev read the race totals; empty = nobody.
+      PITWALL_STATS_KEY: "${PITWALL_STATS_KEY:-}"
       # Password-reset and verification emails (#177). Any SMTP relay; blank host = no mail.
       SPRING_MAIL_HOST: "${SPRING_MAIL_HOST}"
       SPRING_MAIL_PORT: "${SPRING_MAIL_PORT:-587}"

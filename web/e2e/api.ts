@@ -47,7 +47,7 @@ const config = {
 }
 
 const seasonPicks = {
-  season: 2027, drivers: [], constructors: [], lockedAt: race.qualifyingDateTime, locked: false, updatedAt: null,
+  season: 2027, drivers: [], constructors: [], lockedAt: race.sprintLockDateTime, locked: false, updatedAt: null,
   driverOptions: drivers.map(({ code, name, team }) => ({ code, name, team })), constructorOptions: ['Team', 'Other Team'],
   lineupSeason: 2027,
 }
@@ -74,8 +74,10 @@ export async function fakeApi(page: Page, errors: string[]) {
       case '/predictions/2027-01': return prediction ? { id: 'p1', userId: 'u1', raceId: race.id, locked: false, ...prediction } : null
       case '/f1/calendar/2026': return { season: 2026, races: [lastRace] }
       case '/f1/races/2026-22/results': return lastResults
+      case '/predictions/mine': return [{ raceId: lastRace.id, sessionType: 'RACE', rankedDriverCodes: lastPicks, exact: 10 }]
       case '/predictions/2026-22': return { id: 'p0', userId: 'u1', raceId: lastRace.id, sessionType: 'RACE', locked: true, rankedDriverCodes: lastPicks }
       case '/scores/me/races': return [lastScore]
+      case '/scores/me/leagues': return [{ leagueId: 'l1', totalPoints: 100, rank: 1, players: 1 }]
       case '/predictions/2027-01/bets': case '/predictions/2026-22/bets': return []
       case '/scores/balance/u1/leagues/l1': return 0
       case '/notifications/preferences': return { predictionReminder: true, raceStart: true, resultsPublished: true, scoreAmended: true }
@@ -85,9 +87,9 @@ export async function fakeApi(page: Page, errors: string[]) {
 
   await page.clock.install({ time: new Date(NOW) })
   await page.addInitScript(() => {
-    localStorage.setItem('f1_access_token', 'a')
-    localStorage.setItem('f1_refresh_token', 'r')
-    localStorage.setItem('f1_auth', JSON.stringify({
+    localStorage.setItem('pitwall_guru_access_token', 'a')
+    localStorage.setItem('pitwall_guru_refresh_token', 'r')
+    localStorage.setItem('pitwall_guru_auth', JSON.stringify({
       state: { user: { id: 'u1', email: 'anna@example.com', displayName: 'anna' }, isAuthenticated: true }, version: 0,
     }))
   })

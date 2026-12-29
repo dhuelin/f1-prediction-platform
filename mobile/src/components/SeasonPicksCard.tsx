@@ -22,7 +22,7 @@ function formatLock(iso: string): string {
 
 /**
  * Season picks (#216): the top 3 of both championships, open until the
- * opener's qualifying and scored in every league after the last race.
+ * opener's first qualifying and scored in every league after the last race.
  */
 export default function SeasonPicksCard({ onLoaded }: {
   /** The picks after each load and save; null when loading failed. Must be stable. */

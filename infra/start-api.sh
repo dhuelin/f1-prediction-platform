@@ -12,10 +12,11 @@ set -euo pipefail
 
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 
-STACK_DIR="${STACK_DIR:-/opt/f1predict}"
+STACK_DIR="${STACK_DIR:-/opt/pitwall-guru}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/actuator/health}"
 WAIT_SECONDS="${WAIT_SECONDS:-360}"
 GOOD=.last-good
+PREVIOUS=.previous   # the healthy version before that one; clean-server.sh keeps its image
 
 cd "$STACK_DIR"
 
@@ -54,9 +55,27 @@ start_and_wait() {
   return 1
 }
 
+# Replacing a container deletes its log, so save it first. It can hold personal data:
+# readable by the owner only, deleted after two weeks (clean-server.sh).
+old=$(compose ps -a -q pitwall-api 2>/dev/null || true)
+if [ -n "$old" ]; then
+  saved="logs/pitwall-api-$(date -u +%Y%m%dT%H%M%SZ).log.gz"
+  # Limited, and removed again if it fails: a full disk would stop the database next.
+  (umask 077; mkdir -p logs; docker logs --since 336h --tail 200000 "$old" 2>&1 | gzip > "$saved") \
+    || { rm -f "$saved"; echo "::warning::The log of the old version could not be saved."; }
+fi
+
 if start_and_wait; then
-  mkdir -p "$GOOD"
-  cp docker-compose.yml docker-compose.prod.yml "$GOOD/"
+  # Copied first, so that a failure here never leaves nothing to go back to.
+  rm -rf "$GOOD.new"
+  mkdir "$GOOD.new"
+  cp docker-compose.yml docker-compose.prod.yml "$GOOD.new/"
+  if [ -d "$GOOD" ] && ! cmp -s docker-compose.prod.yml "$GOOD/docker-compose.prod.yml"; then
+    rm -rf "$PREVIOUS"
+    mv "$GOOD" "$PREVIOUS"
+  fi
+  rm -rf "$GOOD"
+  mv "$GOOD.new" "$GOOD"
   exit 0
 fi
 

@@ -5,7 +5,7 @@ plugins {
 }
 
 allprojects {
-    group = 'com.f1predict'
+    group = 'dev.huelin.pitwallguru'
     version = '0.1.0-SNAPSHOT'
 }
 

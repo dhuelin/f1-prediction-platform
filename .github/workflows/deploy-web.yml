@@ -17,12 +17,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
@@ -33,24 +33,22 @@ jobs:
       - name: Build (production)
         working-directory: web
         env:
-          # The API lives under the apex, not api.pitwall.guru.
-          #
-          # .github/deploy/nginx-pitwall.conf has one server block — listen 80,
-          # server_name "pitwall.guru www.pitwall.guru" — and it proxies
-          # /auth|/f1|/predictions|/leagues|/scores|/notifications|/analytics|/ws
-          # to pitwall-api, serving the launch page for everything else.
-          # Verified live: https://pitwall.guru/f1/calendar/current returns 401
-          # from the gateway, so the apex does reach the API.
-          #
-          # api.pitwall.guru is a DNS-only record straight to the VPS, and nginx
-          # has no 443 listener or certificate, so a direct HTTPS request to it is
-          # reset during the TLS handshake. It answers on plain HTTP only. Pointing
-          # the app at https://api.pitwall.guru therefore breaks every API call.
+          # The API lives under the apex: .github/deploy/nginx-pitwall.conf proxies the
+          # API paths to pitwall-api and serves the launch page for everything else.
           VITE_API_BASE_URL: https://pitwall.guru
+          # Where crash reports go (#359); not a secret.
+          VITE_SENTRY_DSN: https://7bd7c1fa3410e0efe10ccc19902951ec@o4512681944743936.ingest.de.sentry.io/4512681957982288
+          # Lets the build upload source maps to Sentry (#359). Without it, crash
+          # reports still arrive but show minified code.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm run build
 
+      # They are for Sentry only, also when the upload failed.
+      - name: Remove source maps
+        run: find web/dist -name '*.map' -delete
+
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

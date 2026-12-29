@@ -1,5 +1,5 @@
-# Test compose override -- image tags substituted by deploy-test.yml, project name f1predict-test
-# Merge: docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml up
+# Test compose override -- image tags substituted by deploy-test.yml, project name pitwall-guru-test
+# Merge: docker compose --project-name pitwall-guru-test -f docker-compose.yml -f docker-compose.test.yml up
 #
 # test.pitwall.guru: the season-simulation test site (docs/SIMULATION.md).
 # The image built from dev, its own database, the "sim" profile (a recorded
@@ -14,15 +14,19 @@
 #   test total   1248m   (production 2048m; 4 GB box plus swap)
 #
 # Always on since the simulation moved here (restart: unless-stopped). Stop it
-# with `docker compose --project-name f1predict-test -f docker-compose.yml
+# with `docker compose --project-name pitwall-guru-test -f docker-compose.yml
 # -f docker-compose.test.yml stop` if production ever needs the memory.
 
 services:
   postgres:
     restart: unless-stopped
     mem_limit: 384m
+    # Docker keeps container logs without a limit unless told otherwise.
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U f1predict"]
+      test: ["CMD-SHELL", "pg_isready -U pitwall_guru"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -32,6 +36,9 @@ services:
     image: IMAGE_PREFIX/pitwall-api:IMAGE_TAG
     restart: unless-stopped
     mem_limit: 768m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     ports:
       - "127.0.0.1:8090:8080"
     environment:
@@ -70,6 +77,9 @@ services:
     image: python:3.12-alpine
     restart: on-failure
     mem_limit: 96m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     depends_on:
       pitwall-api:
         condition: service_healthy

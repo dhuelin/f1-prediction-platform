@@ -1,5 +1,6 @@
 package dev.huelin.pitwallguru.edge;
 
+import dev.huelin.pitwallguru.analytics.controller.RaceTotalsController;
 import dev.huelin.pitwallguru.f1data.controller.CalendarFeedController;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -80,6 +81,8 @@ public class EdgeFilter extends OncePerRequestFilter {
     static boolean requiresAuth(String path) {
         // Calendar apps fetch the lock times without signing in (#394).
         if (path.equals(CalendarFeedController.PATH)) return false;
+        // Asked by the owner's dashboard, with a key instead of an account.
+        if (path.equals(RaceTotalsController.PATH)) return false;
         return PROTECTED_PREFIXES.stream()
             .anyMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/"));
     }

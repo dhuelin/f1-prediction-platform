@@ -149,10 +149,15 @@ export default function ProfileScreen() {
   const deleteForever = async () => {
     setDeleting(true)
     // Asked now: the profile on the phone can be older than the link to Apple.
-    const me = await getMe().catch(() => profile)
+    const me = await getMe().catch(() => null)
     // Signed out meanwhile, for example because the account is already gone.
     if (!useAuthStore.getState().accessToken) return
-    if (!me?.appleLinked) {
+    if (!me) {
+      setDeleting(false)
+      Alert.alert(t('profile.delete'), t('profile.deleteError'))
+      return
+    }
+    if (!me.appleLinked) {
       await erase()
       return
     }

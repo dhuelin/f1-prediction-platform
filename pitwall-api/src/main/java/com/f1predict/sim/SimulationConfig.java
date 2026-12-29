@@ -1,7 +1,7 @@
 package com.f1predict.sim;
 
 import com.f1predict.f1data.client.F1Feed;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

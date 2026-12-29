@@ -1,11 +1,11 @@
 package com.f1predict.analytics.usage;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,7 +14,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -39,7 +39,7 @@ class UsageIntegrationTest {
     private static final String IOS = "PitwallGuru/108 CFNetwork/3826 Darwin/25.0.0";
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -120,6 +120,50 @@ class UsageIntegrationTest {
             .isZero();
         jdbc.update("DELETE FROM users WHERE id = ?", id);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM usage_opt_outs", Integer.class)).isZero();
+    }
+
+    @Test
+    void theFunnelFollowsNewAccountsFromTheirSource() throws Exception {
+        String dora = register("dora");
+        UUID id = jdbc.queryForObject("SELECT id FROM users WHERE username = 'dora'", UUID.class);
+        source(dora, "reddit");
+        source(dora, "discord"); // the first one stays
+        call(post("/leagues").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"Funnel league\",\"visibility\":\"PRIVATE\"}"), dora, WEB)
+            .andExpect(status().is2xxSuccessful());
+        for (String[] p : new String[][] {{"2027-01", "SPRINT"}, {"2027-01", "RACE"}, {"2027-02", "RACE"}}) {
+            jdbc.update("INSERT INTO predictions (user_id, race_id, session_type) VALUES (?, ?, ?)", id, p[0], p[1]);
+        }
+        // An account that isn't new has no sign-up to explain; one whose owner objected isn't followed.
+        String evan = register("evan");
+        jdbc.update("UPDATE users SET created_at = now() - INTERVAL '2 hours' WHERE username = 'evan'");
+        source(evan, "reddit");
+        String finn = register("finn");
+        jdbc.update("INSERT INTO usage_opt_outs SELECT id FROM users WHERE username = 'finn'");
+        source(finn, "reddit");
+
+        UsageReport report = reports.report(today, 7);
+
+        assertThat(report.sources()).containsExactly(
+            new UsageReport.FunnelSource(SignUpSource.REDDIT, new UsageReport.Funnel(1, 1, 1, 1)),
+            new UsageReport.FunnelSource(null, new UsageReport.Funnel(1, 0, 0, 0)));
+        assertThat(report.funnel()).hasSize(UsageReportService.COHORT_WEEKS);
+        call(post("/analytics/source").contentType(MediaType.APPLICATION_JSON).content("{}"), dora, WEB)
+            .andExpect(status().isBadRequest());
+
+        store.purgeBefore(today.plusDays(1));
+        assertThat(store.sources()).isEmpty();
+        source(dora, "x");
+        for (String token : new String[] {dora, evan, finn}) {
+            call(delete("/auth/me"), token, WEB).andExpect(status().isNoContent());
+        }
+        assertThat(store.sources()).isEmpty();
+        jdbc.update("DELETE FROM usage_daily");
+    }
+
+    private void source(String token, String source) throws Exception {
+        call(post("/analytics/source").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"source\":\"%s\"}".formatted(source)), token, WEB).andExpect(status().isNoContent());
     }
 
     /** Renaming an endpoint must not silently stop its feature from being counted. */

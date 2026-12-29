@@ -10,11 +10,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 class RaceCalendarServiceTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void overrideDataSourceProperties(DynamicPropertyRegistry registry) {
@@ -39,13 +39,13 @@ class RaceCalendarServiceTest {
     }
 
     // No outbound calls to OpenF1 and no WebSocket broadcasts from this test.
-    @MockBean
+    @MockitoBean
     OpenF1Client openF1Client;
 
-    @MockBean
+    @MockitoBean
     SimpMessagingTemplate simpMessagingTemplate;
 
-    @MockBean
+    @MockitoBean
     JolpicaClient jolpicaClient;
 
     @Autowired

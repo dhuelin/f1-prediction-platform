@@ -16,7 +16,9 @@ function validate(
   confirmPassword: string,
 ): FieldErrors {
   const errors: FieldErrors = {}
-  if (!displayName.trim()) errors.displayName = 'register.displayNameRequired'
+  const name = displayName.trim()
+  if (!name) errors.displayName = 'register.displayNameRequired'
+  else if (name.length < 3 || name.length > 50) errors.displayName = 'profile.nameLength'
   if (!email) errors.email = 'register.emailRequired'
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'register.emailInvalid'
   if (!password) errors.password = 'register.passwordRequired'
@@ -51,7 +53,7 @@ export function RegisterPage() {
     setFieldErrors({})
     clearError()
     try {
-      await register(email, password, displayName)
+      await register(email, password, displayName.trim())
       navigate(from, {
         replace: true,
         // Lets an invite link join right after sign-in.

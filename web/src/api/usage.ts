@@ -13,6 +13,12 @@ export type UsageFeature =
   | 'LEAGUE_CREATED'
   | 'LEAGUE_JOINED'
 
+export type SignUpSource =
+  | 'INVITE' | 'SITE' | 'REDDIT' | 'DISCORD' | 'INSTAGRAM' | 'TIKTOK' | 'YOUTUBE' | 'X' | 'OTHER'
+
+/** How far new accounts got (#393); inLeague leaves out the global league, predictedMore is two races or more. */
+export interface Funnel { signUps: number; predicted: number; inLeague: number; predictedMore: number }
+
 /** GET /analytics/usage (#351). Days are UTC dates, "2027-03-14". */
 export interface UsageReport {
   accounts: number
@@ -23,6 +29,9 @@ export interface UsageReport {
   features: { metric: UsageFeature; uses: PeopleByPlatform }[]
   /** `returned`: active again in week 1 to 4 after signing up; null = not known (yet). */
   cohorts: { week: string; signUps: number; returned: (number | null)[] }[]
+  funnel: { week: string; funnel: Funnel }[]
+  /** The same accounts by where they came from, null where that isn't known. */
+  sources: { source: SignUpSource | null; funnel: Funnel }[]
 }
 
 /** Owner only: 403 for everyone whose id is not in PITWALL_ADMINS. */

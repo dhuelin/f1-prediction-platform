@@ -29,6 +29,9 @@ public interface AuthDirectory {
     /** The account's email address (normalised, lower case), empty once it has been deleted. */
     Optional<String> email(UUID userId);
 
+    /** Replaces an offensive name with a made-up one; the app asks for a new one (#387). Returns it. */
+    String resetUsername(UUID userId);
+
     /** Every account's id, for adding all players to the global league (#316). */
     List<UUID> allUserIds();
 

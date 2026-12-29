@@ -5,9 +5,9 @@ import com.f1predict.league.api.LeagueScoringConfig;
 import com.f1predict.scoring.dto.LeagueMemberData;
 import com.f1predict.scoring.dto.OffsetTier;
 import com.f1predict.scoring.dto.ScoringConfigData;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -38,7 +38,7 @@ public class LeagueLookup {
 
     public List<LeagueMemberData> getMembers(UUID leagueId) {
         return leagues.getMembers(leagueId).stream()
-            .map(m -> new LeagueMemberData(m.userId(), m.catchUpPoints()))
+            .map(m -> new LeagueMemberData(m.userId(), m.catchUpPoints(), m.joinedAt()))
             .toList();
     }
 

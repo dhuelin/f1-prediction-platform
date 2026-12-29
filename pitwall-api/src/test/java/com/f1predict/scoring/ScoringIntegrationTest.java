@@ -9,13 +9,13 @@ import com.f1predict.scoring.service.ScoringOrchestrator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ScoringIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -49,7 +49,7 @@ class ScoringIntegrationTest {
     @Autowired RaceScoreRepository raceScoreRepository;
     @Autowired LeagueStandingRepository standingRepository;
     // These tests use made-up league ids; access rules are stubbed per test.
-    @MockBean com.f1predict.scoring.internal.LeagueLookup leagueLookup;
+    @MockitoBean com.f1predict.scoring.internal.LeagueLookup leagueLookup;
 
     // We test the scoring engines directly rather than via the full orchestrator
     // (which requires live Prediction/League services) — unit tests cover the engines.
@@ -164,6 +164,19 @@ class ScoringIntegrationTest {
             .andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[?(@.leagueId == '" + leagueId + "')].totalPoints").value(35))
             .andExpect(jsonPath("$[?(@.leagueId == '" + league2 + "')].topNPoints").value(20));
+    }
+
+    @Test
+    void myLeagueTotals_onePerLeague_withTheSizeOfEachTable() throws Exception {
+        UUID league2 = UUID.randomUUID();
+        standingRepository.saveAll(List.of(
+            standing(userId1, leagueId, 40, 2), standing(userId2, leagueId, 50, 1), standing(userId1, league2, 7, 1)));
+
+        mockMvc.perform(get("/scores/me/leagues").header("X-User-Id", userId1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[?(@.leagueId == '" + leagueId + "' && @.totalPoints == 40 && @.rank == 2 && @.players == 2)]").isNotEmpty())
+            .andExpect(jsonPath("$[?(@.leagueId == '" + league2 + "' && @.totalPoints == 7 && @.players == 1)]").isNotEmpty());
     }
 
     @Test

@@ -4,6 +4,7 @@ import { Alert, Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import type { LinkingOptions } from '@react-navigation/native'
 import apiClient from '@/api/client'
+import { notificationData } from '@/notifications/data'
 import en from '@/i18n/locales/en.json'
 import type { AppTabParamList } from '@/navigation/AppNavigator'
 
@@ -76,11 +77,11 @@ async function registerDeviceToken(token: Notifications.DevicePushToken): Promis
 const PUSH_ASKED_KEY = 'push_prompt_asked'
 
 /**
- * Asks once, right after the first saved prediction, when a reminder makes
+ * Asks once, right after the first saved prediction or season picks, when a reminder makes
  * sense to the user: our own short question first, then the system prompt
  * (which iOS shows only once). "Not now" leaves it for Profile and settings.
  */
-export async function askForPushAfterPrediction(text: { title: string; body: string; yes: string; no: string }): Promise<void> {
+export async function askForPushAfterPicks(text: { title: string; body: string; yes: string; no: string }): Promise<void> {
   try {
     const { status, canAskAgain } = await Notifications.getPermissionsAsync()
     // Android reports 'denied' (canAskAgain) before the first prompt; iOS 'undetermined'.
@@ -136,7 +137,7 @@ async function ensureAndroidChannels(): Promise<void> {
 /**
  * Registers the device token with the backend when pushes are allowed.
  * Runs after sign-in and on every start without asking: the system prompt
- * comes only with `ask`, after the first saved prediction (askForPushAfterPrediction).
+ * comes only with `ask`, after the first saved picks (askForPushAfterPicks).
  */
 export async function registerForPushNotifications({ ask = false }: { ask?: boolean } = {}): Promise<void> {
   // Android 13+ shows the permission prompt only once a channel exists.
@@ -192,12 +193,20 @@ export function handleNotificationResponse(
   response: Notifications.NotificationResponse,
   navigate: (screen: string, params?: Record<string, unknown>) => void,
 ): void {
-  const data = response.notification.request.content.data as Record<string, string> | undefined
+  const data = notificationData(response)
   if (!data) return
 
   switch (data.type) {
     case 'PREDICTION_REMINDER':
-      navigate('Predict', { screen: 'PredictHome' })
+      // `at` makes a second reminder a new request, even for the same session.
+      navigate('Predict', {
+        screen: 'PredictHome',
+        params: {
+          session: data.sessionType === 'SPRINT' ? 'SPRINT' : 'RACE',
+          raceId: data.raceId,
+          at: response.notification.date,
+        },
+      })
       break
     case 'RESULTS_PUBLISHED':
     case 'SCORE_AMENDED':

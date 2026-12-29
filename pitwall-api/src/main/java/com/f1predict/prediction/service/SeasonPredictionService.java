@@ -17,7 +17,9 @@ import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** Season-long championship picks (#216). */
 @Service
@@ -34,13 +36,17 @@ public class SeasonPredictionService implements SeasonPicksDirectory {
     }
 
     /**
-     * The opener's qualifying; when that can't be read, the season's first
-     * qualifying or race time, so picks never stay open into the season.
+     * The opener's first qualifying: sprint qualifying when it is a sprint weekend,
+     * so nobody picks after seeing the sprint (#412). When that can't be read, the
+     * season's first qualifying or race time, so picks never stay open into the season.
      */
     @Override
     public Instant lockTime(int season) {
-        Instant opener = f1Data.getPredictionDeadline(openerOf(season), "RACE");
-        return opener != null ? opener : f1Data.firstSessionOfSeason(season);
+        return Stream.of("SPRINT", "RACE")
+            .map(session -> f1Data.getPredictionDeadline(openerOf(season), session))
+            .filter(Objects::nonNull)
+            .min(Instant::compareTo)
+            .orElseGet(() -> f1Data.firstSessionOfSeason(season));
     }
 
     /** Race ids are "<season>-<round>", round two digits ("2027-01"). */
@@ -115,7 +121,7 @@ public class SeasonPredictionService implements SeasonPicksDirectory {
     }
 
     /**
-     * Locked from the opener's qualifying on. While that time is unknown, a past
+     * Locked from the opener's first qualifying on. While that time is unknown, a past
      * season is locked and this or next season is open (fail open, like race picks).
      */
     private boolean isLocked(int season, Instant lockedAt) {

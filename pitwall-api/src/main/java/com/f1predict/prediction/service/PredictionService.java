@@ -6,6 +6,7 @@ import com.f1predict.scoring.api.ScoringDirectory;
 import com.f1predict.prediction.dto.BonusBetRequest;
 import com.f1predict.prediction.dto.BonusBetResponse;
 import com.f1predict.prediction.dto.InternalPredictionResponse;
+import com.f1predict.prediction.dto.MyPrediction;
 import com.f1predict.prediction.dto.PredictionResponse;
 import com.f1predict.prediction.dto.SubmitPredictionRequest;
 import com.f1predict.prediction.model.BonusBet;
@@ -18,11 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 @Service
@@ -184,6 +189,30 @@ public class PredictionService implements PredictionDirectory {
             .map(this::toResponse);
     }
 
+    /** The user's race and sprint predictions of a season, in calendar order. */
+    @Transactional(readOnly = true)
+    public List<MyPrediction> predictionsOfSeason(UUID userId, int season) {
+        // Race ids are "2026-07": season and two-digit round.
+        List<Prediction> predictions = predictionRepository.findByUserIdAndRaceIdStartingWith(userId, season + "-");
+        if (predictions.isEmpty()) return List.of();
+        var finishes = f1DataClient.finishPositions(season);
+        return predictions.stream()
+            .sorted(Comparator.comparing(Prediction::getRaceId).thenComparing(Prediction::getSessionType))
+            .map(p -> {
+                List<String> picks = p.getEntries().stream().map(PredictionEntry::getDriverCode).toList();
+                return new MyPrediction(p.getRaceId(), p.getSessionType(), picks,
+                    exactPicks(picks, finishes.get(new F1DataClient.SessionKey(p.getRaceId(), p.getSessionType()))));
+            })
+            .toList();
+    }
+
+    private static Integer exactPicks(List<String> picks, Map<String, Integer> finish) {
+        if (finish == null) return null;
+        return (int) IntStream.range(0, picks.size())
+            .filter(i -> Integer.valueOf(i + 1).equals(finish.get(picks.get(i))))
+            .count();
+    }
+
     // #160 — Retrieve a user's bonus bets for a race
     public List<BonusBetResponse> getBets(UUID userId, String raceId, String sessionType) {
         return predictionRepository.findByUserIdAndRaceIdAndSessionType(userId, raceId, sessionType)
@@ -197,6 +226,14 @@ public class PredictionService implements PredictionDirectory {
     @Transactional(readOnly = true)
     public Set<UUID> usersWithPrediction(String raceId, String sessionType) {
         return Set.copyOf(predictionRepository.findUserIdsByRaceIdAndSessionType(raceId, sessionType));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Integer> countRacesPredicted(Collection<UUID> userIds) {
+        if (userIds.isEmpty()) return Map.of();
+        return predictionRepository.countRacesByUserIdIn(userIds).stream()
+            .collect(Collectors.toMap(row -> (UUID) row[0], row -> ((Number) row[1]).intValue()));
     }
 
     @Override
@@ -223,8 +260,9 @@ public class PredictionService implements PredictionDirectory {
 
     @Override
     @Transactional(readOnly = true)
-    public List<InternalPredictionResponse> getPredictions(String raceId, String sessionType) {
-        return predictionRepository.findByRaceIdAndSessionType(raceId, sessionType)
+    public List<InternalPredictionResponse> getPredictions(String raceId, String sessionType,
+                                                           java.util.Collection<UUID> userIds) {
+        return predictionRepository.findByRaceIdAndSessionTypeAndUserIdIn(raceId, sessionType, userIds)
             .stream()
             .map(PredictionService::toInternal)
             .toList();
@@ -242,7 +280,7 @@ public class PredictionService implements PredictionDirectory {
                 p.getUserId(),
                 p.getSessionType(),
                 p.getEntries().stream()
-                    .sorted(java.util.Comparator.comparingInt(PredictionEntry::getPosition))
+                    .sorted(Comparator.comparingInt(PredictionEntry::getPosition))
                     .map(PredictionEntry::getDriverCode)
                     .toList(),
                 p.getBonusBets().stream()
@@ -270,7 +308,7 @@ public class PredictionService implements PredictionDirectory {
 
     private PredictionResponse toResponse(Prediction prediction) {
         List<String> driverCodes = prediction.getEntries().stream()
-            .sorted(java.util.Comparator.comparingInt(PredictionEntry::getPosition))
+            .sorted(Comparator.comparingInt(PredictionEntry::getPosition))
             .map(PredictionEntry::getDriverCode)
             .toList();
         return new PredictionResponse(

@@ -30,10 +30,10 @@ export default defineConfig({
   plugins: [
     react(),
     uploadSourceMaps && sentryVitePlugin({
-      org: process.env.SENTRY_ORG,
+      org: 'moonwise-labs',
       project: 'pitwall-web',
       telemetry: false,
-      release: { create: false, inject: false, setCommits: false },
+      release: { create: false, finalize: false, inject: false, setCommits: false },
       errorHandler: (error) => console.warn(`::warning::Source maps were not uploaded to Sentry: ${error.message}`),
     }),
   ],

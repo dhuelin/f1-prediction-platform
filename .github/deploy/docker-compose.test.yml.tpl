@@ -21,6 +21,10 @@ services:
   postgres:
     restart: unless-stopped
     mem_limit: 384m
+    # Docker keeps container logs without a limit unless told otherwise.
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U f1predict"]
       interval: 10s
@@ -32,6 +36,9 @@ services:
     image: IMAGE_PREFIX/pitwall-api:IMAGE_TAG
     restart: unless-stopped
     mem_limit: 768m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     ports:
       - "127.0.0.1:8090:8080"
     environment:
@@ -61,6 +68,7 @@ services:
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
       MAIL_FROM: "${MAIL_FROM:-Pitwall Guru <no-reply@pitwall.guru>}"
+      SUPPORT_EMAIL: "${SUPPORT_EMAIL:-support@pitwall.guru}"
       APP_WEB_BASE_URL: "https://test.pitwall.guru"
 
   # Bot players (tools/sim/bots.py): sign up, fill "Sim League A".."C" and
@@ -69,6 +77,9 @@ services:
     image: python:3.12-alpine
     restart: on-failure
     mem_limit: 96m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     depends_on:
       pitwall-api:
         condition: service_healthy

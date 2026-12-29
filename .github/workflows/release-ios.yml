@@ -30,7 +30,7 @@ jobs:
       workspace: ios/PitwallGuru.xcworkspace
       scheme: PitwallGuru
       team-id: P46W22T3X8
-      node-version: '22'
+      node-version: '24'
       node-cache-dependency-path: mobile/package-lock.json
       # Build numbers = run number + 100, clear of the hand-made builds 1 and 2.
       build-number-offset: 100
@@ -49,6 +49,9 @@ jobs:
         node -e "const e=require('./eas.json').build.production.env; console.log(Object.entries(e).map(([k,v])=>k+'='+v).join('\n'))" > .env
         # Shown in the app's debug mode (#350).
         echo "EXPO_PUBLIC_COMMIT=$(git rev-parse --short HEAD)" >> .env
+        # Only builds from a version tag go to the stores; the others can switch to the
+        # test season in debug mode (#388).
+        [ "$GITHUB_REF_TYPE" = tag ] || echo "EXPO_PUBLIC_INTERNAL_BUILD=1" >> .env
         npx expo prebuild --platform ios --clean --no-install
         # Source maps and debug symbols go to Sentry during the archive (#359).
         # A failed upload must not fail the build; without the token there is none.

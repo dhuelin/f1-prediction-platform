@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Race } from '@/api/types'
+import { AddToCalendar } from '@/components/AddToCalendar'
 import { Icon } from '@/components/ui/Icon'
 import { useT, type MessageId } from '@/i18n'
 import { formatDateTime } from '@/lib/dates'
@@ -64,6 +65,7 @@ export function WeekendSchedule({ race }: { race: Race }) {
           )
         })}
       </ol>
+      <AddToCalendar />
     </section>
   )
 }

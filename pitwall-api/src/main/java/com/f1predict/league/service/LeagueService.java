@@ -16,6 +16,8 @@ import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.LeagueMemberRepository;
 import com.f1predict.league.repository.LeagueRepository;
 import com.f1predict.league.repository.ScoringConfigRepository;
+import com.f1predict.names.NameFilter;
+import com.f1predict.names.NeutralNames;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -48,7 +50,7 @@ public class LeagueService implements LeagueDirectory {
     @Value("${pitwall.founding-cutoff:2027-03-12T00:00:00Z}")
     private Instant foundingCutoff = Instant.parse("2027-03-12T00:00:00Z");
 
-    /** The app's clock (the sim moves it), for a new league's first season (#298). Field-injected like foundingCutoff. */
+    /** The app's clock (the sim moves it), for a new league's first season (#298) and when members join (#412). Field-injected like foundingCutoff. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private java.time.Clock clock = java.time.Clock.systemUTC();
 
@@ -68,6 +70,7 @@ public class LeagueService implements LeagueDirectory {
 
     @Transactional
     public LeagueResponse createLeague(UUID adminUserId, CreateLeagueRequest req) {
+        NameFilter.check(req.name());
         if (leagueRepository.findByName(req.name()).isPresent()) {
             throw new IllegalStateException("League name already taken");
         }
@@ -92,6 +95,7 @@ public class LeagueService implements LeagueDirectory {
         LeagueMember member = new LeagueMember();
         member.setLeagueId(saved.getId());
         member.setUserId(adminUserId);
+        member.setJoinedAt(clock.instant());
         memberRepository.save(member);
 
         // Default scoring config
@@ -108,6 +112,9 @@ public class LeagueService implements LeagueDirectory {
                 "{\"fastestLap\":false,\"dnfDsqDns\":false,\"scDeployed\":false,\"scCount\":false}");
         }
         configRepository.save(config);
+
+        // Like anyone who joins: in the league's table at once (#379).
+        events.publishEvent(new LeagueMemberJoinedEvent(saved.getId(), adminUserId, 0));
 
         return toResponse(saved, adminUserId, 1L);
     }
@@ -133,6 +140,7 @@ public class LeagueService implements LeagueDirectory {
         member.setLeagueId(leagueId);
         member.setUserId(userId);
         member.setCatchUpPoints(catchUpPoints);
+        member.setJoinedAt(clock.instant());
         memberRepository.save(member);
         events.publishEvent(new LeagueMemberJoinedEvent(leagueId, userId, catchUpPoints));
 
@@ -478,7 +486,7 @@ public class LeagueService implements LeagueDirectory {
     @Override
     public List<LeagueMemberSnapshot> getMembers(UUID leagueId) {
         return memberRepository.findByLeagueId(leagueId).stream()
-            .map(m -> new LeagueMemberSnapshot(m.getUserId(), m.getCatchUpPoints()))
+            .map(m -> new LeagueMemberSnapshot(m.getUserId(), m.getCatchUpPoints(), m.getJoinedAt()))
             .toList();
     }
 
@@ -488,6 +496,11 @@ public class LeagueService implements LeagueDirectory {
         return memberRepository.findByUserIdIn(userIds).stream()
             .map(LeagueMember::getLeagueId)
             .collect(Collectors.toSet());
+    }
+
+    @Override
+    public java.util.Set<UUID> usersInOwnLeague(java.util.Collection<UUID> userIds) {
+        return userIds.isEmpty() ? java.util.Set.of() : memberRepository.findUserIdsInOwnLeague(userIds);
     }
 
     @Override
@@ -505,5 +518,20 @@ public class LeagueService implements LeagueDirectory {
                 c.getMaxStakePerBet(),
                 c.isSeasonPicksEnabled(),
                 c.getSeasonPickPoints()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> getName(UUID leagueId) {
+        return leagueRepository.findById(leagueId).map(League::getName);
+    }
+
+    @Override
+    @Transactional
+    public String resetName(UUID leagueId) {
+        League league = leagueRepository.findById(leagueId).orElseThrow(() -> new NoSuchElementException("League not found"));
+        if (league.isGlobal()) throw new NoSuchElementException("The global league keeps its name");
+        league.setName(NeutralNames.next("League", name -> leagueRepository.findByName(name).isPresent()));
+        return leagueRepository.save(league).getName();
     }
 }

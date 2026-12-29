@@ -9,6 +9,8 @@ export interface User {
   id: string
   email: string
   username: string
+  /** False while the server made the name up: the app asks for one (#380). Missing from older servers. */
+  usernameChosen?: boolean
   emailVerified: boolean
   createdAt: string
 }
@@ -60,8 +62,8 @@ export interface Race {
   city: string
   /** ISO-8601 date string of race start */
   raceDateTime: string
-  /** ISO-8601 date string — predictions lock at qualifying start */
-  qualifyingDateTime: string
+  /** ISO-8601 date string — predictions lock at qualifying start; null while unknown */
+  qualifyingDateTime: string | null
   round: number
   season: number
   status: RaceStatus
@@ -107,6 +109,24 @@ export interface Prediction {
   /** True once the qualifying deadline has passed; the prediction is read-only. */
   locked: boolean
   rankedDriverCodes: string[]
+}
+
+/** GET /predictions/mine: one of the user's predictions of a season (#410). */
+export interface MyPrediction {
+  raceId: string
+  sessionType: SessionType
+  rankedDriverCodes: string[]
+  /** Picks that finished exactly where they were put; null while there is no result. */
+  exact: number | null
+}
+
+/** GET /scores/me/leagues: the user's row in one league's table (#410). */
+export interface MyLeagueTotal {
+  leagueId: string
+  totalPoints: number
+  rank: number
+  /** Rows in the table. */
+  players: number
 }
 
 /** POST|PUT /predictions/{raceId} */
@@ -240,7 +260,7 @@ export interface SeasonPicks {
   drivers: string[]
   /** Constructor names, champion first; empty before the first save. */
   constructors: string[]
-  /** The opener's qualifying; null while the calendar isn't known. */
+  /** The opener's first qualifying; null while the calendar isn't known. */
   lockedAt: string | null
   locked: boolean
   updatedAt: string | null

@@ -6,6 +6,7 @@ import com.f1predict.scoring.dto.BetData;
 import com.f1predict.scoring.dto.PredictionData;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +34,13 @@ public class PredictionLookup {
 
     public List<PredictionData> getPredictions(String raceId, String sessionType) {
         return predictions.getLockedPredictions(raceId, sessionType).stream()
+            .map(PredictionLookup::toData)
+            .toList();
+    }
+
+    /** These players' predictions, for a league that is watching live. */
+    public List<PredictionData> getPredictions(String raceId, String sessionType, Collection<UUID> userIds) {
+        return predictions.getPredictions(raceId, sessionType, userIds).stream()
             .map(PredictionLookup::toData)
             .toList();
     }

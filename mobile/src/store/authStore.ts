@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import * as SecureStore from 'expo-secure-store'
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY } from '@/api/client'
 import { apiBaseUrl } from '@/lib/server'
+import { usePendingInvite } from '@/lib/pendingInvite'
 import type { User } from '@/api/types'
 
 interface AuthState {
@@ -51,8 +52,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   signIn: async (accessToken, refreshToken) => {
     await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken)
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken)
-    const { getMe } = await import('@/api/auth')
+    const { getMe, reportInvited } = await import('@/api/auth')
     const user = await getMe()
+    if (usePendingInvite.getState().code) reportInvited()
     rememberUser(user)
     set({ user, accessToken, accountDeleted: false })
     // Register for push after login — non-blocking; imported lazily to avoid circular dep
@@ -113,7 +115,9 @@ export const useAuthStore = create<AuthState>((set) => ({
         // that is still here only couldn't be checked: start with what is known, and
         // the screens show that they can't load.
         const stored = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)
-        const user = stored ? await rememberedUser() : null
+        const known = stored ? await rememberedUser() : null
+        // Asking for a name (#380) needs the server too; it waits for the next start.
+        const user = known && { ...known, usernameChosen: undefined }
         set({ accessToken: user ? token : null, user, isLoading: false })
       }
     } else {

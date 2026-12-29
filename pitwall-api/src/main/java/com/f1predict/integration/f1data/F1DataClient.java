@@ -1,5 +1,6 @@
 package com.f1predict.integration.f1data;
 
+import com.f1predict.common.events.RaceResultFinalEvent;
 import com.f1predict.f1data.model.Race;
 import com.f1predict.f1data.model.RaceResult;
 import com.f1predict.f1data.model.Session;
@@ -15,6 +16,7 @@ import com.f1predict.f1data.service.Seasons;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -25,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The prediction and scoring domains' view of the F1 data domain.
@@ -116,6 +119,103 @@ public class F1DataClient {
         }
     }
 
+    /** A finished race or sprint as it is stored now, ready to score. */
+    public record FinishedSession(UUID id, int resultsVersion,
+                                  List<RaceResultFinalEvent.DriverResult> results,
+                                  String fastestLapDriver, int safetyCars) {}
+
+    /** A race session by race id, race name and type ("RACE" or "SPRINT"). */
+    public record SessionRef(String raceId, String raceName, String sessionType) {
+        private static SessionRef of(Session s) {
+            return new SessionRef(s.getRace().getId(), s.getRace().getRaceName(), s.getSessionType().name());
+        }
+    }
+
+    /**
+     * The stored results of a race or sprint that is over; empty while it isn't.
+     * Unlike most methods here it throws when F1 data cannot be read: scoring must
+     * then be tried again, not run on nothing.
+     */
+    @Transactional(readOnly = true)
+    public Optional<FinishedSession> finishedSession(String raceId, String sessionType) {
+        Session.SessionType type = Session.SessionType.valueOf(sessionType);
+        // The version is read before the results, so results that change in between are scored again.
+        return sessionRepository.findByRaceIdAndSessionType(raceId, type).stream()
+            .filter(Session::isCompleted)
+            .findFirst()
+            .map(s -> {
+                String fastestLap = null;
+                List<RaceResultFinalEvent.DriverResult> results = new ArrayList<>();
+                for (RaceResult r : raceResultRepository.findByRaceIdAndSessionType(raceId, type)) {
+                    if (r.isFastestLap()) fastestLap = r.getDriverCode();
+                    results.add(new RaceResultFinalEvent.DriverResult(r.getDriverCode(),
+                        r.getFinishPosition() != null ? r.getFinishPosition() : 0,
+                        RaceResultFinalEvent.DriverStatus.valueOf(r.getStatus().name())));
+                }
+                return new FinishedSession(s.getId(), s.getResultsVersion(), results, fastestLap,
+                    s.safetyCarsOrUnknown());
+            });
+    }
+
+    /**
+     * What a scoring run needs to know beyond the results: when picks closed, the owner's
+     * ruling, when the session was over (null when not known) and whether it was scored before.
+     */
+    public record ScoringTerms(Instant deadline, Session.Ruling ruling, Instant completedAt, boolean scoredBefore) {}
+
+    /**
+     * The same answers as getPredictionDeadline and getRuling, but it throws when F1
+     * data cannot be read: a wrong guess here would be marked as scored for good.
+     */
+    @Transactional(readOnly = true)
+    public ScoringTerms scoringTerms(String raceId, String sessionType) {
+        Instant deadline = null;
+        if ("SPRINT".equals(sessionType)) {
+            deadline = sessionRepository.findByRaceIdAndSessionType(raceId, Session.SessionType.SPRINT_SHOOTOUT)
+                .stream().map(Session::getScheduledAt).min(Instant::compareTo).orElse(null);
+        }
+        if (deadline == null) {
+            deadline = raceRepository.findById(raceId).map(Race::getQualifyingDeadline).orElse(null);
+        }
+        Session session = sessionRepository
+            .findByRaceIdAndSessionType(raceId, Session.SessionType.valueOf(sessionType)).stream()
+            .findFirst().orElse(null);
+        if (session == null) return new ScoringTerms(deadline, Session.Ruling.NORMAL, null, false);
+        return new ScoringTerms(deadline, session.getRuling(), session.getCompletedAt(), session.getScoredVersion() > 0);
+    }
+
+    /** Records that these results are scored in every league. */
+    public void markScored(FinishedSession session) {
+        sessionRepository.markScored(session.id(), session.resultsVersion());
+    }
+
+    /** Races and sprints that are over but not completely scored, oldest first. */
+    public List<SessionRef> unscoredSessions() {
+        return sessionRepository.findUnscored().stream().map(SessionRef::of).toList();
+    }
+
+    /** Races and sprints that started in this period and have no complete scores, with or without results. */
+    public List<SessionRef> sessionsWithoutScores(Instant from, Instant to) {
+        return sessionRepository.findWithoutScores(from, to).stream().map(SessionRef::of).toList();
+    }
+
+    /** Grands Prix that start in this period, without cancelled ones. */
+    public List<SessionRef> racesStartingBetween(Instant from, Instant to) {
+        return sessionRepository.findStarting(Session.SessionType.RACE, from, to).stream()
+            .filter(s -> s.getRuling() != Session.Ruling.CANCELLED)
+            .map(SessionRef::of).toList();
+    }
+
+    /** "Bahrain Grand Prix"; empty when the race is unknown or cannot be read. */
+    public Optional<String> raceName(String raceId) {
+        try {
+            return raceRepository.findById(raceId).map(Race::getRaceName);
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for the race name. raceId={}", raceId, e);
+            return Optional.empty();
+        }
+    }
+
     /** Codes of the classified drivers in finishing order; empty without a result or when F1 data cannot be read. */
     public List<String> classifiedDrivers(String raceId, String sessionType) {
         try {
@@ -127,6 +227,30 @@ public class F1DataClient {
         } catch (RuntimeException e) {
             log.warn("F1 data unavailable for the result. raceId={}", raceId, e);
             return List.of();
+        }
+    }
+
+    /** A race or sprint ("RACE" or "SPRINT") of a race id. */
+    public record SessionKey(String raceId, String sessionType) {}
+
+    /**
+     * Finishing position by driver code for every session of the season that has a
+     * result; only classified drivers. Empty when F1 data cannot be read.
+     */
+    public Map<SessionKey, Map<String, Integer>> finishPositions(int season) {
+        try {
+            Map<SessionKey, Map<String, Integer>> sessions = new HashMap<>();
+            for (RaceResult r : raceResultRepository.findByRace_Season(season)) {
+                Map<String, Integer> finish = sessions.computeIfAbsent(
+                    new SessionKey(r.getRace().getId(), r.getSessionType().name()), k -> new HashMap<>());
+                if (r.getStatus() == RaceResult.DriverStatus.CLASSIFIED && r.getFinishPosition() != null) {
+                    finish.put(r.getDriverCode(), r.getFinishPosition());
+                }
+            }
+            return sessions;
+        } catch (RuntimeException e) {
+            log.warn("F1 data unavailable for the {} results", season, e);
+            return Map.of();
         }
     }
 

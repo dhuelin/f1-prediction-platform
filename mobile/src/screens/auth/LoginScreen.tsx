@@ -17,6 +17,7 @@ import type { AuthStackParamList } from '@/navigation/AuthNavigator'
 import { useT } from '@/i18n'
 import { haptics } from '@/lib/haptics'
 import { usePendingInvite } from '@/lib/pendingInvite'
+import LegalLinks from '@/components/LegalLinks'
 import VersionLine from '@/debug/VersionLine'
 import { useServerStore } from '@/lib/server'
 
@@ -230,6 +231,8 @@ export default function LoginScreen({ navigation }: Props) {
         </Text>
       </TouchableOpacity>
 
+      <LegalLinks />
+
       <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
         {t('common.disclaimer')}
       </Text>
@@ -250,7 +253,7 @@ const styles = StyleSheet.create({
   header: { marginBottom: 28, marginTop: 56 },
   wordmark: { marginTop: 16 },
   subtitle: { fontSize: 17, marginTop: 12 },
-  disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 32 },
+  disclaimer: { fontSize: 12, textAlign: 'center', marginTop: 16 },
   version: { fontSize: 12, textAlign: 'center', marginTop: 12, paddingVertical: 4 },
   notice: {
     flexDirection: 'row',

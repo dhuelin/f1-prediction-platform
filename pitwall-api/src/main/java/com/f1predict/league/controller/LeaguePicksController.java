@@ -81,7 +81,8 @@ public class LeaguePicksController {
 
         // Like scoring, ignore a prediction changed after the deadline (possible only
         // while the deadline couldn't be read): it never counted, so don't show it.
-        Map<UUID, InternalPredictionResponse> byUser = predictions.getPredictions(raceId, session).stream()
+        Map<UUID, InternalPredictionResponse> byUser = predictions
+            .getPredictions(raceId, session, members.stream().map(LeagueMemberResponse::userId).toList()).stream()
             .filter(p -> p.updatedAt() == null || !p.updatedAt().isAfter(deadline))
             .collect(Collectors.toMap(InternalPredictionResponse::userId, Function.identity(), (a, b) -> a));
         Map<UUID, ScoringDirectory.RacePoints> points = scoring.getRacePoints(leagueId, raceId, session);

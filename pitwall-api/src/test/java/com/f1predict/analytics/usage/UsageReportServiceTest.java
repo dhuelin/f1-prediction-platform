@@ -48,6 +48,32 @@ class UsageReportServiceTest {
     }
 
     @Test
+    void funnelCountsEachStepOnItsOwnPerWeekAndSource() {
+        UUID cat = UUID.randomUUID();
+        Map<UUID, Integer> races = Map.of(ann, 1, ben, 3);
+        Set<UUID> inLeague = Set.of(ben, cat);
+
+        var weeks = UsageReportService.funnelWeeks(MONDAY, MONDAY.plusDays(9),
+            Map.of(ann, MONDAY, ben, MONDAY.plusDays(6), cat, MONDAY.plusDays(7)), races, inLeague);
+        var sources = UsageReportService.funnelSources(Set.of(ann, ben, cat),
+            Map.of(cat, SignUpSource.REDDIT), races, inLeague);
+
+        assertThat(weeks).containsExactly(
+            new UsageReport.FunnelWeek(MONDAY, new UsageReport.Funnel(2, 2, 1, 1)),
+            new UsageReport.FunnelWeek(MONDAY.plusWeeks(1), new UsageReport.Funnel(1, 0, 1, 0)));
+        // Unknown comes last, however many there are.
+        assertThat(sources).containsExactly(
+            new UsageReport.FunnelSource(SignUpSource.REDDIT, new UsageReport.Funnel(1, 0, 1, 0)),
+            new UsageReport.FunnelSource(null, new UsageReport.Funnel(2, 2, 1, 1)));
+    }
+
+    @Test
+    void aSourceThatIsNotOnTheListIsOther() {
+        assertThat(SignUpSource.of("reddit")).isEqualTo(SignUpSource.REDDIT);
+        assertThat(SignUpSource.of("my-name@example.com")).isEqualTo(SignUpSource.OTHER);
+    }
+
+    @Test
     void platformComesFromTheUserAgent() {
         assertThat(Platform.of("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)")).isEqualTo(Platform.WEB);
         assertThat(Platform.of("PitwallGuru/108 CFNetwork/3826.500.131 Darwin/25.0.0")).isEqualTo(Platform.IOS);

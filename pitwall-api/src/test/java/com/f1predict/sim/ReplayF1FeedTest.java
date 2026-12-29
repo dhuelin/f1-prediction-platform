@@ -1,7 +1,7 @@
 package com.f1predict.sim;
 
 import com.f1predict.f1data.model.Session;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 

@@ -1,6 +1,7 @@
 package dev.huelin.pitwallguru.auth.controller;
 
 import dev.huelin.pitwallguru.auth.dto.AuthResponse;
+import dev.huelin.pitwallguru.auth.dto.DeleteAccountRequest;
 import dev.huelin.pitwallguru.auth.dto.ForgotPasswordRequest;
 import dev.huelin.pitwallguru.auth.dto.LoginRequest;
 import dev.huelin.pitwallguru.auth.dto.OAuthCallbackRequest;
@@ -10,6 +11,7 @@ import dev.huelin.pitwallguru.auth.dto.ResetPasswordRequest;
 import dev.huelin.pitwallguru.auth.dto.UserProfileResponse;
 import dev.huelin.pitwallguru.auth.exception.InvalidTokenException;
 import dev.huelin.pitwallguru.auth.model.OAuthAccount;
+import dev.huelin.pitwallguru.auth.service.AppleRevoker;
 import dev.huelin.pitwallguru.auth.service.AppleTokenVerifier;
 import dev.huelin.pitwallguru.auth.service.AuthService;
 import dev.huelin.pitwallguru.auth.service.GoogleTokenVerifier;
@@ -22,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -31,18 +34,21 @@ public class AuthController {
     private final AuthService authService;
     private final GoogleTokenVerifier googleTokenVerifier;
     private final AppleTokenVerifier appleTokenVerifier;
+    private final AppleRevoker appleRevoker;
     private final OAuth2Service oauth2Service;
     private final LoginThrottle loginThrottle;
 
     public AuthController(AuthService authService,
                           GoogleTokenVerifier googleTokenVerifier,
                           AppleTokenVerifier appleTokenVerifier,
+                          AppleRevoker appleRevoker,
                           OAuth2Service oauth2Service,
                           LoginThrottle loginThrottle) {
         this.loginThrottle = loginThrottle;
         this.authService = authService;
         this.googleTokenVerifier = googleTokenVerifier;
         this.appleTokenVerifier = appleTokenVerifier;
+        this.appleRevoker = appleRevoker;
         this.oauth2Service = oauth2Service;
     }
 
@@ -119,8 +125,13 @@ public class AuthController {
     // #177 — delete account and all personal data (store requirement)
     @DeleteMapping("/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteAccount(@RequestHeader("X-User-Id") UUID userId) {
-        authService.deleteAccount(userId);
+    public void deleteAccount(@RequestHeader("X-User-Id") UUID userId,
+                              @Valid @RequestBody(required = false) DeleteAccountRequest request) {
+        Set<String> appleSubjects = authService.deleteAccount(userId);
+        // After the deletion is committed: trouble at Apple must never keep an account alive.
+        if (request != null && !appleSubjects.isEmpty()) {
+            appleRevoker.revoke(request.appleAuthorizationCode(), appleSubjects);
+        }
     }
 
     @PostMapping("/oauth/google/callback")

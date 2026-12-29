@@ -15,6 +15,7 @@ import { haptics } from '@/lib/haptics'
 import { openPage, PRIVACY_URL, SUPPORT_URL } from '@/lib/links'
 import { deleteAccount, getMe, updateProfile } from '@/api/auth'
 import apiClient from '@/api/client'
+import { appleCodeForDeletion } from '@/lib/appleCode'
 import { radius, spacing, typography } from '@/theme/tokens'
 import { useT, type MessageId } from '@/i18n'
 import type { User } from '@/api/types'
@@ -127,33 +128,47 @@ export default function ProfileScreen() {
     }
   }
 
+  const erase = async (appleCode?: string) => {
+    setDeleting(true)
+    try {
+      await deleteAccount(appleCode)
+    } catch {
+      setDeleting(false)
+      Alert.alert(t('profile.delete'), t('profile.deleteError'))
+      return
+    }
+    // The sign-in screen confirms the deletion once the app is signed out.
+    try {
+      await clearAuth({ accountDeleted: true })
+    } catch {
+      // The account is gone server-side; leave the signed-in screens anyway.
+      useAuthStore.setState({ user: null, accessToken: null, accountDeleted: true })
+    }
+  }
+
+  const deleteForever = async () => {
+    setDeleting(true)
+    // Asked now: the profile on the phone can be older than the link to Apple.
+    const me = await getMe().catch(() => profile)
+    try {
+      await erase(await appleCodeForDeletion(me?.appleLinked))
+    } catch {
+      setDeleting(false)
+      // They closed Apple's sheet: a change of mind, or no way to sign in there.
+      Alert.alert(t('profile.deleteAppleTitle'), t('profile.deleteAppleBody'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('profile.deleteConfirm'), style: 'destructive', onPress: () => { void erase() } },
+      ])
+    }
+  }
+
   const confirmDelete = () => {
     Alert.alert(
       t('profile.deleteTitle'),
       t('profile.deleteBody'),
       [
         { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('profile.deleteConfirm'),
-          style: 'destructive',
-          onPress: async () => {
-            setDeleting(true)
-            try {
-              await deleteAccount()
-            } catch {
-              setDeleting(false)
-              Alert.alert(t('profile.delete'), t('profile.deleteError'))
-              return
-            }
-            // The sign-in screen confirms the deletion once the app is signed out.
-            try {
-              await clearAuth({ accountDeleted: true })
-            } catch {
-              // The account is gone server-side; leave the signed-in screens anyway.
-              useAuthStore.setState({ user: null, accessToken: null, accountDeleted: true })
-            }
-          },
-        },
+        { text: t('profile.deleteConfirm'), style: 'destructive', onPress: () => { void deleteForever() } },
       ],
     )
   }

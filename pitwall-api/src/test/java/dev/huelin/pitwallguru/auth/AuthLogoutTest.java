@@ -53,6 +53,7 @@ class AuthLogoutTest {
             userRepository, passwordEncoder, jwtService,
             refreshTokenRepository, passwordResetTokenRepository,
             emailVerificationTokenRepository,
+            org.mockito.Mockito.mock(dev.huelin.pitwallguru.auth.repository.OAuthAccountRepository.class),
             900L, 2592000L,
             false,
             org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),

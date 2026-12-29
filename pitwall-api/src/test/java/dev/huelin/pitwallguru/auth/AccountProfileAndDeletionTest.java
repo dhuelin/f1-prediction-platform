@@ -1,5 +1,7 @@
 package dev.huelin.pitwallguru.auth;
 
+import dev.huelin.pitwallguru.auth.model.OAuthAccount;
+import dev.huelin.pitwallguru.auth.repository.OAuthAccountRepository;
 import dev.huelin.pitwallguru.auth.repository.UserRepository;
 import dev.huelin.pitwallguru.league.model.League;
 import dev.huelin.pitwallguru.league.model.LeagueMember;
@@ -29,9 +31,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -66,6 +73,8 @@ class AccountProfileAndDeletionTest {
 
     @MockitoBean dev.huelin.pitwallguru.auth.service.GoogleTokenVerifier googleTokenVerifier;
     @MockitoBean dev.huelin.pitwallguru.auth.service.AppleTokenVerifier appleTokenVerifier;
+    @MockitoBean dev.huelin.pitwallguru.auth.service.AppleRevoker appleRevoker;
+    @Autowired OAuthAccountRepository oauthAccountRepository;
 
     private UUID register(String username) throws Exception {
         mockMvc.perform(post("/auth/register")
@@ -191,5 +200,44 @@ class AccountProfileAndDeletionTest {
     void deleteAccount_unknownUser_returns404() throws Exception {
         mockMvc.perform(delete("/auth/me").header("X-User-Id", UUID.randomUUID().toString()))
             .andExpect(status().isNotFound());
+    }
+
+    private void linkApple(UUID userId, String subject) {
+        OAuthAccount link = new OAuthAccount();
+        link.setUser(userRepository.findById(userId).orElseThrow());
+        link.setProvider(OAuthAccount.OAuthProvider.APPLE);
+        link.setProviderSubject(subject);
+        oauthAccountRepository.save(link);
+    }
+
+    @Test
+    void deleteAccount_withAnAppleCode_revokesAfterTheAccountIsGone() throws Exception {
+        UUID id = register("applefan");
+        mockMvc.perform(get("/auth/me").header("X-User-Id", id.toString()))
+            .andExpect(jsonPath("$.appleLinked").value(false));
+        linkApple(id, "apple-sub-1");
+        mockMvc.perform(get("/auth/me").header("X-User-Id", id.toString()))
+            .andExpect(jsonPath("$.appleLinked").value(true));
+        doAnswer(call -> {
+            assertThat(userRepository.findById(id)).isEmpty();
+            return null;
+        }).when(appleRevoker).revoke(any(), any());
+
+        mockMvc.perform(delete("/auth/me").header("X-User-Id", id.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"appleAuthorizationCode\":\"c0de\"}"))
+            .andExpect(status().isNoContent());
+
+        verify(appleRevoker).revoke("c0de", Set.of("apple-sub-1"));
+    }
+
+    @Test
+    void deleteAccount_withoutALinkToApple_neverAsksApple() throws Exception {
+        UUID id = register("noapple");
+        mockMvc.perform(delete("/auth/me").header("X-User-Id", id.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"appleAuthorizationCode\":\"c0de\"}"))
+            .andExpect(status().isNoContent());
+        verifyNoInteractions(appleRevoker);
     }
 }

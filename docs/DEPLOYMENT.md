@@ -47,6 +47,15 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   server (or the copy in `~/f1predict-test` of the deploy user). It allows the
   deploy user exactly two commands, `pitwall-nginx prod` and `pitwall-nginx test`.
   Before that, and after a change to the script, the deploy shows a warning.
+- HTTPS between Cloudflare and the server: nginx also listens on 443 with a
+  Cloudflare origin certificate for `pitwall.guru` and `*.pitwall.guru` in
+  `/etc/ssl/pitwall` (`origin.pem`, `origin.key`). The key was created on the
+  server and exists only there. Both sites need these files: without them nginx
+  refuses the configuration and the deploy keeps the previous one. On a new
+  server, create a key and a request (`openssl req -new`), have it signed under
+  SSL/TLS > Origin Server in the Cloudflare dashboard, and install both files
+  before the first deploy. Cloudflare's mode is per domain, so production and
+  the test site have to answer on 443 before it is set to Full (strict).
 - Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
   the owner sets them with
   `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`

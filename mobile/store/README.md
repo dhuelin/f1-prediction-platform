@@ -16,17 +16,22 @@ Checked against the code on 2026-12-29 (#390); check again before each submissio
 | Listing claim | Where it is in the phone app |
 | --- | --- |
 | Top 10 for every race and sprint | Predict |
-| Season picks | Predict and Home, until the first qualifying |
+| Season picks | Home, until the opener's first qualifying (sprint qualifying on a sprint weekend) |
 | Bonus bets | Predict |
 | Private leagues, invite links, own scoring rules, public leagues | Leagues |
 | Weekend schedule in local time with lock times | Home |
-| One reminder before the lock, only without a pick | Push; needs permission |
+| Reminder before each lock, only without a pick (the season opener gets an extra one about three days ahead) | Push; needs permission. iPhone: confirm one real push from production first (#453) |
 | Standings and race report | Leagues and Home, after the results are in |
 | `pitwall.guru/privacy/` and `/support/` | Linked from sign-in and Profile |
 
 **Live is not in the listing** and not in the screenshots: without paid live data
 the screen has nothing to show during a race (#377). Add the claim back only if
-the owner pays for the data and it has worked in a real session.
+the owner pays for the data and it has worked in a real session. Home still offers
+"Follow live" on race day, so decide #377 before submitting: a reviewer could open an
+empty screen.
+
+**Privacy policy:** it must say that other players see your picks and bets after the
+lock (#215) before the first submission.
 
 **Submit only builds made from a `vX.Y.Z` tag** (the closed test: a manual Android
 run with track `closed`). Other nightly and manual builds
@@ -53,10 +58,15 @@ money, but on every race weekend). That gives 18+, the same audience as on Googl
 Play; *Infrequent* would give 13+ (Australia 18+ either way). Contests: *Frequent*
 (leagues with rankings; no prizes). To enter in App
 Store Connect. Real-money gambling: No. Unrestricted web access: No.
-User-generated content: display names and league names are visible to league
-members. For guideline 1.2 and Play's user content policy (#387): the server
+User-generated content: Yes. Display names and league names; every player is in the
+global league, so all players can see names. For guideline 1.2 and Play's user content policy (#387): the server
 refuses offensive names, a league has "Report a name", and the owner resets
 reported names at `https://app.pitwall.guru/admin/names`. Everything else: None.
+
+**Countries:** leave South Korea out, as on Google Play. With *Frequent* simulated
+gambling in the Games category Apple asks for a rating number of the Korean game
+authority (GRAC). China mainland and Vietnam can require game licences: check what
+App Store Connect asks for, or leave them out too.
 
 **App Privacy** (no tracking, nothing used for ads):
 
@@ -78,15 +88,16 @@ reported names at `https://app.pitwall.guru/admin/names`. Everything else: None.
 > Sign in: with any Apple Account through Sign in with Apple, or with the review
 > account in the sign-in fields. Delete the account: Profile > Delete account.
 >
-> Bonus bets use points that players earn with their predictions. Points cannot be
-> bought, sold, cashed in or won as prizes. There are no purchases and no ads.
+> Bonus bets use game points only. Players get points from their predictions and bets,
+> and late joiners start with the league's average. Points cannot be bought, sold, or
+> exchanged for money or prizes. There are no purchases and no ads.
 >
 > Display names and league names are the only content players write. The server
 > refuses offensive names, and every league has "Report a name"; we check the reports
 > and reset the name.
 >
-> Between race weekends there is no race to follow, so Home shows the next one with
-> its schedule, and predictions for it are open.
+> Home shows the next race weekend with its schedule. Predictions are open until
+> qualifying starts.
 
 Review account `reviewer@pitwall.guru` (password only in App Store Connect).
 
@@ -96,7 +107,7 @@ Review account `reviewer@pitwall.guru` (password only in App Store Connect).
 | --- | --- |
 | App name / default language / app or game / free | Pitwall Guru / English (US) / Game (Sports) / Free |
 | Store listing | `listing.json` → `play` |
-| Category / tags | Game → Sports. Tags: Racing, Sports, Fantasy sports |
+| Category / tags | Game → Sports. Tags: Racing, Sports |
 | Contact | `support@pitwall.guru`, `https://pitwall.guru/support` |
 | Privacy policy | `https://pitwall.guru/privacy` |
 | App access | Restricted: review account `reviewer@pitwall.guru`, password only in the console |

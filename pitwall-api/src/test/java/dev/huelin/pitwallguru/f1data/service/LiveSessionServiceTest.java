@@ -118,7 +118,11 @@ class LiveSessionServiceTest {
         assertThat(service.currentDriverPositions()).hasSize(2);
         assertThat(service.currentRaceState()).isEqualTo(new LiveSessionService.RaceState(2, 0, "NOR", 94.2));
 
+        // The apps show the age of the data, not of their request.
+        assertThat(service.currentPositionsAt()).isEqualTo(Instant.parse("2027-03-14T15:20:00Z"));
+
         clock.advance(Duration.ofSeconds(61));
+        assertThat(service.currentPositionsAt()).isNull();
         assertThat(service.currentDriverPositions()).isEmpty();
         assertThat(service.currentRaceState()).isEqualTo(LiveSessionService.RaceState.NONE);
     }
@@ -152,7 +156,7 @@ class LiveSessionServiceTest {
     }
 
     @Test
-    void qualifyingDoesNotShowTheSprintsSafetyCars() {
+    void qualifyingShowsNoSafetyCars() {
         service.pollLivePositions();
         doReturn(List.of(session(9002, "Qualifying", "2027-03-14T15:30:00+00:00"))).when(openF1).fetchSessions(2027);
         doReturn(List.of(position(1, 1))).when(openF1).fetchLivePositions(9002);

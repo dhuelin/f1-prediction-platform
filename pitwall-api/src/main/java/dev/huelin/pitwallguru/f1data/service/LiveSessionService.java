@@ -44,7 +44,7 @@ public class LiveSessionService {
     /** Long enough to bridge a few failed polls, short enough that nothing looks live for long after the end. */
     private static final Duration FRESH_FOR = Duration.ofMinutes(2);
 
-    /** Bonus bet state of a race or sprint; the lap fields are null before the first timed lap. */
+    /** Bonus bet state of a race; the lap fields are null before the first timed lap. */
     public record RaceState(int scCount, int vscCount, String fastestLapDriverCode, Double fastestLapDuration) {
         static final RaceState NONE = new RaceState(0, 0, null, null);
     }
@@ -181,7 +181,12 @@ public class LiveSessionService {
         return isFresh() ? lastPositions : List.of();
     }
 
-    /** Safety cars and fastest lap of the running race or sprint, as last polled. */
+    /** When the current positions came from OpenF1; null when no session is live. */
+    public Instant currentPositionsAt() {
+        return isFresh() ? lastPositionsAt : null;
+    }
+
+    /** Safety cars and fastest lap of the running race, as last polled. */
     public RaceState currentRaceState() {
         return isFresh() ? lastRaceState : RaceState.NONE;
     }

@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 
 /** Reads what the poller last stored; a request never calls OpenF1 (#377). */
@@ -20,7 +21,8 @@ public class LiveController {
     }
 
     record DriverPositionEntry(int driverNumber, String driverCode, int position) {}
-    record LivePositionsResponse(List<DriverPositionEntry> positions) {}
+    /** @param updatedAt when the positions came from the feed, null when nothing is live */
+    record LivePositionsResponse(List<DriverPositionEntry> positions, Instant updatedAt) {}
     record RaceStateResponse(int scCount, int vscCount, String fastestLapDriverCode,
                               Double fastestLapDuration, List<String> dnfDriverCodes) {}
 
@@ -29,11 +31,11 @@ public class LiveController {
         List<DriverPositionEntry> entries = liveSessionService.currentDriverPositions().stream()
                 .map(p -> new DriverPositionEntry(p.driverNumber(), p.driverCode(), p.position()))
                 .toList();
-        return ResponseEntity.ok(new LivePositionsResponse(entries));
+        return ResponseEntity.ok(new LivePositionsResponse(entries, liveSessionService.currentPositionsAt()));
     }
 
     /**
-     * Bonus bet state of the running race or sprint: SC/VSC deployment count and the
+     * Bonus bet state of the running race: SC/VSC deployment count and the
      * current fastest lap. Empty when none is running.
      */
     @GetMapping("/race-state")

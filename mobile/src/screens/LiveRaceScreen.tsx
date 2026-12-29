@@ -201,7 +201,7 @@ export default function LiveRaceScreen({ route }: Props) {
     return () => { cancelled = true }
   }, [raceId, route.params.rankedDriverCodes])
 
-  const { positions, raceState, projected, lastUpdatedAt, isLoading, refresh } = useLiveRacePolling({
+  const { positions, raceState, projected, lastUpdatedAt, offline, isLoading, refresh } = useLiveRacePolling({
     raceId,
     leagueId,
     raceNumber,
@@ -209,7 +209,7 @@ export default function LiveRaceScreen({ route }: Props) {
 
   const liveMap = new Map<string, number>(positions.map((p) => [p.driverCode, p.position]))
   const myProjected = projected.find((e) => e.userId === user?.id)
-  const isLive = positions.length > 0
+  const isLive = positions.length > 0 && !offline
   const league = leagues.find((l) => l.id === leagueId)
 
   const [refreshing, setRefreshing] = useState(false)
@@ -234,7 +234,7 @@ export default function LiveRaceScreen({ route }: Props) {
         <View style={styles.heroTop}>
           {isLive
             ? <Badge label={t('home.live')} variant="live" />
-            : <View style={styles.waiting}><Text style={styles.waitingText}>{t('live.waiting')}</Text></View>}
+            : <View style={styles.waiting}><Text style={styles.waitingText}>{t(offline ? 'live.offline' : 'live.waiting')}</Text></View>}
           <Text maxFontSizeMultiplier={1.3} style={styles.heroRound}>{t('predict.round', { round: raceNumber })}</Text>
         </View>
         {myProjected !== undefined ? (
@@ -253,7 +253,7 @@ export default function LiveRaceScreen({ route }: Props) {
             </View>
           </View>
         ) : (
-          <Text style={styles.heroBody}>{isLive ? t('live.noProjection') : t('live.noTimingYet')}</Text>
+          <Text style={styles.heroBody}>{offline ? t('live.offlineNote') : isLive ? t('live.noProjection') : t('live.noTimingYet')}</Text>
         )}
       </View>
 

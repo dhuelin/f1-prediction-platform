@@ -129,10 +129,11 @@ public class F1DataPoller {
         }
     }
 
-    // Active race or sprint: every 5 seconds
+    // Active race: every 5 seconds. Not for sprints: the Live screen and the projected
+    // scores only know the race.
     @Scheduled(fixedDelay = 5_000)
     public void liveRacePoll() {
-        if (weekendDetector.isRaceActive() || weekendDetector.isSprintActive()) {
+        if (weekendDetector.isRaceActive()) {
             liveSessionService.pollLivePositions();
         }
     }

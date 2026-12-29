@@ -36,6 +36,8 @@ export function useLiveRacePolling({
     raceState: DEFAULT_RACE_STATE,
     projected: [],
     lastUpdatedAt: null,
+    answeredAt: null,
+    offline: false,
     isLoading: true,
   })
 
@@ -67,7 +69,8 @@ export function useLiveRacePolling({
     ])
 
     if (requestedKey !== leagueKeyRef.current || number < shownRef.current) return
-    shownRef.current = number
+    // A poll that got nothing must not shut out a slower one that did.
+    if ([positions, raceState, projected].some((r) => r.status === 'fulfilled')) shownRef.current = number
     setData((prev) => afterPoll(prev, positions, raceState, projected, new Date()))
   }, [enabled, raceId, leagueId, raceNumber])
 

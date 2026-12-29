@@ -24,20 +24,17 @@ export async function getMyRaceScores(): Promise<MyRaceScore[]> {
   return data
 }
 
+/** Throws when the request fails, so the caller can keep what it shows. */
 export async function getProjectedScores(
   raceId: string,
   leagueId: string,
   raceNumber: number,
 ): Promise<ProjectedStanding[]> {
-  try {
-    const { data } = await apiClient.get<ProjectedStanding[]>(
-      `/scores/races/${raceId}/projected`,
-      { params: { leagueId, raceNumber } },
-    )
-    return data
-  } catch {
-    return []
-  }
+  const { data } = await apiClient.get<ProjectedStanding[]>(
+    `/scores/races/${raceId}/projected`,
+    { params: { leagueId, raceNumber } },
+  )
+  return data
 }
 
 /** The signed-in user's points and rank in each of their leagues. */

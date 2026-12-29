@@ -65,6 +65,9 @@ services:
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
       # Fill a season without races right after a deploy, not at the next 6am sync (#367).
       F1_SYNC_ON_STARTUP: "true"
+      # Paid OpenF1 account for live timing (#377); empty = only finished sessions.
+      OPENF1_USERNAME: "${OPENF1_USERNAME:-}"
+      OPENF1_PASSWORD: "${OPENF1_PASSWORD:-}"
       # Owner user ids allowed to rule a race half points or cancelled (#192); empty = nobody.
       PITWALL_ADMINS: "${PITWALL_ADMINS:-}"
       # Lets ops.huelin.dev read the race totals; empty = nobody.

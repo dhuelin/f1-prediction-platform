@@ -102,7 +102,8 @@ f1data      →  ResultAmendedEvent       →  scoring                     (asyn
 ```
 
 Live positions go from the OpenF1 poller straight to WebSocket subscribers on
-`/topic/live/race/<raceId>` (endpoint `/ws?token=<jwt>`).
+`/topic/live/race/<raceId>` (endpoint `/ws?token=<jwt>`). Only the poller calls
+OpenF1; `/f1/live/**` and the projected scores read what it last stored.
 
 ---
 

@@ -18,7 +18,9 @@ public class F1ClientConfig {
     }
 
     @Bean
-    public OpenF1Client openF1Client(@Value("${f1.openf1.base-url}") String baseUrl) {
-        return new OpenF1Client(baseUrl);
+    public OpenF1Client openF1Client(@Value("${f1.openf1.base-url}") String baseUrl,
+                                     @Value("${f1.openf1.username:}") String username,
+                                     @Value("${f1.openf1.password:}") String password) {
+        return new OpenF1Client(baseUrl, username, password);
     }
 }

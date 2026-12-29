@@ -60,22 +60,16 @@ export interface LiveRaceState {
   dnfDriverCodes: string[]
 }
 
+/** Latest positions of the running session; empty when nothing is live. Throws when the request fails. */
 export async function getLivePositions(): Promise<LiveDriverPosition[]> {
-  try {
-    const { data } = await apiClient.get<{ positions: LiveDriverPosition[] }>('/f1/live/positions')
-    return data.positions ?? []
-  } catch {
-    return []
-  }
+  const { data } = await apiClient.get<{ positions: LiveDriverPosition[] }>('/f1/live/positions')
+  return data.positions ?? []
 }
 
+/** Throws when the request fails, so the caller can keep what it shows. */
 export async function getLiveRaceState(): Promise<LiveRaceState> {
-  try {
-    const { data } = await apiClient.get<LiveRaceState>('/f1/live/race-state')
-    return data
-  } catch {
-    return { scCount: 0, vscCount: 0, fastestLapDriverCode: null, fastestLapDuration: null, dnfDriverCodes: [] }
-  }
+  const { data } = await apiClient.get<LiveRaceState>('/f1/live/race-state')
+  return data
 }
 
 export interface DriverStandings {

@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
-import {
-  getLivePositions,
-  getLiveRaceState,
-  type LiveDriverPosition,
-  type LiveRaceState,
-} from '@/api/f1data'
+import { getLivePositions, getLiveRaceState, type LiveRaceState } from '@/api/f1data'
 import { getProjectedScores } from '@/api/scoring'
-import type { ProjectedStanding } from '@/api/types'
+import { afterPoll, type LiveRaceData } from '@/lib/liveRace'
 
 const POLL_INTERVAL_MS = 5_000
 
@@ -16,14 +11,6 @@ interface UseLiveRacePollingOptions {
   leagueId?: string
   raceNumber?: number
   enabled?: boolean
-}
-
-interface LiveRaceData {
-  positions: LiveDriverPosition[]
-  raceState: LiveRaceState
-  projected: ProjectedStanding[]
-  lastUpdatedAt: Date | null
-  isLoading: boolean
 }
 
 const DEFAULT_RACE_STATE: LiveRaceState = {
@@ -36,8 +23,7 @@ const DEFAULT_RACE_STATE: LiveRaceState = {
 
 /**
  * Polls the live positions, race state, and projected scores every 5 seconds.
- * Automatically pauses polling when the app goes to the background (via AppState),
- * and throttles state updates when the data hasn't changed.
+ * Automatically pauses polling when the app goes to the background (via AppState).
  */
 export function useLiveRacePolling({
   raceId,
@@ -53,8 +39,9 @@ export function useLiveRacePolling({
     isLoading: true,
   })
 
-  // Track last serialized positions to skip no-op updates.
-  const lastPositionsRef = useRef<string>('')
+  // Polls can overlap on a slow connection; an older answer must not replace a newer one.
+  const startedRef = useRef(0)
+  const shownRef = useRef(0)
   const appStateRef = useRef<string | null | undefined>(AppState.currentState)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -64,7 +51,6 @@ export function useLiveRacePolling({
   const leagueKeyRef = useRef(leagueKey)
   useEffect(() => {
     leagueKeyRef.current = leagueKey
-    lastPositionsRef.current = ''
     setData((prev) => ({ ...prev, projected: [] }))
   }, [leagueKey])
 
@@ -72,26 +58,17 @@ export function useLiveRacePolling({
     if (!enabled || appStateRef.current !== 'active') return
     const requestedKey = `${leagueId ?? ''}:${raceNumber ?? ''}`
 
-    const [positions, raceState, projected] = await Promise.all([
+    const number = ++startedRef.current
+
+    const [positions, raceState, projected] = await Promise.allSettled([
       getLivePositions(),
       getLiveRaceState(),
       leagueId && raceNumber ? getProjectedScores(raceId, leagueId, raceNumber) : Promise.resolve([]),
     ])
 
-    if (requestedKey !== leagueKeyRef.current) return
-
-    const positionsKey = JSON.stringify(positions)
-    const changed = positionsKey !== lastPositionsRef.current
-    lastPositionsRef.current = positionsKey
-
-    setData((prev) => ({
-      positions,
-      // Only update raceState / projected when positions changed — avoids flicker.
-      raceState: changed ? raceState : prev.raceState,
-      projected: changed ? projected : prev.projected,
-      lastUpdatedAt: changed ? new Date() : prev.lastUpdatedAt,
-      isLoading: false,
-    }))
+    if (requestedKey !== leagueKeyRef.current || number < shownRef.current) return
+    shownRef.current = number
+    setData((prev) => afterPoll(prev, positions, raceState, projected, new Date()))
   }, [enabled, raceId, leagueId, raceNumber])
 
   useEffect(() => {

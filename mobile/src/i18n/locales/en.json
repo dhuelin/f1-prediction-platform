@@ -434,7 +434,7 @@
   "profile.deleteBody": "Your predictions, points and league memberships are erased immediately. Leagues where you’re the admin pass to their longest-standing member. This can’t be undone.",
   "profile.deleteConfirm": "Delete forever",
   "profile.deleteAppleTitle": "Delete without Apple?",
-  "profile.deleteAppleBody": "Sign in with Apple wasn’t confirmed. If you delete your account now, Pitwall Guru stays in your Apple Account until you remove it: iPhone Settings, your name, Sign in with Apple.",
+  "profile.deleteAppleBody": "Your account can be deleted, but Pitwall Guru then stays in your Apple Account until you remove it yourself: on your iPhone in Settings, your name, Sign in with Apple.",
   "profile.deleteError": "Couldn’t delete your account. Please try again.",
   "howPoints.title": "How points work",
   "howPoints.done": "Done",

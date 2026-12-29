@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -59,7 +60,7 @@ public class AppleRevoker {
         this.teamId = teamId;
         this.keyId = keyId;
         this.key = key(teamId, keyId, authKey);
-        // Bounded: the person is waiting for the answer to the deletion.
+        // Bounded, so a hanging Apple cannot pile up background threads.
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3_000);
         factory.setReadTimeout(5_000);
@@ -67,11 +68,13 @@ public class AppleRevoker {
     }
 
     /**
-     * Never throws: the account is already gone, and Apple's side can also be ended by hand.
+     * In the background, so that a slow Apple can't make a finished deletion look
+     * failed; the code lasts long enough. Never throws: the account is already gone, and Apple's side can also be ended by hand.
      *
      * @param code     from the app, valid for five minutes and only once; may be null
      * @param subjects the Apple ids that were linked to the deleted account
      */
+    @Async
     public void revoke(String code, Set<String> subjects) {
         if (code == null || code.isBlank()) return;
         if (key == null) {

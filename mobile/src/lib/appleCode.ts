@@ -9,15 +9,14 @@ export const isAppleCancel = (e: unknown): boolean =>
  * A fresh code from Apple, which lets the server end Sign in with Apple when the
  * account is deleted (#386). It is valid for five minutes, so ask right before.
  *
- * Undefined when there is nothing to ask or Apple can't answer; that must not stop a
- * deletion. Rejects only when the person closed the sheet (isAppleCancel).
+ * Null when there is none: the sheet was closed, Apple can't answer, or this is not
+ * an iPhone. The person then has to remove the app from their Apple Account themselves.
  */
-export async function appleCodeForDeletion(appleLinked: boolean | undefined): Promise<string | undefined> {
-  if (!appleLinked || Platform.OS !== 'ios') return undefined
+export async function appleCodeForDeletion(): Promise<string | null> {
+  if (Platform.OS !== 'ios') return null
   try {
-    return (await AppleAuthentication.signInAsync()).authorizationCode ?? undefined
-  } catch (e) {
-    if (isAppleCancel(e)) throw e
-    return undefined
+    return (await AppleAuthentication.signInAsync()).authorizationCode
+  } catch {
+    return null
   }
 }

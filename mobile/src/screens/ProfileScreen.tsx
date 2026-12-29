@@ -150,16 +150,22 @@ export default function ProfileScreen() {
     setDeleting(true)
     // Asked now: the profile on the phone can be older than the link to Apple.
     const me = await getMe().catch(() => profile)
-    try {
-      await erase(await appleCodeForDeletion(me?.appleLinked))
-    } catch {
-      setDeleting(false)
-      // They closed Apple's sheet: a change of mind, or no way to sign in there.
-      Alert.alert(t('profile.deleteAppleTitle'), t('profile.deleteAppleBody'), [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('profile.deleteConfirm'), style: 'destructive', onPress: () => { void erase() } },
-      ])
+    // Signed out meanwhile, for example because the account is already gone.
+    if (!useAuthStore.getState().accessToken) return
+    if (!me?.appleLinked) {
+      await erase()
+      return
     }
+    const code = await appleCodeForDeletion()
+    if (code) {
+      await erase(code)
+      return
+    }
+    setDeleting(false)
+    Alert.alert(t('profile.deleteAppleTitle'), t('profile.deleteAppleBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('profile.deleteConfirm'), style: 'destructive', onPress: () => { void erase() } },
+    ])
   }
 
   const confirmDelete = () => {

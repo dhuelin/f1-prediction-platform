@@ -27,7 +27,7 @@ spring:
     locations: classpath:db/migration
   # NOTE: SecurityAutoConfiguration is deliberately NOT excluded here. The auth
   # domain needs Spring Security for BCryptPasswordEncoder, and its SecurityConfig
-  # sets anyRequest().permitAll(). Authentication is com.f1predict.edge.EdgeFilter,
+  # sets anyRequest().permitAll(). Authentication is dev.huelin.pitwallguru.edge.EdgeFilter,
   # which took over from the api-gateway.
 
 auth:

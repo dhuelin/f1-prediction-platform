@@ -7,7 +7,7 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 | Layer | Technology |
 |-------|-----------|
 | Backend | Java 21, Spring Boot 4, one app (`pitwall-api`) |
-| Web frontend | React 18 + TypeScript, Vite 5, Tailwind CSS v3 |
+| Web frontend | React 18 + TypeScript, Vite 6, Tailwind CSS v3 |
 | Mobile | React Native (Expo SDK 58), iOS and Android |
 | Edge | nginx (TLS, /auth rate limit) in front; JWT check, CORS and the join limit in the app |
 | Data | PostgreSQL 16, one database (`pitwall_db`) |
@@ -129,7 +129,7 @@ These are the defaults; each league can set its own points, bets and multiplier.
 
 ## Web Frontend (`web/`)
 
-Built with **Vite 5 + React 18 + TypeScript** (strict), **Tailwind CSS v3**.
+Built with **Vite 6 + React 18 + TypeScript** (strict), **Tailwind CSS v3**.
 
 ### Running locally
 

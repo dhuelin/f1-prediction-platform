@@ -85,6 +85,7 @@ class RaceTotalsIntegrationTest {
             .andExpect(jsonPath("$.previous.raceId").value("2030-02"))
             .andExpect(jsonPath("$.previous.people").value(3))
             .andExpect(jsonPath("$.returned").value(1))
+            .andExpect(jsonPath("$.returnedOf").value(2))
             .andExpect(jsonPath("$.next.raceId").value("2030-05"))
             .andExpect(jsonPath("$.next.people").value(1))
             .andExpect(jsonPath("$.newPlayers").value(1));

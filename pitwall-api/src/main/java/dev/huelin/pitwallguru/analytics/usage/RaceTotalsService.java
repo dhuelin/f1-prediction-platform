@@ -45,14 +45,14 @@ public class RaceTotalsService {
         Set<UUID> latestPeople = people(latest);
         Set<UUID> previousPeople = people(previous);
         // Coming back is about single accounts: not for those who objected (docs/DEPLOYMENT.md).
-        Set<UUID> returned = new HashSet<>(previousPeople);
-        returned.retainAll(latestPeople);
-        returned.removeAll(store.optedOut());
+        Set<UUID> followed = new HashSet<>(previousPeople);
+        followed.removeAll(store.optedOut());
+        int returned = (int) followed.stream().filter(latestPeople::contains).count();
 
         // Sign-ups have real dates, also when the season simulation moves the app's clock.
         int newPlayers = accounts.signUpsSince(Instant.now().minus(Duration.ofDays(7))).size();
         return new RaceTotals(race(latest, latestPeople), race(previous, previousPeople), race(next, people(next)),
-            returned.size(), newPlayers);
+            returned, followed.size(), newPlayers);
     }
 
     private static RaceStart fromEnd(List<RaceStart> races, int n) {

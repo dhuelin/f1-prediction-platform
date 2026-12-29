@@ -27,8 +27,8 @@ Checked against the code on 2026-12-29 (#390); check again before each submissio
 **Live is not in the listing** and not in the screenshots: without paid live data
 the screen has nothing to show during a race (#377). Add the claim back only if
 the owner pays for the data and it has worked in a real session. The screen is hidden
-for the launch (`LIVE_SCREEN` in `mobile/src/lib/features.ts`): on race day Home shows
-the saved picks instead.
+for the launch (`LIVE_SCREEN` in `mobile/src/lib/features.ts`): during a race Home says
+that the prediction is saved and links to Everyone's picks.
 
 **Privacy policy:** it must say that other players see your picks and bets after the
 lock (#215) before the first submission.

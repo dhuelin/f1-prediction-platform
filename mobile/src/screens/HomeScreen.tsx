@@ -277,6 +277,12 @@ export default function HomeScreen() {
     tabs?.navigate('Predict', { screen: 'PredictHome', params: { session, raceId, at: Date.now() } })
   const openLeagues = () => tabs?.navigate('LeaguesTab')
   const browseLeagues = () => tabs?.navigate('LeaguesTab', { screen: 'BrowseLeagues', initial: false })
+  const openPicks = (league: League) =>
+    tabs?.navigate('LeaguesTab', {
+      screen: 'LeaguePicks',
+      params: { leagueId: league.id, leagueName: league.name },
+      initial: false,
+    })
   const openLeague = (league: League) =>
     tabs?.navigate('LeaguesTab', {
       screen: 'LeagueDetail',
@@ -327,6 +333,7 @@ export default function HomeScreen() {
     ? firstSteps({ race: nextRace, predicted: Object.values(predictions).some(p => p.prediction), season, leagues, played })
     : null
   const own = ownLeagues(leagues)[0]
+  const picksLeague = own ?? leagues[0]
   const openStep = (id: StepId) => {
     if (id === 'predict' && nextRace) openPredict(nextToLock(nextRace)?.type ?? 'RACE', nextRace.id)
     else if (id === 'season') showSeasonPicks()
@@ -377,7 +384,7 @@ export default function HomeScreen() {
 
           <View style={{ marginTop: spacing.lg }}>
             {liveRace ? (
-              <Text style={styles.heroBody}>{t(LIVE_SCREEN ? 'home.liveBody' : 'home.raceOnBody')}</Text>
+              <Text style={styles.heroBody}>{t(LIVE_SCREEN ? 'home.liveBody' : 'home.raceStartedBody')}</Text>
             ) : nextLock && !nextLock.locksAt ? (
               <Text style={styles.heroBody}>{t('home.lockUnknown')}</Text>
             ) : nextLock?.locksAt ? (
@@ -426,6 +433,16 @@ export default function HomeScreen() {
                     onPredict={() => openPredict(s.type, heroRace.id)}
                   />
                 ))}
+                {/* Predict has moved on to the next race, so this is the way to the picks. */}
+                {liveRace && picksLeague && (
+                  <Pressable
+                    onPress={() => openPicks(picksLeague)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
+                  >
+                    <Text style={styles.heroOutlineText}>{t('league.everyonesPicks')}</Text>
+                  </Pressable>
+                )}
               </View>
             )}
           </View>

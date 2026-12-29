@@ -270,7 +270,7 @@ function RaceHero({
         // Two rows of buttons: keep them clear of the stripes.
         race.sprintWeekend && 'lg:mt-12')}>
         {live ? (
-          <p className="max-w-sm text-sm text-text-secondary">{t(LIVE_SCREEN ? 'home.liveBody' : 'home.raceOnBody')}</p>
+          <p className="max-w-sm text-sm text-text-secondary">{t(LIVE_SCREEN ? 'home.liveBody' : 'home.raceStartedBody')}</p>
         ) : nextLock && !nextLock.locksAt ? (
           <p className="text-sm text-text-secondary">{t('home.lockUnknown')}</p>
         ) : nextLock?.locksAt ? (

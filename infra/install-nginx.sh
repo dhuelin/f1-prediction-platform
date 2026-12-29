@@ -13,7 +13,7 @@ set -euo pipefail
 
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 ROOT_COPY=/usr/local/sbin/pitwall-nginx
-STACK=/opt/f1predict
+STACK=/opt/pitwall-guru
 SITES=/etc/nginx/sites-enabled
 REALIP=/etc/nginx/conf.d/cloudflare-realip.conf
 PREV=/var/backups/pitwall-nginx
@@ -31,7 +31,7 @@ render() {
   local src home; home=$(deploy_home)
   case "$1" in
     prod) src="$STACK/nginx-pitwall.conf" ;;
-    test) src="$home/f1predict-test/nginx-test.conf" ;;
+    test) src="$home/pitwall-guru-test/nginx-test.conf" ;;
   esac
   if [ -L "$src" ] || ! grep -qE "^ *server_name $(site_name "$1")[ ;]" "$src" || [ "$(tail -n 1 "$src")" != "}" ]; then
     echo "::error::$src is missing or incomplete" >&2
@@ -136,7 +136,7 @@ case "${1:-}" in
     echo "  changes to the production site (- server, + repository):"
     render prod | diff -u "$SITES/nginx-pitwall.conf" - || true
     "$ROOT_COPY" prod
-    if [ -f "$(deploy_home)/f1predict-test/nginx-test.conf" ]; then "$ROOT_COPY" test; fi
+    if [ -f "$(deploy_home)/pitwall-guru-test/nginx-test.conf" ]; then "$ROOT_COPY" test; fi
     ;;
   prod|test)
     need_root

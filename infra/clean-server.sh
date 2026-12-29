@@ -10,7 +10,7 @@ set -euo pipefail
 
 DAYS="${DAYS:-14}"
 IMAGES="${IMAGES:-ghcr.io/*/f1-predict/* ghcr.io/*/pitwall-guru/*}"
-STACK_DIRS="${STACK_DIRS:-/opt/f1predict $HOME/pitwall-guru-test}"
+STACK_DIRS="${STACK_DIRS:-/opt/pitwall-guru $HOME/pitwall-guru-test}"
 WARN_PERCENT="${WARN_PERCENT:-80}"
 
 docker image prune -f >/dev/null

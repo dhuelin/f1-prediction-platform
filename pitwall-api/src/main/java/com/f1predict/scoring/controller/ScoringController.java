@@ -1,5 +1,6 @@
 package com.f1predict.scoring.controller;
 
+import com.f1predict.scoring.dto.MyLeagueTotal;
 import com.f1predict.scoring.dto.MyRaceScore;
 import com.f1predict.scoring.dto.ProjectedStandingEntry;
 import com.f1predict.scoring.dto.RoundReport;
@@ -88,6 +89,12 @@ public class ScoringController {
             .sorted(java.util.Comparator.comparing(RaceScore::getScoredAt).reversed())
             .map(MyRaceScore::of)
             .toList();
+    }
+
+    /** The signed-in user's points and rank in each of their leagues, in one request (#410). */
+    @GetMapping("/me/leagues")
+    public List<MyLeagueTotal> getMyLeagueTotals(@RequestHeader("X-User-Id") UUID userId) {
+        return standingRepository.totalsOf(userId);
     }
 
     /** The last scored round in the signed-in user's leagues (#355); 204 before the first one. */

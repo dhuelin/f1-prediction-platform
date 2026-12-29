@@ -59,6 +59,19 @@ public class NotificationService {
         ));
     }
 
+    /** "The season starts this week", about three days before the opener's first lock (#394). */
+    public void sendOpenerReminder(List<DeviceToken> tokens, String raceId, String raceName, String sessionType) {
+        if (tokens.isEmpty()) return;
+        log.info("Sending opener reminder for race {} to {} token(s)", raceId, tokens.size());
+        // No time of day: players are in many time zones.
+        pushDispatcher.dispatch(tokens, new PushPayload(
+            "The new season starts this week",
+            ("SPRINT".equals(sessionType) ? "Sprint predictions" : "Predictions") + " for the " + raceName
+                + " lock in about 3 days. Make your picks now.",
+            Map.of("type", "PREDICTION_REMINDER", "raceId", raceId, "sessionType", sessionType)
+        ));
+    }
+
     /** Devices of players with the race start push on. */
     public List<DeviceToken> raceStartRecipients() {
         return getTokensForPref(NotificationPreferences::isRaceStart);
@@ -111,6 +124,7 @@ public class NotificationService {
         String what = switch (reason == null ? "" : reason) {
             case "POST_RACE_TIME_PENALTY" -> "Stewards' penalties changed the results of " + session + ".";
             case "POST_RACE_DSQ" -> "A driver was disqualified from " + session + ".";
+            case "RESULTS_COMPLETED" -> "The full results of " + session + " are in.";
             case "FASTEST_LAP_AMENDED" -> "The fastest lap of " + session + " was corrected.";
             case "RULING_HALF_POINTS" -> capitalised(session) + " ended early, so half points are awarded.";
             case "RULING_CANCELLED" -> capitalised(session) + " was cancelled, so it scores no points.";

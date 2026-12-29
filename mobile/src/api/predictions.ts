@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { BonusBet, Prediction, SeasonPicks, SessionType, SubmitBetRequest } from './types'
+import type { BonusBet, MyPrediction, Prediction, SeasonPicks, SessionType, SubmitBetRequest } from './types'
 
 export async function getPrediction(raceId: string, sessionType: SessionType = 'RACE'): Promise<Prediction | null> {
   try {
@@ -9,6 +9,12 @@ export async function getPrediction(raceId: string, sessionType: SessionType = '
     if (e.response?.status === 404) return null
     throw e
   }
+}
+
+/** All of the user's race and sprint predictions of a season. */
+export async function getMyPredictions(season: number): Promise<MyPrediction[]> {
+  const { data } = await apiClient.get<MyPrediction[]>('/predictions/mine', { params: { season } })
+  return data
 }
 
 export async function submitPrediction(raceId: string, rankedDriverCodes: string[], sessionType: SessionType = 'RACE'): Promise<Prediction> {

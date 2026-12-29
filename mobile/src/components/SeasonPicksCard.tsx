@@ -6,6 +6,7 @@ import { Button, Card } from '@/components/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { getCurrentSeasonPicks, saveSeasonPicks } from '@/api/predictions'
 import { spacing, typography } from '@/theme/tokens'
+import { askForPushAfterPicks } from '@/notifications/push'
 import type { SeasonPicks } from '@/api/types'
 import { useT, type MessageId } from '@/i18n'
 import { LOCALE } from '@/i18n/locale'
@@ -21,7 +22,7 @@ function formatLock(iso: string): string {
 
 /**
  * Season picks (#216): the top 3 of both championships, open until the
- * opener's qualifying and scored in every league after the last race.
+ * opener's first qualifying and scored in every league after the last race.
  */
 export default function SeasonPicksCard({ onLoaded }: {
   /** The picks after each load and save; null when loading failed. Must be stable. */
@@ -131,6 +132,9 @@ export default function SeasonPicksCard({ onLoaded }: {
       onLoaded?.(d)
       dirty.current = false
       setStatus({ ok: true, text: t('season.saved') })
+      void askForPushAfterPicks({
+        title: t('push.askTitle'), body: t('push.askBody'), yes: t('push.askYes'), no: t('push.askNo'),
+      })
     } catch (err: unknown) {
       const code = (err as { response?: { status?: number } })?.response?.status
       setStatus({ ok: false, text: code === 409 ? t('season.lockedError') : t('season.saveError') })

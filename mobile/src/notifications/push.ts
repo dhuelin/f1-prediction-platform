@@ -77,11 +77,11 @@ async function registerDeviceToken(token: Notifications.DevicePushToken): Promis
 const PUSH_ASKED_KEY = 'push_prompt_asked'
 
 /**
- * Asks once, right after the first saved prediction, when a reminder makes
+ * Asks once, right after the first saved prediction or season picks, when a reminder makes
  * sense to the user: our own short question first, then the system prompt
  * (which iOS shows only once). "Not now" leaves it for Profile and settings.
  */
-export async function askForPushAfterPrediction(text: { title: string; body: string; yes: string; no: string }): Promise<void> {
+export async function askForPushAfterPicks(text: { title: string; body: string; yes: string; no: string }): Promise<void> {
   try {
     const { status, canAskAgain } = await Notifications.getPermissionsAsync()
     // Android reports 'denied' (canAskAgain) before the first prompt; iOS 'undetermined'.
@@ -137,7 +137,7 @@ async function ensureAndroidChannels(): Promise<void> {
 /**
  * Registers the device token with the backend when pushes are allowed.
  * Runs after sign-in and on every start without asking: the system prompt
- * comes only with `ask`, after the first saved prediction (askForPushAfterPrediction).
+ * comes only with `ask`, after the first saved picks (askForPushAfterPicks).
  */
 export async function registerForPushNotifications({ ask = false }: { ask?: boolean } = {}): Promise<void> {
   // Android 13+ shows the permission prompt only once a channel exists.

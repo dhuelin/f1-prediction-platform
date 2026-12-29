@@ -30,7 +30,7 @@ jobs:
       workspace: ios/PitwallGuru.xcworkspace
       scheme: PitwallGuru
       team-id: P46W22T3X8
-      node-version: '22'
+      node-version: '24'
       node-cache-dependency-path: mobile/package-lock.json
       # Build numbers = run number + 100, clear of the hand-made builds 1 and 2.
       build-number-offset: 100

@@ -1,5 +1,6 @@
 package com.f1predict.edge;
 
+import com.f1predict.f1data.controller.CalendarFeedController;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -77,6 +78,8 @@ public class EdgeFilter extends OncePerRequestFilter {
     }
 
     static boolean requiresAuth(String path) {
+        // Calendar apps fetch the lock times without signing in (#394).
+        if (path.equals(CalendarFeedController.PATH)) return false;
         return PROTECTED_PREFIXES.stream()
             .anyMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/"));
     }

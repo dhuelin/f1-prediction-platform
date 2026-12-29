@@ -15,39 +15,51 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 
 - [x] Create `dev` (done 2026-12-10, from `30e97044`, the reviewed
       consolidation work that had not reached `main`).
-- [ ] Settings → General: make `dev` the default branch.
-- [ ] Settings → General: "Automatically delete head branches" on; allow
+- [x] Settings → General: make `dev` the default branch.
+- [x] Settings → General: "Automatically delete head branches" on; allow
       squash merging and merge commits.
 - [ ] Settings → Rules: protect `dev` and `main` (no direct pushes, PR
       required, "Branch name" check required).
 - [ ] Settings → Actions → General: workflow permissions read-only.
+- [ ] Settings → Advanced Security: switch on Dependabot alerts and security
+      updates. The monthly version updates (`.github/dependabot.yml`) run
+      without it.
 
 ## Backend
 
 - Host: one VPS, Docker Compose, host nginx
   (`.github/deploy/nginx-pitwall.conf`). Production in `/opt/f1predict`
-  (Postgres + `pitwall-api` on `127.0.0.1:8080`); test in
-  `~/f1predict-test` (`127.0.0.1:8090`), started by each deploy for its
-  smoke tests and stopped again.
-- The one-app stack fits 2 vCPU / 4 GB plus ~2 GB swap (Hetzner CX23).
-  The server is still the 8 GB plan; resize it after the first release of
-  the one-app stack has run cleanly. The old per-service databases
+  (Postgres + `pitwall-api` on `127.0.0.1:8080`); the test site in
+  `~/f1predict-test` (`127.0.0.1:8090`), always on, deployed from `dev`
+  by `deploy-test.yml` ([SIMULATION.md](SIMULATION.md)).
+- The server is a Hetzner CX23 (2 vCPU, 4 GB). It should have 2 GB swap, and has
+  none yet (#401; commands in the README). The old per-service databases
   (`auth_db`, `league_db`, `prediction_db`, `scoring_db`, `notification_db`,
   `analytics_db`, `f1data_db`) are no longer read by anything; the owner decides
   when to drop them.
 - Deploy: `deploy.yml` over SSH, images from GHCR.
 - Secrets: repository secrets listed in the README (`DEPLOY_*`, Cloudflare,
-  Expo, store keys); server `.env` holds `JWT_SECRET` and push keys.
+  store keys); server `.env` holds `JWT_SECRET` and push keys.
 - nginx proxies `/invites/*` (public invite previews, #179) with its own
-  rate limit (`pitwall_invites`, 2 r/s per address). The test site's
-  `nginx-test.conf` is not applied by CI (no sudo): install it as root when
-  it changes.
+  rate limit (`pitwall_invites`, 2 r/s per address).
+- The deploys install both nginx files through `infra/install-nginx.sh`, once
+  the owner has run `bash /opt/f1predict/install-nginx.sh setup` as root on the
+  server (or the copy in `~/f1predict-test` of the deploy user). It allows the
+  deploy user exactly two commands, `pitwall-nginx prod` and `pitwall-nginx test`.
+  Before that, and after a change to the script, the deploy shows a warning.
 - Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
   the owner sets them with
   `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`
   (signed in; the session is re-scored). Only user ids in `PITWALL_ADMINS`
   (server `.env`, comma-separated) may call it. The deploy adds the ids of
   the repository variable `PITWALL_ADMINS` to the server's list; to remove one, edit both.
+- Late corrections (#408): results are checked for changes every hour for 48
+  hours after a race. For a later correction, the same accounts call
+  `POST /f1/admin/races/{raceId}/recheck?session=RACE|SPRINT`. It fetches the
+  results again and re-scores if something changed. It also picks up results
+  that came more than four days late. A change sends the "Scores updated" push.
+  `changed: false` means the results are the same, or there are none; for a
+  cancelled race, set the ruling to `NORMAL` first.
 - Reported names (#387): `https://app.pitwall.guru/admin/names`, for the same
   accounts. "Reset name" gives the player or league a neutral name, "Keep"
   closes the reports. New reports are also announced to `support@pitwall.guru`
@@ -61,16 +73,23 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   (`analytics/usage/Platform.java`); anything else, such as the smoke test's
   curl, is not counted. If someone objects by email to being counted (the
   privacy policy offers it), run on `pitwall_db`, with their id from `users`:
-  `INSERT INTO usage_opt_outs VALUES ('<id>');` and
-  `DELETE FROM usage_active_users WHERE user_id = '<id>';`. It takes effect
+  `INSERT INTO usage_opt_outs VALUES ('<id>');`,
+  `DELETE FROM usage_active_users WHERE user_id = '<id>';` and
+  `DELETE FROM usage_sign_up_sources WHERE user_id = '<id>';`. It takes effect
   the next day at the latest.
+- Links in posts (#393): add `?ref=<channel>` to `https://app.pitwall.guru/`, with
+  a channel from `analytics/usage/SignUpSource.java` in lower case (`reddit`,
+  `discord`, `instagram`, `tiktok`, `youtube`, `x`, `site`). The usage page then shows how
+  far each channel's new players got. Invite links count by themselves, or as
+  the channel if they carry a `?ref=` too. A sign-up in the phone app only
+  counts as an invite, never as a channel.
 
 ## Web
 
 Cloudflare Pages project `pitwall-app`, deployed by `deploy-web.yml`.
 
-Invite links are `<web app origin>/join/<key>`, so the web app needs its
-own host (planned `app.pitwall.guru`). The mobile app builds links from
+Invite links are `<web app origin>/join/<key>`, and the web app
+runs on its own host, `app.pitwall.guru`. The mobile app builds links from
 `EXPO_PUBLIC_WEB_APP_URL` (default `https://app.pitwall.guru`).
 
 ## Monitoring
@@ -128,4 +147,4 @@ and alerts on Telegram.
 
 ## Open questions
 
-- Which Hetzner plan and region, and is a payment method on file?
+- Is a payment method on file at Hetzner?

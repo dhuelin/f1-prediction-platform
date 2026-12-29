@@ -24,8 +24,13 @@ public interface PredictionRepository extends JpaRepository<Prediction, UUID> {
     List<Prediction> findByRaceIdAndSessionTypeAndUserIdIn(String raceId, String sessionType, Collection<UUID> userIds);
     List<Prediction> findByRaceId(String raceId);
     List<Prediction> findByUserId(UUID userId);
+    List<Prediction> findByUserIdAndRaceIdStartingWith(UUID userId, String raceIdPrefix);
     List<Prediction> findByRaceIdAndSessionTypeAndLockedTrue(String raceId, String sessionType);
     boolean existsByRaceIdAndSessionTypeAndLockedTrue(String raceId, String sessionType);
+
+    /** Rows of user id and number of different races. */
+    @Query("select p.userId, count(distinct p.raceId) from Prediction p where p.userId in :userIds group by p.userId")
+    List<Object[]> countRacesByUserIdIn(@Param("userIds") Collection<UUID> userIds);
 
     @Query("select distinct p.userId from Prediction p where p.raceId = :raceId and p.sessionType = :sessionType")
     List<UUID> findUserIdsByRaceIdAndSessionType(@Param("raceId") String raceId,

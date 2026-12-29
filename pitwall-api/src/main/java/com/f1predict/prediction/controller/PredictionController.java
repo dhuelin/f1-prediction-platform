@@ -3,6 +3,7 @@ package com.f1predict.prediction.controller;
 import com.f1predict.analytics.usage.Metric;
 import com.f1predict.prediction.dto.BonusBetRequest;
 import com.f1predict.prediction.dto.BonusBetResponse;
+import com.f1predict.prediction.dto.MyPrediction;
 import com.f1predict.prediction.dto.PredictionResponse;
 import com.f1predict.prediction.dto.ReplaceBetsRequest;
 import com.f1predict.prediction.dto.SubmitPredictionRequest;
@@ -44,6 +45,12 @@ public class PredictionController {
             @RequestHeader("X-User-Id") UUID userId,
             @Valid @RequestBody SubmitPredictionRequest request) {
         return predictionService.updatePrediction(userId, raceId, request);
+    }
+
+    /** All of the user's predictions of a season in one request, for History and Profile (#410). */
+    @GetMapping("/mine")
+    public List<MyPrediction> mine(@RequestHeader("X-User-Id") UUID userId, @RequestParam int season) {
+        return predictionService.predictionsOfSeason(userId, season);
     }
 
     // #160 — Retrieve current user's prediction for a race (pre-populates UI before deadline)

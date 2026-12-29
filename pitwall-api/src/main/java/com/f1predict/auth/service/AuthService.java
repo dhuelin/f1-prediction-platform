@@ -101,7 +101,7 @@ public class AuthService {
     // #161 — Get current user profile by ID (ID set by the edge filter from the JWT)
     public Optional<UserProfileResponse> getProfile(UUID userId) {
         return userRepository.findById(userId)
-            .map(AuthService::profile);
+            .map(this::profile);
     }
 
     /** #177 — change the display name (username). Same uniqueness rule as registration. */
@@ -122,9 +122,10 @@ public class AuthService {
         return profile(user);
     }
 
-    private static UserProfileResponse profile(User u) {
+    private UserProfileResponse profile(User u) {
         return new UserProfileResponse(u.getId(), u.getEmail(), u.getUsername(), u.isUsernameChosen(),
-                                       u.isEmailVerified(), u.getCreatedAt());
+                                       u.isEmailVerified(), !u.isEmailVerified() && mailer.isConfigured(),
+                                       u.getCreatedAt());
     }
 
     /**
@@ -310,7 +311,8 @@ public class AuthService {
     @Transactional
     public void resendVerification(String email) {
         userRepository.findByEmail(email).ifPresent(user -> {
-            if (user.isEmailVerified()) return;
+            // Within the mailer's pause no new mail goes out, so the link sent before must keep working.
+            if (user.isEmailVerified() || mailer.isCoolingDown(user.getEmail())) return;
             emailVerificationTokenRepository.deleteAllByUserId(user.getId());
             String rawToken = generateAndPersistEmailVerificationToken(user);
             mailer.sendEmailVerification(user.getEmail(), rawToken);

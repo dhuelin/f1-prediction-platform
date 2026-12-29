@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { Avatar } from '@/components/ui/Avatar'
@@ -46,6 +46,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const activeTab = pathname === '/' ? '/' : pathname.startsWith('/history') ? '/profile'
     : NAV_ITEMS.find((item) => item.to !== '/' && (pathname === item.to || pathname.startsWith(`${item.to}/`)))?.to
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const simVersion = useSimStore((s) => s.version)
   const simReady = useSimStore((s) => s.ready)
 
@@ -97,8 +98,16 @@ export function AppLayout({ children }: AppLayoutProps) {
           <div className="flex items-center gap-1">
             <ThemeToggle />
 
-            <div className="relative">
+            <div
+              className="relative"
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape' || !menuOpen) return
+                setMenuOpen(false)
+                menuButton.current?.focus()
+              }}
+            >
               <button
+                ref={menuButton}
                 type="button"
                 className={cn(
                   'flex min-h-11 items-center gap-2 rounded-lg px-2 transition-colors',

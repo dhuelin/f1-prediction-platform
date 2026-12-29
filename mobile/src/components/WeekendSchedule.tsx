@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { AppState, StyleSheet, Text, View } from 'react-native'
+import { Alert, AppState, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import type { Race } from '@/api/types'
 import { Icon } from '@/components/ui'
 import { LOCALE, useT, type MessageId } from '@/i18n'
+import { apiBaseUrl } from '@/lib/server'
 import { weekendSessions, type WeekendSession, type WeekendSessionType } from '@/lib/weekend'
 import { colors, spacing, typography } from '@/theme/tokens'
 
@@ -34,6 +35,25 @@ function useNow(): number {
     return () => { clearInterval(id); sub.remove() }
   }, [])
   return now
+}
+
+/**
+ * The season's lock times (#394). The iPhone subscribes, so changed times follow. Google
+ * Calendar on Android can't subscribe from a link, only on a computer, so Android offers
+ * the link to share and the file.
+ */
+function addToCalendar(t: ReturnType<typeof useT>): void {
+  const feed = `${apiBaseUrl()}/f1/calendar.ics`
+  const open = (url: string) => { Linking.openURL(url).catch(() => Alert.alert(t('calendar.error'))) }
+  if (Platform.OS === 'ios') {
+    open(feed.replace(/^https?:/, 'webcal:'))
+    return
+  }
+  Alert.alert(t('calendar.add'), t('calendar.androidAbout'), [
+    { text: t('common.cancel'), style: 'cancel' },
+    { text: t('calendar.openFile'), onPress: () => open(feed) },
+    { text: t('calendar.shareLink'), onPress: () => { Share.share({ message: feed }).catch(() => { /* closed without sharing */ }) } },
+  ], { cancelable: true })
 }
 
 /**
@@ -70,6 +90,13 @@ export default function WeekendSchedule({ race }: { race: Race }) {
           </View>
         )
       })}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => addToCalendar(t)}
+        style={({ pressed }) => [styles.calendar, pressed && { opacity: 0.6 }]}
+      >
+        <Text style={styles.calendarText}>{t('calendar.add')}</Text>
+      </Pressable>
     </View>
   )
 }
@@ -86,5 +113,7 @@ const styles = StyleSheet.create({
   lock: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   lockText: { flexShrink: 1, fontSize: 13, color: colors.warning },
   time: { flexShrink: 1, fontSize: 14, lineHeight: 20, fontVariant: ['tabular-nums'], color: colors.textSecondary },
+  calendar: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  calendarText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, textDecorationLine: 'underline' },
   past: { color: colors.textMuted },
 })

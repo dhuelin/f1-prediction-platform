@@ -48,3 +48,11 @@ export default tseslint.config({
   },
 })
 ```
+
+## Tests
+
+- `npm test`: unit tests (Vitest), next to the code in `src/`.
+- `VITE_API_BASE_URL=http://api.test npm run build && npm run test:phone`: the
+  built app in a browser at phone width with a made-up API (`e2e/`). Run
+  `npx playwright install chromium` once first. The version in `package.json`
+  and the image in `.github/workflows/web-phone.yml` go up together.

@@ -92,6 +92,12 @@ public class AuthMailer {
         return configured;
     }
 
+    /** Another mail went to this address a moment ago, so the next one would be skipped. */
+    public boolean isCoolingDown(String to) {
+        Instant previous = lastSent.get(to.toLowerCase(Locale.ROOT));
+        return previous != null && previous.plus(COOLDOWN).isAfter(Instant.now());
+    }
+
     /** Tells support that players reported names (#387). Without the names: they are other people's text. */
     public boolean sendNameReports(int count) {
         return send(supportEmail, "Reported names on Pitwall Guru", """
@@ -113,14 +119,11 @@ public class AuthMailer {
             log.warn("No mail server configured (SPRING_MAIL_HOST); skipped '{}'", subject);
             return false;
         }
-        String key = to.toLowerCase(Locale.ROOT);
-        Instant now = Instant.now();
-        Instant previous = lastSent.get(key);
-        if (previous != null && previous.plus(COOLDOWN).isAfter(now)) {
+        if (isCoolingDown(to)) {
             log.info("Skipped '{}': another mail went to this address under {}s ago", subject, COOLDOWN.toSeconds());
             return false;
         }
-        lastSent.put(key, now);
+        lastSent.put(to.toLowerCase(Locale.ROOT), Instant.now());
         Runnable task = () -> deliver(sender, to, subject, body);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

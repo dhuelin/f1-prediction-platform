@@ -62,4 +62,13 @@ class AuthMailerTest {
         verify(sender, timeout(2000).times(1)).send(any(SimpleMailMessage.class));
         verify(sender, after(300).times(1)).send(any(SimpleMailMessage.class));
     }
+
+    @Test
+    void coolingDownOnlyAfterAMailWentToThatAddress() {
+        AuthMailer m = mailer(mock(JavaMailSender.class));
+        assertThat(m.isCoolingDown("a@example.com")).isFalse();
+        m.sendEmailVerification("A@example.com", "t");
+        assertThat(m.isCoolingDown("a@example.com")).isTrue();
+        assertThat(m.isCoolingDown("b@example.com")).isFalse();
+    }
 }

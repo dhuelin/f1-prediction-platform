@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /**
  * Season-long championship picks (#216): top 3 drivers and constructors, open
- * until the opener's qualifying, scored after the last race.
+ * until the opener's first qualifying, scored after the last race.
  */
 @RestController
 @RequestMapping("/predictions/season")

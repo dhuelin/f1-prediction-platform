@@ -1,0 +1,36 @@
+name: Web on a phone
+
+# The built web app in a browser at phone width, with a made-up API (#396).
+# Apart from ci.yml, so it runs only when the web app changes.
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-phone.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    name: Web at phone width
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Has the browsers of this Playwright version: keep it equal to web/package.json.
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_API_BASE_URL: http://api.test
+      - run: npm run test:phone
+        env:
+          HOME: /root

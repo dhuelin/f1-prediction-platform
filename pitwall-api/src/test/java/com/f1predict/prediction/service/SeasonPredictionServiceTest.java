@@ -63,6 +63,15 @@ class SeasonPredictionServiceTest {
     }
 
     @Test
+    void atASprintOpenerSprintQualifyingLocks() {
+        when(f1.getPredictionDeadline("2027-01", "SPRINT")).thenReturn(NOW);
+        when(f1.getPredictionDeadline("2027-01", "RACE")).thenReturn(NOW.plusSeconds(86_400));
+
+        assertThat(service.lockTime(2027)).isEqualTo(NOW);
+        assertThatThrownBy(() -> service.save(ME, 2027, PICKS)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void unknownCalendarKeepsThisSeasonOpenAndPastSeasonsLocked() {
         assertThat(service.get(ME, 2027).locked()).isFalse();
         assertThat(service.get(ME, 2027).lockedAt()).isNull();

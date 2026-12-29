@@ -1,4 +1,5 @@
 import apiClient, { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from './client'
+import { reportSignUpSource } from '@/lib/signUpSource'
 import type { AuthResponse, RefreshTokenResponse, User } from './types'
 
 /** Shape returned by GET /auth/me */
@@ -7,7 +8,22 @@ interface ProfileResponse {
   email: string
   username: string
   emailVerified: boolean
+  canConfirmEmail?: boolean
   createdAt: string
+}
+
+/** Whether to offer the confirmation email again: the address isn't confirmed and the server can send mail. */
+export async function canConfirmEmail(): Promise<boolean> {
+  const { data } = await apiClient.get<ProfileResponse>('/auth/me')
+  return data.canConfirmEmail === true
+}
+
+/** The address goes in the body, so it is in no server log. */
+export async function resendConfirmation(email: string): Promise<void> {
+  await apiClient.post('/auth/resend-verification', new URLSearchParams({ email }), {
+    // The client's default is JSON, which the server would not read as a form.
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  })
 }
 
 async function fetchProfile(): Promise<User> {
@@ -41,6 +57,7 @@ export async function register(
   )
   localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken)
   localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken)
+  reportSignUpSource()
   const user = await fetchProfile()
   return { ...data, user }
 }

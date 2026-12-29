@@ -1,15 +1,20 @@
 package com.f1predict.analytics.usage;
 
 import com.f1predict.auth.api.AuthDirectory;
+import com.f1predict.league.api.LeagueDirectory;
+import com.f1predict.prediction.api.PredictionDirectory;
 import org.springframework.stereotype.Service;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Period;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -26,10 +31,15 @@ public class UsageReportService {
 
     private final UsageStore store;
     private final AuthDirectory accounts;
+    private final PredictionDirectory predictions;
+    private final LeagueDirectory leagues;
 
-    public UsageReportService(UsageStore store, AuthDirectory accounts) {
+    public UsageReportService(UsageStore store, AuthDirectory accounts, PredictionDirectory predictions,
+                              LeagueDirectory leagues) {
         this.store = store;
         this.accounts = accounts;
+        this.predictions = predictions;
+        this.leagues = leagues;
     }
 
     /** The last {@code days} days up to and including {@code today}. */
@@ -42,6 +52,13 @@ public class UsageReportService {
         Instant since = earliest.atStartOfDay(ZoneOffset.UTC).toInstant();
         accounts.signUpsSince(since).forEach((id, at) -> signUps.put(id, LocalDate.ofInstant(at, ZoneOffset.UTC)));
 
+        // Who came back and how far they got is about single accounts: not for those who objected.
+        Map<UUID, LocalDate> newAccounts = new HashMap<>(signUps);
+        newAccounts.keySet().removeAll(store.optedOut());
+        newAccounts.values().removeIf(day -> day.isBefore(firstCohort));
+        Map<UUID, Integer> racesPredicted = predictions.countRacesPredicted(newAccounts.keySet());
+        Set<UUID> inLeague = leagues.usersInOwnLeague(newAccounts.keySet());
+
         LocalDate trackedSince = store.firstDay();
         List<UsageStore.DailyCount> counts = store.dailySince(from);
         return new UsageReport(
@@ -51,7 +68,38 @@ public class UsageReportService {
             store.peopleSince(today.minusDays(27)),
             days(from, today, counts, signUps),
             features(counts),
-            cohorts(firstCohort, today, trackedSince, signUps, store.activeDaysSince(firstCohort)));
+            cohorts(firstCohort, today, trackedSince, newAccounts, store.activeDaysSince(firstCohort)),
+            funnelWeeks(firstCohort, today, newAccounts, racesPredicted, inLeague),
+            funnelSources(newAccounts.keySet(), store.sources(), racesPredicted, inLeague));
+    }
+
+    static List<UsageReport.FunnelWeek> funnelWeeks(LocalDate firstWeek, LocalDate today, Map<UUID, LocalDate> signUps,
+                                                    Map<UUID, Integer> racesPredicted, Set<UUID> inLeague) {
+        return firstWeek.datesUntil(today.plusDays(1), Period.ofWeeks(1))
+            .map(week -> new UsageReport.FunnelWeek(week, funnel(
+                signUps.keySet().stream().filter(id -> monday(signUps.get(id)).equals(week)).toList(),
+                racesPredicted, inLeague)))
+            .toList();
+    }
+
+    /** Only sources somebody came from, the largest first; unknown last. */
+    static List<UsageReport.FunnelSource> funnelSources(Set<UUID> newAccounts, Map<UUID, SignUpSource> sources,
+                                                        Map<UUID, Integer> racesPredicted, Set<UUID> inLeague) {
+        Map<SignUpSource, List<UUID>> bySource = new HashMap<>(); // a null key is allowed here
+        newAccounts.forEach(id -> bySource.computeIfAbsent(sources.get(id), s -> new ArrayList<>()).add(id));
+        return bySource.entrySet().stream()
+            .map(e -> new UsageReport.FunnelSource(e.getKey(), funnel(e.getValue(), racesPredicted, inLeague)))
+            .sorted(Comparator.comparing((UsageReport.FunnelSource s) -> s.source() == null)
+                .thenComparing(s -> -s.funnel().signUps())
+                .thenComparing(s -> String.valueOf(s.source())))
+            .toList();
+    }
+
+    private static UsageReport.Funnel funnel(Collection<UUID> people, Map<UUID, Integer> racesPredicted, Set<UUID> inLeague) {
+        return new UsageReport.Funnel(people.size(),
+            (int) people.stream().filter(id -> racesPredicted.getOrDefault(id, 0) >= 1).count(),
+            (int) people.stream().filter(inLeague::contains).count(),
+            (int) people.stream().filter(id -> racesPredicted.getOrDefault(id, 0) >= 2).count());
     }
 
     private static List<UsageReport.Day> days(LocalDate from, LocalDate today, List<UsageStore.DailyCount> counts,

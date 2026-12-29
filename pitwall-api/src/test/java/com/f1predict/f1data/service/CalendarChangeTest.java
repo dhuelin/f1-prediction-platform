@@ -12,19 +12,19 @@ import com.f1predict.f1data.repository.RaceRepository;
 import com.f1predict.f1data.repository.SessionRepository;
 import com.f1predict.league.model.ScoringConfig;
 import com.f1predict.league.repository.ScoringConfigRepository;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
 class CalendarChangeTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void overrideDataSourceProperties(DynamicPropertyRegistry registry) {
@@ -53,9 +53,9 @@ class CalendarChangeTest {
         registry.add("spring.datasource.password", postgres::getPassword);
     }
 
-    @MockBean OpenF1Client openF1Client;
-    @MockBean SimpMessagingTemplate simpMessagingTemplate;
-    @MockBean JolpicaClient jolpica;
+    @MockitoBean OpenF1Client openF1Client;
+    @MockitoBean SimpMessagingTemplate simpMessagingTemplate;
+    @MockitoBean JolpicaClient jolpica;
 
     @Autowired RaceCalendarService calendar;
     @Autowired RaceRepository races;

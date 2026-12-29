@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { MyRaceScore, ProjectedStanding, RoundReport } from './types'
+import type { MyLeagueTotal, MyRaceScore, ProjectedStanding, RoundReport } from './types'
 
 /**
  * A user's total points balance in a league.
@@ -38,6 +38,12 @@ export async function getProjectedScores(
 /** Every race score of the signed-in user, one per race, league and session. */
 export async function getMyRaceScores(): Promise<MyRaceScore[]> {
   const { data } = await apiClient.get<MyRaceScore[]>('/scores/me/races')
+  return data
+}
+
+/** The signed-in user's points and rank in each of their leagues. */
+export async function getMyLeagueTotals(): Promise<MyLeagueTotal[]> {
+  const { data } = await apiClient.get<MyLeagueTotal[]>('/scores/me/leagues')
   return data
 }
 

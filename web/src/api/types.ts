@@ -36,6 +36,8 @@ export interface Driver {
   /** Permanent race number */
   number: number
   nationality: string
+  /** The line-up they are from: last season's until the new one is published. */
+  season: number
 }
 
 // --- Races & Calendar ---
@@ -97,6 +99,24 @@ export interface Prediction {
   /** True once the qualifying deadline has passed; the prediction is read-only. */
   locked: boolean
   rankedDriverCodes: string[]
+}
+
+/** GET /predictions/mine: one of the user's predictions of a season (#410). */
+export interface MyPrediction {
+  raceId: string
+  sessionType: SessionType
+  rankedDriverCodes: string[]
+  /** Picks that finished exactly where they were put; null while there is no result. */
+  exact: number | null
+}
+
+/** GET /scores/me/leagues: the user's row in one league's table (#410). */
+export interface MyLeagueTotal {
+  leagueId: string
+  totalPoints: number
+  rank: number
+  /** Rows in the table. */
+  players: number
 }
 
 /** POST|PUT /predictions/{raceId} */
@@ -247,7 +267,7 @@ export interface SeasonPicks {
   drivers: string[]
   /** Constructor names, champion first; empty before the first save. */
   constructors: string[]
-  /** The opener's qualifying; null while the calendar isn't known. */
+  /** The opener's first qualifying; null while the calendar isn't known. */
   lockedAt: string | null
   locked: boolean
   updatedAt: string | null

@@ -22,6 +22,10 @@ services:
   postgres:
     restart: unless-stopped
     mem_limit: 768m
+    # Docker keeps container logs without a limit unless told otherwise.
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U f1predict"]
       interval: 10s
@@ -33,6 +37,9 @@ services:
     image: IMAGE_PREFIX/pitwall-api:IMAGE_TAG
     restart: unless-stopped
     mem_limit: 1280m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     # Loopback only. Docker writes its own iptables rules for published ports,
     # so a plain "8080:8080" is reachable from the internet even with ufw
     # denying it. nginx on the host is the only thing that should reach this.

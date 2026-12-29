@@ -4,6 +4,14 @@ import com.f1predict.common.events.RaceResultFinalEvent;
 import com.f1predict.common.events.RaceResultFinalEvent.DriverResult;
 import com.f1predict.common.events.RaceResultFinalEvent.DriverStatus;
 import com.f1predict.common.events.SessionCompleteEvent;
+import com.f1predict.f1data.client.F1Feed;
+import com.f1predict.f1data.dto.jolpica.JolpicaResultDto;
+import com.f1predict.f1data.model.Session;
+import com.f1predict.f1data.publisher.F1EventPublisher;
+import com.f1predict.f1data.repository.RaceRepository;
+import com.f1predict.f1data.repository.RaceResultRepository;
+import com.f1predict.f1data.repository.SessionRepository;
+import com.f1predict.f1data.service.ResultAmendmentService;
 import com.f1predict.league.controller.LeaguePicksController;
 import com.f1predict.league.dto.CreateLeagueRequest;
 import com.f1predict.league.service.LeagueService;
@@ -23,16 +31,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -46,8 +56,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** Points survive a lost scoring event (#375), and reading a league's picks stays cheap (#378). */
 @SpringBootTest(properties = {"pitwall.reminders.scheduled=false", "spring.jpa.properties.hibernate.generate_statistics=true"})
@@ -57,7 +69,7 @@ class MissedScoringTest {
     private static final String RACE = "2099-01";
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
@@ -66,7 +78,7 @@ class MissedScoringTest {
         r.add("spring.datasource.password", postgres::getPassword);
     }
 
-    @MockBean PushDispatcher pushDispatcher;
+    @MockitoBean PushDispatcher pushDispatcher;
     @Autowired SessionScoringService scoring;
     @Autowired LeagueService leagues;
     @Autowired LeaguePicksController picks;
@@ -76,6 +88,10 @@ class MissedScoringTest {
     @Autowired ApplicationEventPublisher events;
     @Autowired EntityManagerFactory entityManagerFactory;
     @Autowired JdbcTemplate jdbc;
+    @Autowired RaceRepository races;
+    @Autowired RaceResultRepository results;
+    @Autowired SessionRepository sessions;
+    @Autowired PlatformTransactionManager transactionManager;
 
     private final UUID player = UUID.randomUUID();
     private UUID league;
@@ -109,6 +125,20 @@ class MissedScoringTest {
     }
 
     @Test
+    void whoJoinsAfterTheRaceGetsNoPointsOfItsCorrection() {
+        scoring.catchUp();
+        UUID late = UUID.randomUUID();
+        predict(late, "VER", "NOR");
+        leagues.joinLeague(late, league, null);
+        jdbc.update("UPDATE sessions SET results_version = results_version + 1 WHERE race_id = ?", RACE);
+
+        scoring.catchUp();
+
+        assertThat(scores.findByUserIdAndLeagueId(late, league)).isEmpty();
+        assertThat(points()).isPositive();
+    }
+
+    @Test
     void aLostScoringEvent_isCaughtUpOn_withoutAPush() {
         device();
 
@@ -131,6 +161,27 @@ class MissedScoringTest {
 
         assertThat(points()).isLessThan(before);
         assertThat(unscored()).isZero();
+    }
+
+    @Test
+    void resultsThatArriveInParts_endWithThePointsOfTheFullResult() {
+        scoring.catchUp();
+        int full = points();
+        jdbc.update("DELETE FROM race_results WHERE race_id = ? AND driver_code = 'NOR'", RACE);
+        jdbc.update("UPDATE sessions SET results_version = results_version + 1 WHERE race_id = ?", RACE);
+        scoring.catchUp();
+        assertThat(points()).isLessThan(full);
+        F1Feed feed = mock(F1Feed.class);
+        when(feed.fetchSessionResults(2099, 1, Session.SessionType.RACE)).thenReturn(List.of(
+            new JolpicaResultDto("1", new JolpicaResultDto.Driver("VER"), "Finished", null, "1"),
+            new JolpicaResultDto("2", new JolpicaResultDto.Driver("NOR"), "Finished", null, "2")));
+
+        boolean changed = new ResultAmendmentService(feed, races, results, sessions, mock(F1EventPublisher.class),
+            Clock.systemUTC(), transactionManager).recheck(RACE, Session.SessionType.RACE);
+        scoring.catchUp();
+
+        assertThat(changed).isTrue();
+        assertThat(points()).isEqualTo(full);
     }
 
     @Test

@@ -11,6 +11,7 @@ import { useThemeStore, type ThemeMode } from '@/store/themeStore'
 import * as leaguesApi from '@/api/leagues'
 import * as predictionsApi from '@/api/predictions'
 import * as f1dataApi from '@/api/f1data'
+import * as scoringApi from '@/api/scoring'
 import * as authApi from '@/api/auth'
 import * as notificationsApi from '@/api/notifications'
 import type { NotificationPreferences } from '@/api/notifications'
@@ -32,12 +33,11 @@ interface Stats {
   predictionsCount: number
 }
 
-async function fetchStats(userId: string): Promise<Stats> {
-  const [leagues, predictionsCount] = await Promise.all([leaguesApi.getMyLeagues(), countPredictions()])
-  const tables = await Promise.all(leagues.map((l) => leaguesApi.getStandings(l.id)))
-  const ranks = tables
-    .filter((table) => table.length > 1)
-    .flatMap((table) => table.filter((s) => s.userId === userId).map((s) => s.rank))
+async function fetchStats(): Promise<Stats> {
+  const [leagues, totals, predictionsCount] = await Promise.all([
+    leaguesApi.getMyLeagues(), scoringApi.getMyLeagueTotals(), countPredictions(),
+  ])
+  const ranks = totals.filter((total) => total.players > 1).map((total) => total.rank)
   return {
     bestRank: ranks.length > 0 ? Math.min(...ranks) : null,
     leagueCount: leagues.length,
@@ -48,11 +48,9 @@ async function fetchStats(userId: string): Promise<Stats> {
 /** Finished races the user predicted. */
 async function countPredictions(): Promise<number> {
   const calendar = await f1dataApi.getPlayedCalendar()
-  const predictions = await Promise.all(
-    calendar.races.filter((r) => r.status === 'finished').map((r) => predictionsApi.getPrediction(r.id)),
-  )
-  // null means the race had no prediction.
-  return predictions.filter((p) => p !== null).length
+  const finished = new Set(calendar.races.filter((r) => r.status === 'finished').map((r) => r.id))
+  const predictions = await predictionsApi.getMyPredictions(calendar.season)
+  return predictions.filter((p) => p.sessionType === 'RACE' && finished.has(p.raceId)).length
 }
 
 // ---------------------------------------------------------------------------
@@ -174,7 +172,30 @@ export function ProfilePage() {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
+  // Confirm email: offered only when a mail can go out
+  const [confirmEmail, setConfirmEmail] = useState<'hidden' | 'offer' | 'sending' | 'sent'>('hidden')
+
   const { toast, show: showToast, dismiss: dismissToast } = useToast()
+
+  useEffect(() => {
+    let cancelled = false
+    authApi.canConfirmEmail()
+      .then((can) => { if (!cancelled && can) setConfirmEmail('offer') })
+      .catch(() => { /* Only an offer: without an answer there is none. */ })
+    return () => { cancelled = true }
+  }, [])
+
+  async function handleResend() {
+    if (!user) return
+    setConfirmEmail('sending')
+    try {
+      await authApi.resendConfirmation(user.email)
+      setConfirmEmail('sent')
+    } catch (err: unknown) {
+      setConfirmEmail('offer')
+      showToast(errorMessage(err), 'error')
+    }
+  }
 
   // Load stats
   useEffect(() => {
@@ -183,7 +204,7 @@ export function ProfilePage() {
 
     setStatsLoading(true)
     setStatsError(false)
-    fetchStats(user.id)
+    fetchStats()
       .then((s) => { if (!cancelled) setStats(s) })
       .catch(() => { if (!cancelled) setStatsError(true) })
       .finally(() => { if (!cancelled) setStatsLoading(false) })
@@ -252,7 +273,9 @@ export function ProfilePage() {
     try {
       await authApi.deleteAccount()
       setUser(null)
-      navigate('/login', { replace: true, state: { accountDeleted: true } })
+      // A full page load: nothing of the account stays in memory, and the redirect for
+      // signed-out visitors can't replace this address and lose the message.
+      window.location.replace('/login?deleted=1')
     } catch (err: unknown) {
       setDeleteError(errorMessage(err))
       setDeleting(false)
@@ -305,6 +328,18 @@ export function ProfilePage() {
               <Button variant="outline" onClick={() => setEditing(true)}>{t('profile.edit')}</Button>
             )}
           </div>
+          {confirmEmail !== 'hidden' && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+              <p role="status" className="min-w-0 flex-1 basis-56 text-[13px] text-text-secondary">
+                {t(confirmEmail === 'sent' ? 'profile.confirmSent' : 'profile.confirmEmail')}
+              </p>
+              {confirmEmail !== 'sent' && (
+                <Button variant="outline" loading={confirmEmail === 'sending'} onClick={() => void handleResend()}>
+                  {t('profile.confirmResend')}
+                </Button>
+              )}
+            </div>
+          )}
         </Card>
       </section>
 

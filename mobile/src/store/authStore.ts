@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import * as SecureStore from 'expo-secure-store'
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY } from '@/api/client'
 import { apiBaseUrl } from '@/lib/server'
+import { usePendingInvite } from '@/lib/pendingInvite'
 import type { User } from '@/api/types'
 
 interface AuthState {
@@ -51,8 +52,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   signIn: async (accessToken, refreshToken) => {
     await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken)
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken)
-    const { getMe } = await import('@/api/auth')
+    const { getMe, reportInvited } = await import('@/api/auth')
     const user = await getMe()
+    if (usePendingInvite.getState().code) reportInvited()
     rememberUser(user)
     set({ user, accessToken, accountDeleted: false })
     // Register for push after login — non-blocking; imported lazily to avoid circular dep

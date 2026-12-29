@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useRoute } from '@react-navigation/native'
 import ScreenWrapper, { useRefreshControl } from '@/components/layout/ScreenWrapper'
@@ -44,6 +44,8 @@ export default function LeaguePicksScreen() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<{ message: string; retry: boolean } | null>(null)
   const [reload, setReload] = useState(0)
+  /** The visit (`params.at`) whose race has been opened. */
+  const openedAt = useRef<number | undefined>(undefined)
 
   const betText = (b: MemberPicks['bets'][number]) => {
     const value = b.betType === 'SC_DEPLOYED'
@@ -63,6 +65,13 @@ export default function LeaguePicksScreen() {
           .filter(r => Math.min(lockOf(r, 'RACE'), r.sprintWeekend ? lockOf(r, 'SPRINT') : Infinity) <= now)
           .sort((a, b) => b.round - a.round)
         setRaces(locked)
+        // A visit that names a race starts on it, also when the screen was already open.
+        if (params.raceId && openedAt.current !== params.at && locked.some(r => r.id === params.raceId)) {
+          openedAt.current = params.at
+          setSession('RACE')
+          setRaceId(params.raceId)
+          return
+        }
         // Keep the race the user picked across a refresh; start on the latest one.
         setRaceId(prev => {
           if (prev && locked.some(r => r.id === prev)) return prev
@@ -72,7 +81,7 @@ export default function LeaguePicksScreen() {
       })
       .catch(() => { if (!cancelled) setRacesError(true) })
     return () => { cancelled = true }
-  }, [reload])
+  }, [reload, params.raceId, params.at])
 
   useEffect(() => {
     if (!raceId) return

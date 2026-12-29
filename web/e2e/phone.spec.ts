@@ -47,3 +47,13 @@ for (const [path, text] of [
     await expectFits(page)
   })
 }
+
+test('during a race, Home shows the saved prediction and no way to the hidden Live screen', async ({ page }) => {
+  await fakeApi(page, errors, { duringRace: true })
+  await page.goto('/races/2027-01/live')
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByText('The race has started.')).toBeVisible()
+  await expect(page.getByText('Top 10 ranked')).toBeVisible()
+  await expect(page.getByText('Follow live')).toHaveCount(0)
+  await expectFits(page)
+})

@@ -4,6 +4,7 @@ import { usePageTitle } from '@/lib/usePageTitle'
 import { Link, useLocation } from 'react-router-dom'
 import { Icon } from '@/components/ui/Icon'
 import { useT } from '@/i18n'
+import { LIVE_SCREEN } from '@/lib/features'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
 import { LinkButton } from '@/components/ui/Button'
@@ -269,7 +270,7 @@ function RaceHero({
         // Two rows of buttons: keep them clear of the stripes.
         race.sprintWeekend && 'lg:mt-12')}>
         {live ? (
-          <p className="max-w-sm text-sm text-text-secondary">{t('home.liveBody')}</p>
+          <p className="max-w-sm text-sm text-text-secondary">{t(LIVE_SCREEN ? 'home.liveBody' : 'home.raceStartedBody')}</p>
         ) : nextLock && !nextLock.locksAt ? (
           <p className="text-sm text-text-secondary">{t('home.lockUnknown')}</p>
         ) : nextLock?.locksAt ? (
@@ -287,7 +288,7 @@ function RaceHero({
         )}
 
         <div className={cn('border-t border-border pt-4 lg:ml-auto lg:w-[360px] lg:border-t-0 lg:pt-0', !live && 'lg:pb-6')}>
-          {live ? (
+          {live && LIVE_SCREEN ? (
             <LinkButton to={`/races/${race.id}/live`} variant="primary" size="lg" className="w-full">
               {t('home.followLive')}
             </LinkButton>

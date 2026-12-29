@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test'
 
 /** A signed-in player in race week of the opener, a sprint weekend. */
 export const NOW = '2027-03-10T10:00:00Z'
+/** Half an hour into the opener. */
+const DURING_RACE = '2027-03-14T15:30:00Z'
 
 const NAMES = [
   'Max Verstappen', 'Lando Norris', 'Charles Leclerc', 'Oscar Piastri', 'George Russell', 'Lewis Hamilton',
@@ -55,15 +57,16 @@ const seasonPicks = {
 type Saved = { sessionType: string; rankedDriverCodes: string[] }
 
 /** Answers every call to the API: null is a 404, and a call that is not listed counts as an error. */
-export async function fakeApi(page: Page, errors: string[]) {
-  const saved: Saved[] = []
+export async function fakeApi(page: Page, errors: string[], { duringRace = false } = {}) {
+  const saved: Saved[] = duringRace ? [{ sessionType: 'RACE', rankedDriverCodes: lastPicks }] : []
+  const opener = duringRace ? { ...race, status: 'live' } : race
   const get = (path: string, session: string | null): unknown => {
     const prediction = saved.find((p) => p.sessionType === (session ?? 'RACE'))
     switch (path) {
       case '/auth/me': return { id: 'u1', email: 'anna@example.com', username: 'anna', emailVerified: true, usernameChosen: true, createdAt: '2026-12-01T00:00:00Z' }
       case '/f1/drivers': return drivers
-      case '/f1/calendar/current': case '/f1/calendar/2027': return { season: 2027, races: [race] }
-      case '/f1/races/next': return race
+      case '/f1/calendar/current': case '/f1/calendar/2027': return { season: 2027, races: [opener] }
+      case '/f1/races/next': return duringRace ? null : race
       case '/f1/standings/drivers': return { season: 2027, drivers: [] }
       case '/leagues': case '/leagues/mine': return [league]
       case '/leagues/l1': return league
@@ -71,7 +74,7 @@ export async function fakeApi(page: Page, errors: string[]) {
       case '/leagues/l1/members': return [{ userId: 'u1', username: 'anna', isAdmin: true, joinedAt: '2026-12-01T00:00:00Z' }]
       case '/scores/leagues/l1/standings': return [{ userId: 'u1', totalPoints: 0, rank: 1, seasonPoints: 0, lastRoundPoints: null, rankChange: null }]
       case '/predictions/season/current': return seasonPicks
-      case '/predictions/2027-01': return prediction ? { id: 'p1', userId: 'u1', raceId: race.id, locked: false, ...prediction } : null
+      case '/predictions/2027-01': return prediction ? { id: 'p1', userId: 'u1', raceId: race.id, locked: duringRace, ...prediction } : null
       case '/f1/calendar/2026': return { season: 2026, races: [lastRace] }
       case '/f1/races/2026-22/results': return lastResults
       case '/predictions/mine': return [{ raceId: lastRace.id, sessionType: 'RACE', rankedDriverCodes: lastPicks, exact: 10 }]
@@ -85,7 +88,7 @@ export async function fakeApi(page: Page, errors: string[]) {
     }
   }
 
-  await page.clock.install({ time: new Date(NOW) })
+  await page.clock.install({ time: new Date(duringRace ? DURING_RACE : NOW) })
   await page.addInitScript(() => {
     localStorage.setItem('pitwall_guru_access_token', 'a')
     localStorage.setItem('pitwall_guru_refresh_token', 'r')

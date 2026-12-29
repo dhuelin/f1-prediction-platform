@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-do
 import { ProtectedRoute } from './ProtectedRoute'
 import { Skeleton, SkeletonGroup } from '@/components/ui/StateMessage'
 import { useT } from '@/i18n'
+import { LIVE_SCREEN } from '@/lib/features'
 import { AppLayout } from '@/components/layout/AppLayout'
 
 import { LoginPage } from '@/pages/LoginPage'
@@ -78,11 +79,11 @@ const routes: RouteObject[] = [
   },
   {
     path: '/races/:raceId/live',
-    element: (
+    element: LIVE_SCREEN ? (
       <Protected>
         <LiveRaceDashboardPage />
       </Protected>
-    ),
+    ) : <Navigate to="/" replace />,
   },
   // The Predict tab: redirects to the next race weekend.
   {

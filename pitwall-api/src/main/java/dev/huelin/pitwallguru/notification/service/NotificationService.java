@@ -83,7 +83,7 @@ public class NotificationService {
         log.info("Sending race start alert for race {} to {} token(s)", raceId, tokens.size());
         pushDispatcher.dispatch(tokens, new PushPayload(
             "Lights out!",
-            "The " + raceName + " is starting. See how your picks hold up.",
+            "The " + raceName + " is starting. Points appear once the results are in.",
             Map.of("type", "RACE_START", "raceId", raceId)
         ));
     }

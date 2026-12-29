@@ -44,7 +44,7 @@ public class PushConfig {
                     : ApnsClientBuilder.DEVELOPMENT_APNS_HOST)
                 .setSigningKey(
                     com.eatthepath.pushy.apns.auth.ApnsSigningKey.loadFromInputStream(
-                        new ByteArrayInputStream(apnsAuthKey.getBytes(StandardCharsets.UTF_8)),
+                        new ByteArrayInputStream(credentialsBytes(apnsAuthKey)),
                         apnsTeamId, apnsKeyId))
                 .build();
             return new ApnsPushProvider(client, apnsBundleId);
@@ -79,13 +79,13 @@ public class PushConfig {
     }
 
     /**
-     * The service account key as raw JSON or as base64 of it. The server's
-     * {@code .env} carries base64: the JSON holds quotes and {@code \n}
-     * escapes that env files and compose would mangle.
+     * A key as it is (Firebase's JSON, Apple's {@code .p8} text) or as base64 of it.
+     * The server's {@code .env} carries base64: quotes, line breaks and {@code \n}
+     * escapes would be mangled by env files and compose.
      */
     static byte[] credentialsBytes(String value) {
         String trimmed = value.strip();
-        if (trimmed.startsWith("{")) {
+        if (trimmed.startsWith("{") || trimmed.startsWith("-----BEGIN")) {
             return trimmed.getBytes(StandardCharsets.UTF_8);
         }
         return java.util.Base64.getDecoder().decode(trimmed);

@@ -27,6 +27,14 @@ apps and the website at pitwall.guru.
   word with your account, such as "invite" or "reddit". We use it to see which
   links bring players (our legitimate interest in making the app known) and
   keep it for 90 days. To object, email us at the address below.
+- **Crash reports:** when the web, iPhone or Android app breaks, it sends us a
+  report: what went wrong and where in our code, the app version, the device
+  model and system or browser, and the last requests the app made to our server, without
+  the ids in them. The phone apps add a random number for the installation, so
+  we can count how many phones a problem affects. Reports hold no name, email
+  address or picks and are not linked to your account. We use them only to fix
+  problems (our legitimate interest in a working app). They are deleted after
+  90 days at the latest.
 - **Reports:** if you report an offensive name, that name and that you reported
   it, until we have looked at it. The other player is not told who it was.
 - **Waitlist:** if you join the waitlist on the website, your email address. It
@@ -47,7 +55,9 @@ standings; private leagues are visible only to their members.
 ## Sharing
 We never sell your data. Push notifications go through Apple (APNs) and
 Google (Firebase Cloud Messaging), which receive only your device token and
-the message. Our server is hosted by Hetzner.
+the message. Crash reports are processed for us by Sentry (Functional
+Software, Inc., a US company), which stores them in the EU. Our server is
+hosted by Hetzner.
 
 <a id="delete"></a>
 ## Deleting your data

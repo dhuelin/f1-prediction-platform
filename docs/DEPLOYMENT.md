@@ -194,7 +194,7 @@ OpenF1 gives data of finished sessions to everyone, but data of a running sessio
 only to a paid account (#377). With one, add `OPENF1_USERNAME` and
 `OPENF1_PASSWORD` to `/opt/pitwall-guru/.env` on the server and deploy. Put the
 password in single quotes if it has a `$` or `#`. Without them the Live screen
-says that there is no live timing yet.
+says that there is no live timing right now.
 
 ## Open questions
 

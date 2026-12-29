@@ -69,8 +69,8 @@ export function useLiveRacePolling({
     ])
 
     if (requestedKey !== leagueKeyRef.current || number < shownRef.current) return
-    // A poll that got nothing must not shut out a slower one that did.
-    if ([positions, raceState, projected].some((r) => r.status === 'fulfilled')) shownRef.current = number
+    // A poll that got no order must not shut out a slower one that did.
+    if (positions.status === 'fulfilled') shownRef.current = number
     setData((prev) => afterPoll(prev, positions, raceState, projected, new Date()))
   }, [enabled, raceId, leagueId, raceNumber])
 

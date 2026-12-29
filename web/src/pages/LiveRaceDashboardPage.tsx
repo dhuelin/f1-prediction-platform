@@ -335,9 +335,10 @@ export function LiveRaceDashboardPage() {
     let cancelled = false
     const poll = () => {
       getLivePositions()
-        .then((positions) => {
+        .then(({ positions, updatedAt }) => {
           if (cancelled) return
-          setPolled({ positions, at: new Date() })
+          // The time of the timing feed, which can be older than this request (#377).
+          setPolled({ positions, at: updatedAt ? new Date(updatedAt) : new Date() })
           setPollFailed(false)
         })
         .catch(() => {

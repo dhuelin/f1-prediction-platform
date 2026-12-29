@@ -4,6 +4,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import ScreenWrapper from '@/components/layout/ScreenWrapper'
 import { Button } from '@/components/ui'
 import { APP_BUILD, APP_COMMIT, APP_VERSION } from '@/debug/build'
+import { crashReportsOn, reportCrash, startCrashReports } from '@/debug/crash'
 import { useDebugStore } from '@/debug/debugStore'
 import { forgetLastError, lastErrorBeforeStart } from '@/debug/install'
 import { clearLog, useLog, type LogEntry } from '@/debug/log'
@@ -80,6 +81,7 @@ export default function DebugScreen() {
     [t('debug.commit'), APP_COMMIT || t('debug.localBuild')],
     [t('debug.system'), `${Platform.OS === 'ios' ? 'iOS' : 'Android'} ${Platform.OS === 'android' ? `API ${Platform.Version}` : Platform.Version}`],
     [t('debug.account'), user && accessToken ? user.id : t('debug.signedOut')],
+    [t('debug.crashReports'), t(crashReportsOn() ? 'debug.crashReportsOn' : 'debug.crashReportsOff')],
   ]
   const pushRows: [string, string][] = [
     [t('debug.pushAllowed'), pushAllowed === null ? t('debug.unknown') : t(pushAllowed ? 'debug.yes' : 'debug.no')],
@@ -112,6 +114,11 @@ export default function DebugScreen() {
     setLastError(null)
   }
 
+  const sendTestCrash = () => {
+    reportCrash(new Error('Test crash report from debug mode'))
+    Alert.alert(t('debug.crashTestSent'))
+  }
+
   const turnOff = () => {
     setEnabled(false)
     navigation.goBack()
@@ -124,6 +131,7 @@ export default function DebugScreen() {
       // unregisters this phone's notifications.
       await clearAuth()
       await setChoice(next)
+      startCrashReports()
     } catch (e) {
       console.warn('Switching server failed:', e)
       Alert.alert(t('common.error'), t('debug.switchFailed'))
@@ -238,6 +246,7 @@ export default function DebugScreen() {
 
       <View style={styles.actions}>
         <Button label={t('debug.clear')} variant="outline" onPress={clear} disabled={log.length === 0 && !lastError} fullWidth />
+        {crashReportsOn() && <Button label={t('debug.crashTest')} variant="outline" onPress={sendTestCrash} fullWidth />}
         <Button label={t('debug.turnOff')} variant="outline" onPress={turnOff} fullWidth />
       </View>
     </ScreenWrapper>

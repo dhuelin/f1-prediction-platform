@@ -25,10 +25,6 @@ services:
     logging:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }
-    # The names in docker-compose.yml follow when production is renamed (#456).
-    environment:
-      POSTGRES_USER: pitwall_guru
-      POSTGRES_PASSWORD: pitwall_guru
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U pitwall_guru"]
       interval: 10s
@@ -47,8 +43,6 @@ services:
       - "127.0.0.1:8090:8080"
     environment:
       SPRING_PROFILES_ACTIVE: sim
-      SPRING_DATASOURCE_USERNAME: pitwall_guru
-      SPRING_DATASOURCE_PASSWORD: pitwall_guru
       # May move the simulated clock: the owner's test account once it is signed
       # up (by email, so no id is needed). Bots only read the clock.
       PITWALL_SIM_ADMIN_EMAILS: "${PITWALL_SIM_ADMIN_EMAILS:-reviewer@pitwall.guru}"

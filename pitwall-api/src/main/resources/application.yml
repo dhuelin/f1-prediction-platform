@@ -17,8 +17,8 @@ spring:
     use-jackson2-defaults: true
   datasource:
     url: jdbc:postgresql://localhost:5432/pitwall_db
-    username: f1predict
-    password: f1predict  # dev default — override via env var in production
+    username: pitwall_guru
+    password: pitwall_guru  # dev default — override via env var in production
   jpa:
     hibernate:
       ddl-auto: validate

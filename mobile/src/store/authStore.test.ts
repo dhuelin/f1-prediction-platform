@@ -35,9 +35,9 @@ const server: AxiosAdapter = async (config) => {
 
 beforeEach(() => {
   storage.clear()
-  storage.set('f1_access_token', 'old')
-  storage.set('f1_refresh_token', 'old-refresh')
-  storage.set('f1_user', JSON.stringify({ id: 'u1', email: 'a@example.com', username: 'anna' }))
+  storage.set('pitwall_guru_access_token', 'old')
+  storage.set('pitwall_guru_refresh_token', 'old-refresh')
+  storage.set('pitwall_guru_user', JSON.stringify({ id: 'u1', email: 'a@example.com', username: 'anna' }))
   useAuthStore.setState({ user: null, accessToken: null, isLoading: true })
   axios.defaults.adapter = server
   apiClient.defaults.adapter = server
@@ -55,7 +55,7 @@ describe('starting the app with an expired access token', () => {
     await useAuthStore.getState().loadFromStorage()
     expect(useAuthStore.getState()).toMatchObject({ isLoading: false, user: { id: 'u1' } })
     expect(useAuthStore.getState().accessToken).not.toBeNull()
-    expect(storage.get('f1_refresh_token')).toBe('old-refresh')
+    expect(storage.get('pitwall_guru_refresh_token')).toBe('old-refresh')
   })
 
   it('signs out when the server refuses the session', async () => {
@@ -64,6 +64,17 @@ describe('starting the app with an expired access token', () => {
     expect(useAuthStore.getState()).toMatchObject({ accessToken: null, user: null, isLoading: false })
     expect([...storage.keys()]).toEqual([])
   })
+})
+
+it.each([200, 'offline'] as const)('keeps a session saved under the old names (server: %s)', async (answer) => {
+  const saved = [...storage]
+  storage.clear()
+  for (const [key, value] of saved) storage.set(key.replace('pitwall_guru_', 'f1_'), value)
+  refresh = answer
+  await useAuthStore.getState().loadFromStorage()
+  expect(useAuthStore.getState()).toMatchObject({ isLoading: false, user: { id: 'u1' } })
+  expect(storage.get('pitwall_guru_refresh_token')).toBe(answer === 200 ? 'new-refresh' : 'old-refresh')
+  expect([...storage.keys()].filter((k) => k.startsWith('f1_'))).toEqual([])
 })
 
 it('signing out ends the session on the server too', async () => {

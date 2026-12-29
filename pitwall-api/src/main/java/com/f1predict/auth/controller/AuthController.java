@@ -152,7 +152,7 @@ public class AuthController {
      * reason (wrong audience, expired, keys not reachable) goes to the log, on one line.
      */
     private static InvalidTokenException refused(String provider, Exception e) {
-        String reason = String.valueOf(e.getMessage()).replaceAll("\\p{Cntrl}", " ");
+        String reason = String.valueOf(e.getMessage()).replaceAll("[\\p{Cntrl}\\u0085\\u2028\\u2029]", " ");
         log.warn("{} sign-in refused: {}: {}", provider, e.getClass().getSimpleName(),
             reason.substring(0, Math.min(reason.length(), 300)));
         return new InvalidTokenException();

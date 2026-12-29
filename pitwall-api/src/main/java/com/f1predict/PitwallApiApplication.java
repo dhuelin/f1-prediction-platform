@@ -4,7 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * Single entry point for the Pitwall backend.
+ * Single entry point for the Pitwall Guru backend.
  *
  * Everything runs in this one process: auth, league, prediction, scoring,
  * notification, analytics and F1 data (the OpenF1/Jolpica pollers and the

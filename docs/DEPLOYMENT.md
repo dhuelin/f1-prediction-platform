@@ -47,6 +47,15 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   server (or the copy in `~/f1predict-test` of the deploy user). It allows the
   deploy user exactly two commands, `pitwall-nginx prod` and `pitwall-nginx test`.
   Before that, and after a change to the script, the deploy shows a warning.
+- HTTPS between Cloudflare and the server: nginx also listens on 443 with a
+  Cloudflare origin certificate for `pitwall.guru` and `*.pitwall.guru` in
+  `/etc/ssl/pitwall` (`origin.pem`, `origin.key`). The key was created on the
+  server and exists only there. Both sites need these files: without them nginx
+  refuses the configuration and the deploy keeps the previous one. On a new
+  server, create a key and a request (`openssl req -new`), have it signed under
+  SSL/TLS > Origin Server in the Cloudflare dashboard, and install both files
+  before the first deploy. Cloudflare's mode is per domain, so production and
+  the test site have to answer on 443 before it is set to Full (strict).
 - Race rulings (#192): the F1 feed has no half-points or cancelled flag, so
   the owner sets them with
   `POST /f1/admin/races/{raceId}/ruling?session=RACE&ruling=HALF_POINTS|CANCELLED|NORMAL`
@@ -98,6 +107,26 @@ runs on its own host, `app.pitwall.guru`. The mobile app builds links from
 `https://pitwall.guru/` and `https://pitwall.huelin.dev/` every 5 minutes
 and alerts on Telegram.
 
+## Crash reports
+
+Sentry, free plan (5,000 errors a month, one user), EU region (#359). Both apps
+report uncaught errors; the code is `debug/crash.ts` in `web/src` and
+`mobile/src`, which also decides what may leave the device. A build without a
+DSN sends nothing, and neither do local builds or the test season.
+
+- Organization `moonwise-labs` (EU, made 2026-12-28), projects `pitwall-web` and `pitwall-mobile`. A DSN is not a secret: it goes
+  into `VITE_SENTRY_DSN` in `deploy-web.yml` and `EXPO_PUBLIC_SENTRY_DSN` under
+  `production` in `mobile/eas.json`.
+- Secret `SENTRY_AUTH_TOKEN` (an organization token): the release builds upload
+  source maps with it, so reports show our code. Without it, or when the upload
+  fails, builds still pass and reports show minified code.
+- Both projects do not store IP addresses, and an advanced data scrubbing rule
+  removes the country Sentry works out from them. In `pitwall-mobile` it also
+  removes the device hash and region that native crash reports carry, which
+  `cleanEvent` never sees. Still to do by the owner: Settings → Legal & Compliance → accept the data processing addendum.
+- Check a build: debug mode (seven taps on the version line) → "Send a test
+  crash report".
+
 ## App identity and store accounts
 
 | Item | Value |
@@ -132,6 +161,7 @@ and alerts on Telegram.
 ### Still to do before the first store build
 
 - [ ] **APNs key** (#453): Apple Developer → Keys → create a key with Apple Push Notifications service (Sandbox & Production). Download the `.p8` once, keep a copy in the password manager, and store it as the secrets `APNS_KEY_ID` (10 characters) and `APNS_AUTH_KEY` (the whole text of the file). The next production deploy writes them to the server; deleting the secrets does not remove them there.
+- [ ] **Crash reports** (#359, see "Crash reports" below): the secret `SENTRY_AUTH_TOKEN`, the updated privacy policy on `pitwall.guru/privacy` (`dhuelin/pitwall-launch`) before the release that turns them on, and the crash data answers in both store forms (`mobile/store/README.md`).
 - [ ] **Invite links open the app (iOS)** (#329): the app now has the Associated Domains entitlement (`applinks:app.pitwall.guru`). Automatic signing adds the capability to the App ID; if a TestFlight build fails on provisioning, enable Associated Domains on `dev.huelin.pitwallguru` in Apple Developer → Identifiers. Check `https://app.pitwall.guru/.well-known/apple-app-site-association` serves JSON.
 - [ ] **Server environment**: `GOOGLE_CLIENT_ID` (see the audience note below). The deploy sets `APPLE_CLIENT_ID`, `APNS_BUNDLE_ID` and `APNS_TEAM_ID` itself (#452).
 - [ ] **Google Play closed test** (#373): the rule applies to this account (owner, 2026-12-26). Start about 11 January, 25 January at the latest: `mobile/store/closed-test.md`.

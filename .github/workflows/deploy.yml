@@ -541,11 +541,8 @@ jobs:
               echo "      deployment, not the configuration."
               exit 1
             fi
-            # Production may be perfectly healthy behind a base URL that simply
-            # does not terminate TLS, which is what happened on run 28:
-            # api.pitwall.guru is a DNS-only record whose nginx has no 443
-            # listener and no certificate, so HTTPS to it is reset
-            # mid-handshake and every attempt reads as HTTP 000. Failing the
+            # Production may be perfectly healthy behind a base URL that is
+            # simply out of date, which is what happened on run 28. Failing the
             # deploy over a stale repository variable, while the apex is
             # serving, reports the wrong problem. Verify against the apex --
             # which nginx-pitwall.conf makes the API host anyway -- and leave

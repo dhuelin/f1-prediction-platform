@@ -15,7 +15,7 @@ class GoogleTokenVerifierTest {
     private static final String IOS = "382282955392-ios.apps.googleusercontent.com";
     private static final String WEB = "382282955392-web.apps.googleusercontent.com";
     private static final String ANDROID = "382282955392-android.apps.googleusercontent.com";
-    private final Set<String> ids = GoogleTokenVerifier.parseClientIds(IOS + ", " + WEB + "," + ANDROID + ",");
+    private final Set<String> ids = ProviderTokens.parseClientIds(IOS + ", " + WEB + "," + ANDROID + ",");
 
     private static JWTClaimsSet token(String aud, String iss) {
         return new JWTClaimsSet.Builder().audience(aud).issuer(iss).subject("123").build();
@@ -24,27 +24,27 @@ class GoogleTokenVerifierTest {
     @Test
     void parsesACommaSeparatedList() {
         assertThat(ids).containsExactlyInAnyOrder(IOS, WEB, ANDROID);
-        assertThat(GoogleTokenVerifier.parseClientIds("not-set")).isEmpty();
-        assertThat(GoogleTokenVerifier.parseClientIds(null)).isEmpty();
+        assertThat(ProviderTokens.parseClientIds("not-set")).isEmpty();
+        assertThat(ProviderTokens.parseClientIds(null)).isEmpty();
     }
 
     @Test
     void acceptsATokenForEachConfiguredClient() {
         for (String aud : ids) {
-            assertThatCode(() -> GoogleTokenVerifier.checkClaims(token(aud, "https://accounts.google.com"), ids))
+            assertThatCode(() -> ProviderTokens.checkClaims(token(aud, "https://accounts.google.com"), ids, GoogleTokenVerifier.ISSUERS))
                 .doesNotThrowAnyException();
         }
-        assertThatCode(() -> GoogleTokenVerifier.checkClaims(token(IOS, "accounts.google.com"), ids))
+        assertThatCode(() -> ProviderTokens.checkClaims(token(IOS, "accounts.google.com"), ids, GoogleTokenVerifier.ISSUERS))
             .doesNotThrowAnyException();
     }
 
     @Test
     void rejectsOtherAudiencesAndIssuers() {
-        assertThatThrownBy(() -> GoogleTokenVerifier.checkClaims(token("someone-else.apps.googleusercontent.com", "accounts.google.com"), ids))
-            .hasMessage("Token audience mismatch");
-        assertThatThrownBy(() -> GoogleTokenVerifier.checkClaims(token(IOS, "https://evil.example"), ids))
-            .hasMessage("Token issuer mismatch");
-        assertThatThrownBy(() -> GoogleTokenVerifier.checkClaims(token(IOS, "accounts.google.com"), Set.of()))
-            .hasMessage("Token audience mismatch");
+        assertThatThrownBy(() -> ProviderTokens.checkClaims(token("someone-else.apps.googleusercontent.com", "accounts.google.com"), ids, GoogleTokenVerifier.ISSUERS))
+            .hasMessageStartingWith("Token audience mismatch");
+        assertThatThrownBy(() -> ProviderTokens.checkClaims(token(IOS, "https://evil.example"), ids, GoogleTokenVerifier.ISSUERS))
+            .hasMessageStartingWith("Token issuer mismatch");
+        assertThatThrownBy(() -> ProviderTokens.checkClaims(token(IOS, "accounts.google.com"), Set.of(), GoogleTokenVerifier.ISSUERS))
+            .hasMessageStartingWith("Token audience mismatch");
     }
 }

@@ -187,6 +187,49 @@ jobs:
             echo "  GOOGLE_CLIENT_ID: '${current}' -> '${ids}'"
           SH
 
+      - name: Apple sign-in and push settings in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # Key from Apple Developer for iPhone pushes (#453). Optional: without it
+          # the API logs those pushes instead of sending them.
+          APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+          APNS_AUTH_KEY: ${{ secrets.APNS_AUTH_KEY }}
+          APPLE_TEAM: P46W22T3X8
+        run: |
+          # The iPhone app's sign-in tokens are made out to its bundle id (#452).
+          bundle=$(jq -er .expo.ios.bundleIdentifier mobile/app.json)
+          settings=$(printf '%s\n' "APPLE_CLIENT_ID=$bundle" "APNS_BUNDLE_ID=$bundle" "APNS_TEAM_ID=$APPLE_TEAM")
+          key_id=$(printf '%s' "$APNS_KEY_ID" | tr -d '[:space:]')
+          if [ -z "$key_id" ] || [ -z "$APNS_AUTH_KEY" ]; then
+            echo "::notice::APNS_KEY_ID or APNS_AUTH_KEY is not set: iPhone push stays as it is (see docs/DEPLOYMENT.md)."
+          else
+            [[ "$key_id" =~ ^[A-Z0-9]{10}$ ]] \
+              || { echo "::error::APNS_KEY_ID is not a 10-character Apple key id"; exit 1; }
+            printf '%s\n' "$APNS_AUTH_KEY" | openssl pkey -noout 2>/dev/null \
+              || { echo "::error::APNS_AUTH_KEY is not the text of a .p8 key"; exit 1; }
+            # One base64 line, as for Firebase below.
+            settings=$(printf '%s\n' "$settings" "APNS_KEY_ID=$key_id" "APNS_AUTH_KEY=$(printf '%s\n' "$APNS_AUTH_KEY" | base64 -w0)")
+          fi
+          # On stdin, so nothing shows in a process list. Only names are printed.
+          printf '%s\n' "$settings" | ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
+            set -euo pipefail
+            cd /opt/f1predict
+            tmp=$(mktemp .env.XXXXXX)
+            trap "rm -f $tmp" EXIT
+            cp -p .env "$tmp"
+            while IFS= read -r line; do
+              name=${line%%=*}
+              [ "$(grep "^$name=" .env || true)" != "$line" ] || continue
+              rest=$(grep -v "^$name=" "$tmp" || true)
+              printf "%s\n" "$rest" "$line" > "$tmp"
+              echo "  $name: updated"
+            done
+            if cmp -s "$tmp" .env; then echo "  Apple settings: already set"; exit 0; fi
+            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
+            mv "$tmp" .env
+          '
+
       - name: Owner accounts in server .env
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}

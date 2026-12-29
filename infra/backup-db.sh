@@ -5,18 +5,18 @@
 # both databases, keeps a rolling 7 days locally, and — when R2 credentials are
 # present in .env — uploads a copy off the box.
 #
-# Run it by hand any time:  ~/f1predict/backup-db.sh
+# Run it by hand any time:  /opt/pitwall-guru/backup-db.sh
 #
 # A local-only backup lives on the same disk as the database it protects, so it
 # covers the likely failure (a bad migration, a wrong DELETE) but not disk loss.
-# Set the R2_* variables below in ~/f1predict/.env to get off-box copies.
+# Set the R2_* variables below in /opt/pitwall-guru/.env to get off-box copies.
 
 set -euo pipefail
 
-STACK_DIR="${STACK_DIR:-$HOME/f1predict}"
+STACK_DIR="${STACK_DIR:-/opt/pitwall-guru}"
 BACKUP_DIR="${BACKUP_DIR:-$STACK_DIR/backups}"
-CONTAINER="${POSTGRES_CONTAINER:-f1predict-postgres-1}"
-PGUSER="${PGUSER:-f1predict}"
+CONTAINER="${POSTGRES_CONTAINER:-pitwall-guru-postgres-1}"
+PGUSER="${PGUSER:-pitwall_guru}"
 RETENTION_DAYS="${RETENTION_DAYS:-7}"
 DATABASES="${DATABASES:-pitwall_db}"
 
@@ -25,7 +25,7 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 
 log() { echo "[$(date -u +%FT%TZ)] $*"; }
 
-# Optional off-box upload. Set in ~/f1predict/.env:
+# Optional off-box upload. Set in /opt/pitwall-guru/.env:
 #   R2_BUCKET, R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY
 # Only these are read: .env is written for Docker Compose, and a value that the
 # shell reads differently (spaces, < >) must never stop the backup.

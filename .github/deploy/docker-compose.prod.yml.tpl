@@ -16,7 +16,9 @@
 # JVM sizes its heap from the cgroup rather than from host RAM.
 #
 # The launch page at pitwall.guru/ is served by host nginx straight from
-# /opt/f1predict/web-static (see nginx-pitwall.conf); no container needed.
+# /opt/pitwall-guru/web-static (see nginx-pitwall.conf); no container needed.
+
+name: pitwall-guru
 
 services:
   postgres:
@@ -27,7 +29,7 @@ services:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U f1predict"]
+      test: ["CMD-SHELL", "pg_isready -U pitwall_guru"]
       interval: 10s
       timeout: 5s
       retries: 10

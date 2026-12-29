@@ -12,9 +12,9 @@
 
 set -euo pipefail
 
-CONTAINER="${POSTGRES_CONTAINER:-f1predict-postgres-1}"
-API="${API_CONTAINER:-f1predict-pitwall-api-1}"
-PGUSER="${PGUSER:-f1predict}"
+CONTAINER="${POSTGRES_CONTAINER:-pitwall-guru-postgres-1}"
+API="${API_CONTAINER:-pitwall-guru-pitwall-api-1}"
+PGUSER="${PGUSER:-pitwall_guru}"
 DB="${DB:-pitwall_db}"
 
 CHECK=0 YES=0 DUMP=""

@@ -12,6 +12,8 @@ export interface User {
   /** False while the server made the name up: the app asks for one (#380). Missing from older servers. */
   usernameChosen?: boolean
   emailVerified: boolean
+  /** Has signed in with Apple (#386). Missing from older servers. */
+  appleLinked?: boolean
   createdAt: string
 }
 

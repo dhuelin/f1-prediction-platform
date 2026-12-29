@@ -168,6 +168,7 @@ export function ProfilePage() {
 
   // Delete account
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [appleLinked, setAppleLinked] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -265,6 +266,13 @@ export function ProfilePage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  function openDelete() {
+    setDeleteOpen(true)
+    setDeleteConfirm('')
+    setDeleteError(null)
+    authApi.isAppleLinked().then(setAppleLinked).catch(() => {})
   }
 
   async function handleDeleteAccount() {
@@ -423,7 +431,7 @@ export function ProfilePage() {
 
       <section className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-1 pt-5">
         <p className="min-w-0 flex-1 basis-64 text-[13px] text-text-muted">{t('profile.deleteHint')}</p>
-        <Button variant="danger" onClick={() => { setDeleteOpen(true); setDeleteConfirm(''); setDeleteError(null) }}>
+        <Button variant="danger" onClick={openDelete}>
           {t('profile.delete')}
         </Button>
       </section>
@@ -436,6 +444,7 @@ export function ProfilePage() {
       >
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">{t('profile.deleteBody', { word: DELETE_WORD })}</p>
+          {appleLinked && <p className="text-sm text-text-secondary">{t('profile.deleteApple')}</p>}
           <form
             id="delete-account-form"
             onSubmit={(e) => { e.preventDefault(); if (deleteConfirm === DELETE_WORD && !deleting) void handleDeleteAccount() }}

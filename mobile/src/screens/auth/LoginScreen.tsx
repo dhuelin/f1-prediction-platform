@@ -15,6 +15,7 @@ import { login, loginWithApple, loginWithGoogle } from '@/api/auth'
 import { typography, spacing } from '@/theme/tokens'
 import type { AuthStackParamList } from '@/navigation/AuthNavigator'
 import { useT } from '@/i18n'
+import { isAppleCancel } from '@/lib/appleCode'
 import { haptics } from '@/lib/haptics'
 import { usePendingInvite } from '@/lib/pendingInvite'
 import LegalLinks from '@/components/LegalLinks'
@@ -121,7 +122,7 @@ export default function LoginScreen({ navigation }: Props) {
       const resp = await loginWithApple(cred.identityToken)
       await signIn(resp.accessToken, resp.refreshToken)
     } catch (e: any) {
-      if (e.code !== 'ERR_CANCELED') {
+      if (!isAppleCancel(e)) {
         Alert.alert(t('login.appleFailedTitle'), providerError(e))
       }
     }

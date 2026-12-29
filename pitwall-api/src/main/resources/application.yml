@@ -57,6 +57,10 @@ oauth2:
     client-id: ${APPLE_CLIENT_ID:not-set}
     team-id: ${APPLE_TEAM_ID:not-set}
     key-id: ${APPLE_KEY_ID:not-set}
+    # Sign in with Apple key (.p8 text or base64 of it), to revoke the sign-in when an account is deleted (#386).
+    auth-key: ${APPLE_AUTH_KEY:}
+    # The iPhone app, which the codes it sends are made out to.
+    app-id: ${APNS_BUNDLE_ID:dev.huelin.pitwallguru}
 
 apns:
   team-id: ${APNS_TEAM_ID:}

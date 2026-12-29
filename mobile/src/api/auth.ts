@@ -51,7 +51,10 @@ export async function updateProfile(username: string): Promise<UserProfile> {
   return data
 }
 
-/** #177 — permanently delete the account and all personal data. */
-export async function deleteAccount(): Promise<void> {
-  await apiClient.delete('/auth/me')
+/**
+ * #177 — permanently delete the account and all personal data. With a fresh code
+ * from Apple the server also ends the account's Sign in with Apple (#386).
+ */
+export async function deleteAccount(appleAuthorizationCode?: string): Promise<void> {
+  await apiClient.delete('/auth/me', appleAuthorizationCode ? { data: { appleAuthorizationCode } } : undefined)
 }

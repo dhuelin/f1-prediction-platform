@@ -737,6 +737,7 @@
   "profile.deleteHint": "Permanently deletes your account, predictions, scores and league memberships. Leagues you run pass to their longest-standing member.",
   "profile.deleteTitle": "Delete your account?",
   "profile.deleteBody": "This can’t be undone. Your predictions, scores and league memberships are erased immediately. Type {word} to confirm.",
+  "profile.deleteApple": "You also sign in with Apple. Delete the account in the iPhone app to end that too, or remove Pitwall Guru yourself: on your iPhone in Settings, your name, Sign in with Apple.",
   "profile.deleteType": "Type {word} to confirm",
   "profile.deleteConfirm": "Delete forever",
   "nav.lightMode": "Switch to light mode",

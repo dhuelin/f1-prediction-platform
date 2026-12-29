@@ -9,6 +9,7 @@ interface ProfileResponse {
   username: string
   emailVerified: boolean
   canConfirmEmail?: boolean
+  appleLinked?: boolean
   createdAt: string
 }
 
@@ -16,6 +17,12 @@ interface ProfileResponse {
 export async function canConfirmEmail(): Promise<boolean> {
   const { data } = await apiClient.get<ProfileResponse>('/auth/me')
   return data.canConfirmEmail === true
+}
+
+/** Whether the account also signs in with Apple, which the web can't end at Apple's side (#386). */
+export async function isAppleLinked(): Promise<boolean> {
+  const { data } = await apiClient.get<ProfileResponse>('/auth/me')
+  return data.appleLinked === true
 }
 
 /** The address goes in the body, so it is in no server log. */

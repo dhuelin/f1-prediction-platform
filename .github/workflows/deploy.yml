@@ -187,6 +187,31 @@ jobs:
             echo "  GOOGLE_CLIENT_ID: '${current}' -> '${ids}'"
           SH
 
+      - name: Apple sign-in audience in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          # The iPhone app's tokens are made out to its bundle id (#452). Set, not
+          # added to: an id that is not ours any more must not be accepted.
+          BUNDLE_ID=$(jq -er .expo.ios.bundleIdentifier mobile/app.json)
+          ssh ${DEPLOY_USER}@${DEPLOY_HOST} "BUNDLE_ID='${BUNDLE_ID}' bash -s" <<'SH'
+            set -euo pipefail
+            cd /opt/f1predict
+            current=$(grep -m1 '^APPLE_CLIENT_ID=' .env | cut -d= -f2- | tr -d "\"' \r" || true)
+            if [ "$current" = "$BUNDLE_ID" ]; then
+              echo "  APPLE_CLIENT_ID: already set"
+              exit 0
+            fi
+            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
+            if grep -q '^APPLE_CLIENT_ID=' .env; then
+              sed -i "s|^APPLE_CLIENT_ID=.*|APPLE_CLIENT_ID=${BUNDLE_ID}|" .env
+            else
+              echo "APPLE_CLIENT_ID=${BUNDLE_ID}" >> .env
+            fi
+            echo "  APPLE_CLIENT_ID: '${current}' -> '${BUNDLE_ID}'"
+          SH
+
       - name: Owner accounts in server .env
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}

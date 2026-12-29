@@ -1,39 +1,39 @@
 package com.f1predict.auth.service;
 
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.jwk.source.JWKSource;
-import com.nimbusds.jose.jwk.source.RemoteJWKSet;
-import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import java.net.URL;
+import java.util.Set;
 
 @Component
 public class AppleTokenVerifier {
-    private final DefaultJWTProcessor<SecurityContext> processor;
-    private final String expectedClientId;
+    private static final Set<String> ISSUERS = Set.of("https://appleid.apple.com");
 
-    public AppleTokenVerifier(@Value("${oauth2.apple.client-id}") String clientId) throws Exception {
-        this.expectedClientId = clientId;
-        JWKSource<SecurityContext> jwkSource = new RemoteJWKSet<>(
-            new URL("https://appleid.apple.com/auth/keys"));
-        // Apple signs identity tokens with RS256 (its published keys are RSA).
-        var keySelector = new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, jwkSource);
-        processor = new DefaultJWTProcessor<>();
-        processor.setJWSKeySelector(keySelector);
+    private final DefaultJWTProcessor<SecurityContext> processor;
+    private final Set<String> clientIds;
+
+    /** @param clientIds APPLE_CLIENT_ID as a comma-separated list; the iPhone app's is its bundle id. */
+    @org.springframework.beans.factory.annotation.Autowired
+    public AppleTokenVerifier(@Value("${oauth2.apple.client-id}") String clientIds) throws Exception {
+        this(clientIds, new URL("https://appleid.apple.com/auth/keys"));
+    }
+
+    AppleTokenVerifier(String clientIds, URL keys) {
+        this.clientIds = ProviderTokens.parseClientIds(clientIds);
+        if (this.clientIds.isEmpty()) {
+            LoggerFactory.getLogger(AppleTokenVerifier.class)
+                .warn("APPLE_CLIENT_ID is not set: every Apple sign-in will be rejected");
+        }
+        this.processor = ProviderTokens.processor(keys);
     }
 
     public AppleClaims verify(String idToken) throws Exception {
         JWTClaimsSet claims = processor.process(idToken, null);
-        if (claims.getAudience() == null || !claims.getAudience().contains(expectedClientId)) {
-            throw new IllegalArgumentException("Token audience mismatch");
-        }
-        if (!"https://appleid.apple.com".equals(claims.getIssuer())) {
-            throw new IllegalArgumentException("Token issuer mismatch");
-        }
+        ProviderTokens.checkClaims(claims, clientIds, ISSUERS);
         String email = (String) claims.getClaim("email");
         String name = (String) claims.getClaim("name");
         return new AppleClaims(claims.getSubject(), email, name,

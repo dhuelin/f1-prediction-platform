@@ -27,6 +27,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AuthController.class);
     private final AuthService authService;
     private final GoogleTokenVerifier googleTokenVerifier;
     private final AppleTokenVerifier appleTokenVerifier;
@@ -128,7 +129,7 @@ public class AuthController {
         try {
             claims = googleTokenVerifier.verify(request.idToken());
         } catch (Exception e) {
-            throw new InvalidTokenException();   // 401, not 500, for a bad or expired token
+            throw refused("Google", e);
         }
         return oauth2Service.handleOAuth(
             claims.email(), claims.emailVerified(), claims.subject(), OAuthAccount.OAuthProvider.GOOGLE);
@@ -140,9 +141,20 @@ public class AuthController {
         try {
             claims = appleTokenVerifier.verify(request.idToken());
         } catch (Exception e) {
-            throw new InvalidTokenException();
+            throw refused("Apple", e);
         }
         return oauth2Service.handleOAuth(
             claims.email(), claims.emailVerified(), claims.subject(), OAuthAccount.OAuthProvider.APPLE);
+    }
+
+    /**
+     * 401, not 500, for a token we can't accept. The person only learns that it failed; the
+     * reason (wrong audience, expired, keys not reachable) goes to the log, on one line.
+     */
+    private static InvalidTokenException refused(String provider, Exception e) {
+        String reason = String.valueOf(e.getMessage()).replaceAll("\\p{Cntrl}", " ");
+        log.warn("{} sign-in refused: {}: {}", provider, e.getClass().getSimpleName(),
+            reason.substring(0, Math.min(reason.length(), 300)));
+        return new InvalidTokenException();
     }
 }

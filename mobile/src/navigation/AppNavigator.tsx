@@ -20,6 +20,7 @@ import HistoryScreen from '@/screens/HistoryScreen'
 import { useTheme } from '@/hooks/useTheme'
 import Icon, { type IconName } from '@/components/ui/Icon'
 import { useT } from '@/i18n'
+import { LIVE_SCREEN } from '@/lib/features'
 import { useRootScreenOptions, useSheetOptions, useStackScreenOptions } from './theme'
 
 export type AppTabParamList = {
@@ -79,7 +80,7 @@ function HomeStackNavigator() {
     <HomeStack.Navigator screenOptions={useStackScreenOptions()}>
       {/* Home opens with the brand hero, so it has no bar of its own. */}
       <HomeStack.Screen name="Home" component={HomeScreen} options={{ headerShown: false, title: t('nav.home') }} />
-      <HomeStack.Screen name="LiveRace" component={LiveRaceScreen} options={{ title: t('nav.liveRace') }} />
+      {LIVE_SCREEN && <HomeStack.Screen name="LiveRace" component={LiveRaceScreen} options={{ title: t('nav.liveRace') }} />}
       <HomeStack.Screen name="History" component={HistoryScreen} options={{ title: t('history.title') }} />
     </HomeStack.Navigator>
   )

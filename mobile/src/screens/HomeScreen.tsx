@@ -20,6 +20,7 @@ import WeekendSchedule from '@/components/WeekendSchedule'
 import { getLastRound, getMyRaceScores } from '@/api/scoring'
 import FirstStepsCard from '@/components/FirstStepsCard'
 import { firstSteps, ownLeagues, type StepId } from '@/lib/firstSteps'
+import { LIVE_SCREEN } from '@/lib/features'
 import { hasLocked, nextToLock, predictSessions, type PredictSession } from '@/lib/weekend'
 import type { League, Prediction, Race, RoundReport, SeasonPicks, SessionType } from '@/api/types'
 import { useT } from '@/i18n'
@@ -101,6 +102,17 @@ function LockCountdown({ targetIso, session, onExpire }: { targetIso: string; se
   )
 }
 
+/** The player's picks for each session of a race. */
+async function weekendPredictions(race: Race | null): Promise<WeekendPredictions> {
+  const sessions = await Promise.all((race ? predictSessions(race) : []).map(async ({ type }) => {
+    const state = await getPrediction(race!.id, type)
+      .then((p): SessionPrediction => ({ prediction: p && p.rankedDriverCodes.length > 0 ? p : null, failed: false }))
+      .catch((): SessionPrediction => ({ prediction: null, failed: true }))
+    return [type, state] as const
+  }))
+  return Object.fromEntries(sessions)
+}
+
 /** One session's prediction: saved, still to make, or missed. */
 function SessionStatus({ race, type, prediction, open, next, onPredict }: {
   race: Race
@@ -158,6 +170,8 @@ export default function HomeScreen() {
   /** The race running now, if any (#181). /f1/races/next skips started races. */
   const [liveRace, setLiveRace] = useState<Race | null>(null)
   const [predictions, setPredictions] = useState<WeekendPredictions>({})
+  /** Of the race running now; `predictions` are the next race's. */
+  const [livePredictions, setLivePredictions] = useState<WeekendPredictions>({})
   const [snapshots, setSnapshots] = useState<LeagueSnapshot[]>([])
   /** All of them, for the race report; the list below shows three. */
   const [leagues, setLeagues] = useState<League[]>([])
@@ -192,22 +206,19 @@ export default function HomeScreen() {
       // getNextRace() answers null on any failure, so offline looks like "no race":
       // with the calendar gone too, treat it as a load error.
       if (!race && !calendar) throw new Error('offline')
-      const sessions = await Promise.all((race ? predictSessions(race) : []).map(async ({ type }) => {
-        const state = await getPrediction(race!.id, type)
-          .then((p): SessionPrediction => ({ prediction: p && p.rankedDriverCodes.length > 0 ? p : null, failed: false }))
-          .catch((): SessionPrediction => ({ prediction: null, failed: true }))
-        return [type, state] as const
-      }))
+      const running = calendar?.races.find((r) => r.status === 'live') ?? null
+      const [ahead, now] = await Promise.all([weekendPredictions(race), LIVE_SCREEN ? {} : weekendPredictions(running)])
       // Together with the race: never one race with the other's predictions.
-      setPredictions(Object.fromEntries(sessions))
+      setPredictions(ahead)
+      setLivePredictions(now)
       setNextRace(race)
+      setLiveRace(running)
       setRaces(calendar?.races ?? [])
       setPlayed(scores === null ? null : scores.length > 0)
       setReport(lastRound.report)
       setLeagues(myLeagues)
       // Without the calendar the report can't name its race.
       setReportFailed(lastRound.failed || (lastRound.report !== null && calendar === null))
-      setLiveRace(calendar?.races.find((r) => r.status === 'live') ?? null)
 
       const snaps = await Promise.all(
         myLeagues.slice(0, 3).map(async (league): Promise<LeagueSnapshot> => {
@@ -305,9 +316,10 @@ export default function HomeScreen() {
 
   const heroRace = liveRace ?? nextRace
   const sessions = heroRace ? predictSessions(heroRace) : []
+  const heroPredictions = liveRace ? livePredictions : predictions
   // The server's lock wins over the device clock.
   const isOpen = (s: PredictSession) =>
-    heroRace !== null && !hasLocked(heroRace, s.type) && !predictions[s.type]?.prediction?.locked
+    heroRace !== null && !hasLocked(heroRace, s.type) && !heroPredictions[s.type]?.prediction?.locked
   // The countdown runs to the next lock; on a sprint weekend that is the sprint's first.
   const nextLock = sessions.find(isOpen)
   const steps = season !== undefined && played !== null && !leaguesFailed && !error
@@ -321,7 +333,7 @@ export default function HomeScreen() {
     else if (id === 'league') openLeagues()
     else if (id === 'invite' && own) openLeague(own)
   }
-  const toPredict = sessions.find(s => isOpen(s) && !predictions[s.type]?.failed && !predictions[s.type]?.prediction)
+  const toPredict = sessions.find(s => isOpen(s) && !heroPredictions[s.type]?.failed && !heroPredictions[s.type]?.prediction)
 
   return (
     <ScreenWrapper scrollRef={scroll} scrollable padded onRefresh={refresh} refreshing={refreshing}>
@@ -365,7 +377,7 @@ export default function HomeScreen() {
 
           <View style={{ marginTop: spacing.lg }}>
             {liveRace ? (
-              <Text style={styles.heroBody}>{t('home.liveBody')}</Text>
+              <Text style={styles.heroBody}>{t(LIVE_SCREEN ? 'home.liveBody' : 'home.raceOnBody')}</Text>
             ) : nextLock && !nextLock.locksAt ? (
               <Text style={styles.heroBody}>{t('home.lockUnknown')}</Text>
             ) : nextLock?.locksAt ? (
@@ -384,7 +396,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.heroAction}>
-            {liveRace ? (
+            {liveRace && LIVE_SCREEN ? (
               <Button
                 label={t('home.followLive')}
                 onPress={() => navigation.navigate('LiveRace', { raceId: liveRace.id, raceNumber: liveRace.round })}
@@ -392,7 +404,7 @@ export default function HomeScreen() {
               />
             ) : (
               <View style={{ gap: spacing.md }}>
-                {sessions.map(s => predictions[s.type]?.failed ? (
+                {sessions.map(s => heroPredictions[s.type]?.failed ? (
                   <View key={s.type} style={styles.savedRow}>
                     <Text accessibilityRole="alert" style={[styles.heroBody, { flex: 1 }]}>{t('home.predictionError', { session: heroRace.sprintWeekend ? s.type : 'only' })}</Text>
                     <Pressable
@@ -408,7 +420,7 @@ export default function HomeScreen() {
                     key={s.type}
                     race={heroRace}
                     type={s.type}
-                    prediction={predictions[s.type]?.prediction ?? null}
+                    prediction={heroPredictions[s.type]?.prediction ?? null}
                     open={isOpen(s)}
                     next={s === toPredict}
                     onPredict={() => openPredict(s.type, heroRace.id)}

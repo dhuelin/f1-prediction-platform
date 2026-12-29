@@ -197,6 +197,11 @@ only to a paid account (#377). With one, add `OPENF1_USERNAME` and
 password in single quotes if it has a `$` or `#`. Without them the Live screen
 says that there is no live timing right now.
 
+The owner decided on 2026-12-29 to hide the Live screen for the launch. To bring it
+back: add the account, set `LIVE_SCREEN` to `true` in `web/src/lib/features.ts` and
+`mobile/src/lib/features.ts`, restore the hint `profile.notifyRaceStartHint` on the
+web, and test it in a real session.
+
 ## Open questions
 
 - Is a payment method on file at Hetzner?

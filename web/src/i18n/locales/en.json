@@ -373,7 +373,7 @@
   "live.notYet": "This race isn’t live yet. The live view opens when the race starts.",
   "live.backHome": "Back to Home",
   "live.offlineNote": "Live timing is unreachable. The page keeps trying every 10 seconds.",
-  "live.noTimingYet": "No live timing yet. Positions appear here once the session is running.",
+  "live.noTimingYet": "No live timing right now. Positions appear here while the race is running.",
   "live.projectedRacePoints": "Projected race points",
   "live.leagueTotal": "Projected {league} total",
   "live.leagueTotalPlain": "Projected league total",

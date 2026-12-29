@@ -188,6 +188,14 @@ DSN sends nothing, and neither do local builds or the test season.
 - [ ] **Pages**: `pitwall.guru/privacy` and `/support` come from `dhuelin/pitwall-launch` (PR #26). Deploy workflow ran 2026-12-10, so they are live on `pitwall.huelin.dev`. Still needed: a production deploy here (it syncs `gh-pages` into `/opt/pitwall-guru/web-static`). Check that `https://pitwall.guru/privacy#delete` returns 200 before entering the URLs in the consoles.
 - [ ] **Backup retention**: the privacy policy promises deleted accounts leave backups within 30 days. Local dumps keep 7 days; if R2 off-box backups are enabled, give the bucket a 30-day lifecycle rule.
 
+## Live timing (optional)
+
+OpenF1 gives data of finished sessions to everyone, but data of a running session
+only to a paid account (#377). With one, add `OPENF1_USERNAME` and
+`OPENF1_PASSWORD` to `/opt/pitwall-guru/.env` on the server and deploy. Put the
+password in single quotes if it has a `$` or `#`. Without them the Live screen
+says that there is no live timing right now.
+
 ## Open questions
 
 - Is a payment method on file at Hetzner?

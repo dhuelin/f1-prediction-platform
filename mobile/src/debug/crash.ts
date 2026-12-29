@@ -38,7 +38,7 @@ function anonymous(text: string): string {
 export function cleanEvent(event: ErrorEvent): ErrorEvent {
   const contexts = Object.fromEntries(Object.entries(event.contexts ?? {}).filter(([name]) => KEPT_CONTEXTS.includes(name)))
   // The phone's own name often holds the owner's; the ids and the hash identify the phone.
-  if (contexts.device) contexts.device = { ...contexts.device, name: undefined, id: undefined }
+  if (contexts.device) contexts.device = { ...contexts.device, name: undefined, id: undefined, locale: undefined }
   if (contexts.app) contexts.app = { ...contexts.app, device_app_hash: undefined }
   return {
     type: undefined,

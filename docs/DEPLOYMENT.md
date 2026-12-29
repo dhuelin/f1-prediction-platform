@@ -112,8 +112,9 @@ DSN sends nothing, and neither do local builds or the test season.
   source maps with it, so reports show our code. Without it, or when the upload
   fails, builds still pass and reports show minified code.
 - Both projects do not store IP addresses, and an advanced data scrubbing rule
-  removes the country Sentry works out from them. Still to do by the
-  owner: Settings → Legal & Compliance → accept the data processing addendum.
+  removes the country Sentry works out from them. In `pitwall-mobile` it also
+  removes the device hash and region that native crash reports carry, which
+  `cleanEvent` never sees. Still to do by the owner: Settings → Legal & Compliance → accept the data processing addendum.
 - Check a build: debug mode (seven taps on the version line) → "Send a test
   crash report".
 

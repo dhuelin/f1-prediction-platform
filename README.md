@@ -38,7 +38,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 | Service | Port | Credentials |
 |---------|------|-------------|
-| PostgreSQL 16 | `5432` | `f1predict / f1predict` |
+| PostgreSQL 16 | `5432` | `pitwall_guru / pitwall_guru` |
 | pitwall-api | `8080` | (none) |
 | Web app (built) | `3000` | (none) |
 
@@ -233,16 +233,16 @@ settings of the "production" build.
 | `GOOGLE_SERVICES_JSON_BASE64` | `release-android.yml` — Firebase settings for push |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` | `release-android.yml` — Play upload (optional) |
 
-The rest lives in `/opt/f1predict/.env` on the server: `JWT_SECRET` (made by the first
+The rest lives in `/opt/pitwall-guru/.env` on the server: `JWT_SECRET` (made by the first
 deploy), the APNs key, mail and R2 settings.
 
 ### Production server sizing
 
 **Minimum server: 2 vCPU / 4 GB (e.g. Hetzner CX23), plus ~2 GB swap.**
 
-Production (`/opt/f1predict`) is two containers: Postgres and `pitwall-api`,
+Production (`/opt/pitwall-guru`) is two containers: Postgres and `pitwall-api`,
 published on `127.0.0.1:8080` behind host nginx. The test site
-(`~/f1predict-test`, project name `f1predict-test`, `127.0.0.1:8090`) runs beside
+(`~/pitwall-guru-test`, project name `pitwall-guru-test`, `127.0.0.1:8090`) runs beside
 it all the time: the season simulation on `test.pitwall.guru`, deployed from `dev`.
 
 Every container has an explicit `mem_limit`, and `JAVA_TOOL_OPTIONS` makes the
@@ -263,7 +263,7 @@ Before the consolidation the same two stacks were 14 containers and needed an
 To stop the test site when production needs the memory (`start` brings it back):
 
 ```bash
-cd ~/f1predict-test && docker compose --project-name f1predict-test \
+cd ~/pitwall-guru-test && docker compose --project-name pitwall-guru-test \
   -f docker-compose.yml -f docker-compose.test.yml stop
 ```
 
@@ -281,7 +281,7 @@ A push to `main` starts `deploy.yml`:
 
 1. **Tests and image build**, side by side, for exactly that commit. Nothing touches
    the server unless both pass.
-2. **Backup** of every database on the box to `/opt/f1predict/backups/`. A failure
+2. **Backup** of every database on the box to `/opt/pitwall-guru/backups/`. A failure
    stops the deploy.
 3. **Start** (`infra/start-api.sh`): the image is already pulled, the API restarts
    once, and the script waits until it is healthy. If it isn't, the last healthy
@@ -294,7 +294,7 @@ A push to `main` starts `deploy.yml`:
 5. **Smoke tests** against the public site, then the **web app** (`deploy-web.yml`).
 
 Container logs are capped at 100 MB each. The log of a replaced production version is
-kept for 14 days in `/opt/f1predict/logs/`, readable by the deploy user only; read one
+kept for 14 days in `/opt/pitwall-guru/logs/`, readable by the deploy user only; read one
 with `zless`.
 
 The server's `.env` is not rolled back, and a second deploy of the same commit replaces
@@ -325,25 +325,25 @@ towards letting a user in.
 
 `deploy.yml` installs `infra/backup-db.sh` on the production server and registers
 a cron entry for **03:15 UTC daily**. Each run dumps `pitwall_db`,
-gzips them into `/opt/f1predict/backups/`, and prunes anything older than 7 days.
+gzips them into `/opt/pitwall-guru/backups/`, and prunes anything older than 7 days.
 
 The same script also runs once per deploy, before anything on the box changes,
 over *every* database it finds rather than just that one. Override
 the list for a one-off:
 
 ```bash
-DATABASES="pitwall_db" STACK_DIR=/opt/f1predict /opt/f1predict/backup-db.sh
+DATABASES="pitwall_db" STACK_DIR=/opt/pitwall-guru /opt/pitwall-guru/backup-db.sh
 ```
 
 ```bash
-/opt/f1predict/backup-db.sh       # run on demand
-tail /opt/f1predict/backups/cron.log
-ls -lh /opt/f1predict/backups/
+/opt/pitwall-guru/backup-db.sh       # run on demand
+tail /opt/pitwall-guru/backups/cron.log
+ls -lh /opt/pitwall-guru/backups/
 ```
 
 A local dump sits on the same disk as the database it protects, so it covers a bad
 migration or a wrong `DELETE` but not disk loss. For off-box copies, set these in
-`/opt/f1predict/.env` and the script uploads each dump to Cloudflare R2 (it shells
+`/opt/pitwall-guru/.env` and the script uploads each dump to Cloudflare R2 (it shells
 out to the `amazon/aws-cli` container, so nothing needs installing on the VPS):
 
 | Variable | Value |
@@ -360,7 +360,7 @@ Restore a dump. It is loaded into a new database first; the live data is only sw
 out once all of the dump is in, and is kept under another name:
 
 ```bash
-cd /opt/f1predict
+cd /opt/pitwall-guru
 ./restore-db.sh --check backups/pitwall_db-<stamp>.sql.gz   # practise; changes nothing
 ./restore-db.sh backups/pitwall_db-<stamp>.sql.gz           # asks before it swaps
 ```

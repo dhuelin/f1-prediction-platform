@@ -1,8 +1,8 @@
 # Runs on the server through ssh: reads NAME=value lines from stdin and writes
-# them to /opt/f1predict/.env. Prints names only, never values. Keeps a dated
+# them to /opt/pitwall-guru/.env. Prints names only, never values. Keeps a dated
 # copy of the old file when something changes.
 set -euo pipefail
-cd "${ENV_DIR:-/opt/f1predict}"
+cd "${ENV_DIR:-/opt/pitwall-guru}"
 tmp=$(mktemp .env.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
 cp -p .env "$tmp"

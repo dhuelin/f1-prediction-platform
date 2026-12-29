@@ -17,8 +17,8 @@ spring:
     use-jackson2-defaults: true
   datasource:
     url: jdbc:postgresql://localhost:5432/pitwall_db
-    username: f1predict
-    password: f1predict  # dev default — override via env var in production
+    username: pitwall_guru
+    password: pitwall_guru  # dev default — override via env var in production
   jpa:
     hibernate:
       ddl-auto: validate
@@ -71,6 +71,8 @@ fcm:
 pitwall:
   # User ids (UUIDs, see GET /auth/me) allowed to use /f1/admin (race rulings), comma-separated.
   admins: ${PITWALL_ADMINS:}
+  # Key of the owner's dashboard for GET /analytics/race-totals, at least 32 characters; without one it is a 404.
+  stats-key: ${PITWALL_STATS_KEY:}
   global-league:
     # The league every player is in (#316): created at startup, every account
     # joins it. Off in the tests (pitwall-api/build.gradle).

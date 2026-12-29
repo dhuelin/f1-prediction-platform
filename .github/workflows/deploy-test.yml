@@ -2,7 +2,7 @@ name: Deploy Test Site
 
 # test.pitwall.guru: the season-simulation test site (docs/SIMULATION.md).
 # Runs `dev` with the "sim" profile on the production server's test stack
-# (~/f1predict-test, API on 127.0.0.1:8090), and serves a web build with the
+# (~/pitwall-guru-test, API on 127.0.0.1:8090), and serves a web build with the
 # simulation bar from the same host. Production is not touched.
 
 on:
@@ -31,7 +31,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/f1-predict
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/pitwall-guru
 
 concurrency:
   group: test-deploy
@@ -126,10 +126,10 @@ jobs:
         run: |
           sed -e "s|IMAGE_PREFIX|${IMAGE_PREFIX}|g" -e "s|IMAGE_TAG|sha-${SHA}|g" \
             .github/deploy/docker-compose.test.yml.tpl > docker-compose.test.yml
-          ssh "$TARGET" 'mkdir -p ~/f1predict-test && rm -rf ~/f1predict-test/web-app.new'
+          ssh "$TARGET" 'mkdir -p ~/pitwall-guru-test && rm -rf ~/pitwall-guru-test/web-app.new'
           scp docker-compose.yml docker-compose.test.yml infra/backup-db.sh infra/clean-server.sh infra/install-nginx.sh \
-            .github/deploy/nginx-test.conf tools/sim/bots.py "$TARGET":~/f1predict-test/
-          scp -r web-dist "$TARGET":~/f1predict-test/web-app.new
+            .github/deploy/nginx-test.conf tools/sim/bots.py "$TARGET":~/pitwall-guru-test/
+          scp -r web-dist "$TARGET":~/pitwall-guru-test/web-app.new
 
       - name: Start the simulation stack
         env:
@@ -143,9 +143,9 @@ jobs:
           ssh "$TARGET" "RESET=$RESET GHCR_TOKEN=$GHCR_TOKEN GHCR_USER=$GHCR_USER bash -s" <<'SH'
             set -euo pipefail
             exec 9>/tmp/pitwall-deploy.lock && flock -w 1800 9
-            cd ~/f1predict-test
+            cd ~/pitwall-guru-test
             chmod +x backup-db.sh
-            DC="docker compose --project-name f1predict-test -f docker-compose.yml -f docker-compose.test.yml"
+            DC="docker compose --project-name pitwall-guru-test -f docker-compose.yml -f docker-compose.test.yml"
 
             # Secrets of the test stack, generated once and kept in .env.
             touch .env
@@ -162,11 +162,11 @@ jobs:
 
             $DC up -d --no-recreate postgres
             for i in $(seq 1 24); do
-              docker exec f1predict-test-postgres-1 pg_isready -U f1predict >/dev/null 2>&1 && break
+              docker exec pitwall-guru-test-postgres-1 pg_isready -U pitwall_guru >/dev/null 2>&1 && break
               sleep 5
             done
-            docker exec f1predict-test-postgres-1 pg_isready -U f1predict
-            PSQL="docker exec f1predict-test-postgres-1 psql -U f1predict -d postgres -tAc"
+            docker exec pitwall-guru-test-postgres-1 pg_isready -U pitwall_guru
+            PSQL="docker exec pitwall-guru-test-postgres-1 psql -U pitwall_guru -d postgres -tAc"
 
             # A season replays once: start again from a fresh database when asked,
             # and on the first deploy of the simulation (the old test data was a
@@ -175,8 +175,8 @@ jobs:
               echo "  starting a fresh simulated season"
               $DC stop pitwall-api bots 2>/dev/null || true
               if [ "$($PSQL "SELECT 1 FROM pg_database WHERE datname = 'pitwall_db'")" = "1" ]; then
-                DATABASES=pitwall_db STACK_DIR=~/f1predict-test \
-                  POSTGRES_CONTAINER=f1predict-test-postgres-1 ./backup-db.sh
+                DATABASES=pitwall_db STACK_DIR=~/pitwall-guru-test \
+                  POSTGRES_CONTAINER=pitwall-guru-test-postgres-1 ./backup-db.sh
                 $PSQL "DROP DATABASE pitwall_db WITH (FORCE)"
               fi
               date -u +%FT%TZ > .sim-season
@@ -211,7 +211,7 @@ jobs:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
         # Like the production step in deploy.yml.
         run: |
-          ssh "$TARGET" 'bash ~/f1predict-test/install-nginx.sh auto test' \
+          ssh "$TARGET" 'bash ~/pitwall-guru-test/install-nginx.sh auto test' \
             || echo "::warning::test nginx step did not complete. Production is unaffected."
 
       - name: Smoke test

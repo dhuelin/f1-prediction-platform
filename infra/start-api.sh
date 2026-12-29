@@ -12,7 +12,7 @@ set -euo pipefail
 
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 
-STACK_DIR="${STACK_DIR:-/opt/f1predict}"
+STACK_DIR="${STACK_DIR:-/opt/pitwall-guru}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/actuator/health}"
 WAIT_SECONDS="${WAIT_SECONDS:-360}"
 GOOD=.last-good

@@ -28,10 +28,16 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 ## Backend
 
 - Host: one VPS, Docker Compose, host nginx
-  (`.github/deploy/nginx-pitwall.conf`). Production in `/opt/f1predict`
+  (`.github/deploy/nginx-pitwall.conf`). Production in `/opt/pitwall-guru`
   (Postgres + `pitwall-api` on `127.0.0.1:8080`); the test site in
-  `~/f1predict-test` (`127.0.0.1:8090`), always on, deployed from `dev`
+  `~/pitwall-guru-test` (`127.0.0.1:8090`), always on, deployed from `dev`
   by `deploy-test.yml` ([SIMULATION.md](SIMULATION.md)).
+- Names (#456): the first production deploy with the new name moves the database once
+  (`infra/rename-stack.sh`) and goes back by itself if anything fails. Before it, run
+  as root: `mv /opt/f1predict /opt/pitwall-guru && ln -s /opt/pitwall-guru /opt/f1predict`;
+  after it, `bash /opt/pitwall-guru/install-nginx.sh setup`. The old volumes
+  (`f1predict_postgres_data`, `f1predict-test_postgres_data`) stay until the owner
+  agrees to delete them.
 - The server is a Hetzner CX23 (2 vCPU, 4 GB). It should have 2 GB swap, and has
   none yet (#401; commands in the README). The old per-service databases
   (`auth_db`, `league_db`, `prediction_db`, `scoring_db`, `notification_db`,
@@ -43,8 +49,8 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 - nginx proxies `/invites/*` (public invite previews, #179) with its own
   rate limit (`pitwall_invites`, 2 r/s per address).
 - The deploys install both nginx files through `infra/install-nginx.sh`, once
-  the owner has run `bash /opt/f1predict/install-nginx.sh setup` as root on the
-  server (or the copy in `~/f1predict-test` of the deploy user). It allows the
+  the owner has run `bash /opt/pitwall-guru/install-nginx.sh setup` as root on the
+  server (or the copy in `~/pitwall-guru-test` of the deploy user). It allows the
   deploy user exactly two commands, `pitwall-nginx prod` and `pitwall-nginx test`.
   Before that, and after a change to the script, the deploy shows a warning.
 - HTTPS between Cloudflare and the server: nginx also listens on 443 with a
@@ -86,6 +92,13 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   `DELETE FROM usage_active_users WHERE user_id = '<id>';` and
   `DELETE FROM usage_sign_up_sources WHERE user_id = '<id>';`. It takes effect
   the next day at the latest.
+- Race totals for the owner's dashboard (`dhuelin/huelin-ops`):
+  `GET https://pitwall.guru/analytics/race-totals` with the header
+  `X-Pitwall-Stats-Key`. Counts only: how many people predicted the latest race,
+  the one before and the next, how many of the race before came back, and new
+  accounts in 7 days. The key is the repository secret `PITWALL_STATS_KEY` (32
+  or more letters and digits); the deploy writes it to the server. Without a key,
+  or with a wrong one, the address is a 404.
 - Links in posts (#393): add `?ref=<channel>` to `https://app.pitwall.guru/`, with
   a channel from `analytics/usage/SignUpSource.java` in lower case (`reddit`,
   `discord`, `instagram`, `tiktok`, `youtube`, `x`, `site`). The usage page then shows how
@@ -173,7 +186,7 @@ DSN sends nothing, and neither do local builds or the test season.
 - [ ] **Usage in the store forms** (#351): before the release with usage analytics ships, publish the updated privacy policy (`dhuelin/pitwall-launch`) and add App interactions to the Play data safety draft; App Store privacy answers as in `mobile/store/README.md`.
 - [ ] **Sending email** (#372): owner chose Resend on 2026-12-29 (free plan: 100 emails a day, 3,000 a month; anything over that is dropped, so check the plan before the launch). In Resend, add the domain `pitwall.guru` in the region Ireland, with click and open tracking off, and copy its DNS records into Cloudflare as "DNS only". Create an API key with sending access for that domain only and store it as the secret `RESEND_API_KEY`. Deploy once Resend shows the domain as verified: before that every send fails, and only the API log says so. The next production deploy writes `SPRING_MAIL_*` to the server's `.env`; until then it warns. Publish the updated privacy policy (`dhuelin/pitwall-launch`) before that deploy. Then ask for a password reset and check that it lands in the inbox.
 - [ ] **Mailboxes**: incoming mail for `pitwall.guru` runs on iCloud (custom domain, MX and SPF records in Cloudflare; leave them as they are). Check that `support@`, `privacy@` and `reviewer@pitwall.guru` all arrive. Apple's support URL and Play's deletion page both rely on them.
-- [ ] **Pages**: `pitwall.guru/privacy` and `/support` come from `dhuelin/pitwall-launch` (PR #26). Deploy workflow ran 2026-12-10, so they are live on `pitwall.huelin.dev`. Still needed: a production deploy here (it syncs `gh-pages` into `/opt/f1predict/web-static`). Check that `https://pitwall.guru/privacy#delete` returns 200 before entering the URLs in the consoles.
+- [ ] **Pages**: `pitwall.guru/privacy` and `/support` come from `dhuelin/pitwall-launch` (PR #26). Deploy workflow ran 2026-12-10, so they are live on `pitwall.huelin.dev`. Still needed: a production deploy here (it syncs `gh-pages` into `/opt/pitwall-guru/web-static`). Check that `https://pitwall.guru/privacy#delete` returns 200 before entering the URLs in the consoles.
 - [ ] **Backup retention**: the privacy policy promises deleted accounts leave backups within 30 days. Local dumps keep 7 days; if R2 off-box backups are enabled, give the bucket a 30-day lifecycle rule.
 
 ## Open questions

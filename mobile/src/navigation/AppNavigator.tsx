@@ -52,7 +52,8 @@ export type LeagueStackParamList = {
   Leagues: undefined
   LeagueDetail: { leagueId: string; leagueName: string }
   LeagueSettings: { leagueId: string; leagueName: string }
-  LeaguePicks: { leagueId: string; leagueName: string }
+  /** `raceId`: open on this race; `at` tells two visits to it apart. */
+  LeaguePicks: { leagueId: string; leagueName: string; raceId?: string; at?: number }
   LeagueMembers: { leagueId: string; leagueName: string }
   BrowseLeagues: undefined
   ReportName: { leagueId: string; leagueName: string; global: boolean }

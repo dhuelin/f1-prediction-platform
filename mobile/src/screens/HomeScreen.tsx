@@ -277,10 +277,10 @@ export default function HomeScreen() {
     tabs?.navigate('Predict', { screen: 'PredictHome', params: { session, raceId, at: Date.now() } })
   const openLeagues = () => tabs?.navigate('LeaguesTab')
   const browseLeagues = () => tabs?.navigate('LeaguesTab', { screen: 'BrowseLeagues', initial: false })
-  const openPicks = (league: League) =>
+  const openPicks = (league: League, raceId: string) =>
     tabs?.navigate('LeaguesTab', {
       screen: 'LeaguePicks',
-      params: { leagueId: league.id, leagueName: league.name },
+      params: { leagueId: league.id, leagueName: league.name, raceId, at: Date.now() },
       initial: false,
     })
   const openLeague = (league: League) =>
@@ -436,7 +436,7 @@ export default function HomeScreen() {
                 {/* Predict has moved on to the next race, so this is the way to the picks. */}
                 {liveRace && picksLeague && (
                   <Pressable
-                    onPress={() => openPicks(picksLeague)}
+                    onPress={() => openPicks(picksLeague, liveRace.id)}
                     accessibilityRole="button"
                     style={({ pressed }) => [styles.heroOutline, pressed && { backgroundColor: colors.surface3 }]}
                   >

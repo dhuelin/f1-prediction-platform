@@ -87,9 +87,9 @@ export async function fakeApi(page: Page, errors: string[]) {
 
   await page.clock.install({ time: new Date(NOW) })
   await page.addInitScript(() => {
-    localStorage.setItem('f1_access_token', 'a')
-    localStorage.setItem('f1_refresh_token', 'r')
-    localStorage.setItem('f1_auth', JSON.stringify({
+    localStorage.setItem('pitwall_guru_access_token', 'a')
+    localStorage.setItem('pitwall_guru_refresh_token', 'r')
+    localStorage.setItem('pitwall_guru_auth', JSON.stringify({
       state: { user: { id: 'u1', email: 'anna@example.com', displayName: 'anna' }, isAuthenticated: true }, version: 0,
     }))
   })

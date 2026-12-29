@@ -36,9 +36,9 @@ const server: AxiosAdapter = async (config) => {
 
 beforeEach(() => {
   storage.clear()
-  storage.set('f1_access_token', 'old')
-  storage.set('f1_refresh_token', 'old-refresh')
-  storage.set('f1_auth', '{}')
+  storage.set('pitwall_guru_access_token', 'old')
+  storage.set('pitwall_guru_refresh_token', 'old-refresh')
+  storage.set('pitwall_guru_auth', '{}')
   replace.mockClear()
   refreshCalls = 0
   axios.defaults.adapter = server
@@ -51,14 +51,14 @@ describe('an expired access token', () => {
     const answers = await Promise.all([apiClient.get('/a'), apiClient.get('/b'), apiClient.get('/c')])
     expect(answers.map((r) => r.status)).toEqual([200, 200, 200])
     expect(refreshCalls).toBe(1)
-    expect(storage.get('f1_refresh_token')).toBe('new-refresh')
+    expect(storage.get('pitwall_guru_refresh_token')).toBe('new-refresh')
   })
 
   it.each([502, 429, 'offline'] as const)('keeps the session when the refresh fails with %s', async (failure) => {
     refresh = () => failure
     const answers = await Promise.allSettled([apiClient.get('/a'), apiClient.get('/b')])
     expect(answers.map((r) => r.status)).toEqual(['rejected', 'rejected'])
-    expect(storage.get('f1_refresh_token')).toBe('old-refresh')
+    expect(storage.get('pitwall_guru_refresh_token')).toBe('old-refresh')
     expect(replace).not.toHaveBeenCalled()
 
     refresh = () => 200
@@ -81,8 +81,30 @@ describe('an expired access token', () => {
   it('uses the token another tab has already fetched', async () => {
     const request = apiClient.get('/a')
     // The request interceptor has read the old token by the time the answer arrives.
-    queueMicrotask(() => queueMicrotask(() => storage.set('f1_access_token', 'new')))
+    queueMicrotask(() => queueMicrotask(() => storage.set('pitwall_guru_access_token', 'new')))
     expect((await request).status).toBe(200)
     expect(refreshCalls).toBe(0)
+  })
+})
+
+describe('a session saved under the old names', () => {
+  const load = async () => { vi.resetModules(); await import('./client') }
+
+  it('is moved to the new names', async () => {
+    storage.clear()
+    storage.set('f1_access_token', 'a')
+    storage.set('f1_refresh_token', 'r')
+    storage.set('f1_auth', '{"state":{}}')
+    await load()
+    expect(Object.fromEntries(storage)).toEqual({
+      pitwall_guru_access_token: 'a', pitwall_guru_refresh_token: 'r', pitwall_guru_auth: '{"state":{}}',
+    })
+  })
+
+  it('does not replace a newer one', async () => {
+    storage.set('f1_refresh_token', 'stale')
+    await load()
+    expect(storage.get('pitwall_guru_refresh_token')).toBe('old-refresh')
+    expect(storage.has('f1_refresh_token')).toBe(false)
   })
 })

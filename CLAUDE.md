@@ -1,4 +1,4 @@
-# Pitwall
+# Pitwall Guru
 
 F1 race prediction leagues: one Spring Boot backend (`pitwall-api`,
 with Postgres), a React web app on Cloudflare Pages
@@ -7,13 +7,13 @@ with Postgres), a React web app on Cloudflare Pages
 
 ## Policies
 
-Pitwall follows the shared policies in
+Pitwall Guru follows the shared policies in
 [dhuelin/app-ci POLICIES.md](https://github.com/dhuelin/app-ci/blob/main/POLICIES.md):
 issue first, `feature/` or `bugfix/` branches into `dev`, draft PRs, a
 reviewer agent per PR, one word per state, lean CI. Workflows that exist in
 `dhuelin/app-ci` are thin callers of it; change shared behaviour there.
 
-## Pitwall specifics
+## Pitwall Guru specifics
 
 - **Translations**: English only, translation-ready. User-facing text goes
   through `useT()` and `web|mobile/src/i18n/locales/en.json` (ICU messages);

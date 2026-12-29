@@ -4,10 +4,21 @@ import type { RefreshTokenResponse } from './types'
 import { apiBaseUrl } from '@/lib/server'
 import { recordRequests } from '@/debug/log'
 
-export const ACCESS_TOKEN_KEY = 'f1_access_token'
-export const REFRESH_TOKEN_KEY = 'f1_refresh_token'
+export const ACCESS_TOKEN_KEY = 'pitwall_guru_access_token'
+export const REFRESH_TOKEN_KEY = 'pitwall_guru_refresh_token'
 /** Who is signed in, for a start without a connection. */
-export const USER_KEY = 'f1_user'
+export const USER_KEY = 'pitwall_guru_user'
+
+/** Moves a session saved under the names used before #454, so nobody is signed out by the rename.
+    The access token goes last: a start looks for it first, so a move that stopped halfway is finished later. */
+export async function moveOldSession() {
+  for (const [old, key] of [['f1_refresh_token', REFRESH_TOKEN_KEY], ['f1_user', USER_KEY], ['f1_access_token', ACCESS_TOKEN_KEY]]) {
+    const saved = await SecureStore.getItemAsync(old)
+    if (saved === null) continue
+    if ((await SecureStore.getItemAsync(key)) === null) await SecureStore.setItemAsync(key, saved)
+    await SecureStore.deleteItemAsync(old)
+  }
+}
 
 export const apiClient = axios.create({
   baseURL: apiBaseUrl(),

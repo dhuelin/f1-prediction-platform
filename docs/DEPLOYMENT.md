@@ -30,8 +30,11 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
 - Host: one VPS, Docker Compose, host nginx
   (`.github/deploy/nginx-pitwall.conf`). Production in `/opt/f1predict`
   (Postgres + `pitwall-api` on `127.0.0.1:8080`); the test site in
-  `~/f1predict-test` (`127.0.0.1:8090`), always on, deployed from `dev`
+  `~/pitwall-guru-test` (`127.0.0.1:8090`), always on, deployed from `dev`
   by `deploy-test.yml` ([SIMULATION.md](SIMULATION.md)).
+- Names (#456): the test site has its new name, production still has the old one
+  (`f1predict`). `infra/rename-stack.sh` moves a stack once and goes back by
+  itself if anything fails. The old volume stays until the owner agrees to delete it.
 - The server is a Hetzner CX23 (2 vCPU, 4 GB). It should have 2 GB swap, and has
   none yet (#401; commands in the README). The old per-service databases
   (`auth_db`, `league_db`, `prediction_db`, `scoring_db`, `notification_db`,
@@ -44,7 +47,7 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   rate limit (`pitwall_invites`, 2 r/s per address).
 - The deploys install both nginx files through `infra/install-nginx.sh`, once
   the owner has run `bash /opt/f1predict/install-nginx.sh setup` as root on the
-  server (or the copy in `~/f1predict-test` of the deploy user). It allows the
+  server (or the copy in `~/pitwall-guru-test` of the deploy user). It allows the
   deploy user exactly two commands, `pitwall-nginx prod` and `pitwall-nginx test`.
   Before that, and after a change to the script, the deploy shows a warning.
 - HTTPS between Cloudflare and the server: nginx also listens on 443 with a
@@ -86,6 +89,13 @@ A push to `main` tests and deploys the API, then the web app (`deploy.yml`).
   `DELETE FROM usage_active_users WHERE user_id = '<id>';` and
   `DELETE FROM usage_sign_up_sources WHERE user_id = '<id>';`. It takes effect
   the next day at the latest.
+- Race totals for the owner's dashboard (`dhuelin/huelin-ops`):
+  `GET https://pitwall.guru/analytics/race-totals` with the header
+  `X-Pitwall-Stats-Key`. Counts only: how many people predicted the latest race,
+  the one before and the next, how many of the race before came back, and new
+  accounts in 7 days. The key is the repository secret `PITWALL_STATS_KEY` (32
+  or more letters and digits); the deploy writes it to the server. Without a key,
+  or with a wrong one, the address is a 404.
 - Links in posts (#393): add `?ref=<channel>` to `https://app.pitwall.guru/`, with
   a channel from `analytics/usage/SignUpSource.java` in lower case (`reddit`,
   `discord`, `instagram`, `tiktok`, `youtube`, `x`, `site`). The usage page then shows how

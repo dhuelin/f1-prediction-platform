@@ -27,7 +27,7 @@ spring:
     locations: classpath:db/migration
   # NOTE: SecurityAutoConfiguration is deliberately NOT excluded here. The auth
   # domain needs Spring Security for BCryptPasswordEncoder, and its SecurityConfig
-  # sets anyRequest().permitAll(). Authentication is com.f1predict.edge.EdgeFilter,
+  # sets anyRequest().permitAll(). Authentication is dev.huelin.pitwallguru.edge.EdgeFilter,
   # which took over from the api-gateway.
 
 auth:
@@ -71,6 +71,8 @@ fcm:
 pitwall:
   # User ids (UUIDs, see GET /auth/me) allowed to use /f1/admin (race rulings), comma-separated.
   admins: ${PITWALL_ADMINS:}
+  # Key of the owner's dashboard for GET /analytics/race-totals, at least 32 characters; without one it is a 404.
+  stats-key: ${PITWALL_STATS_KEY:}
   global-league:
     # The league every player is in (#316): created at startup, every account
     # joins it. Off in the tests (pitwall-api/build.gradle).

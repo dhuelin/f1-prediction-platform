@@ -7,7 +7,7 @@ Pitwall Guru ([pitwall.guru](https://pitwall.guru)) is a social race prediction 
 | Layer | Technology |
 |-------|-----------|
 | Backend | Java 21, Spring Boot 4, one app (`pitwall-api`) |
-| Web frontend | React 18 + TypeScript, Vite 5, Tailwind CSS v3 |
+| Web frontend | React 18 + TypeScript, Vite 6, Tailwind CSS v3 |
 | Mobile | React Native (Expo SDK 58), iOS and Android |
 | Edge | nginx (TLS, /auth rate limit) in front; JWT check, CORS and the join limit in the app |
 | Data | PostgreSQL 16, one database (`pitwall_db`) |
@@ -63,7 +63,7 @@ whole backend: a small user base does not need more, and it fits a 4 GB server.
 `pitwall-api` is a modular monolith. Auth, league, prediction, scoring,
 notification, analytics and F1 data were separate Spring Boot services, with an
 API gateway, RabbitMQ and Redis between them, until they were consolidated.
-Each domain keeps its own package under `com.f1predict.*` and its own tables;
+Each domain keeps its own package under `dev.huelin.pitwallguru.*` and its own tables;
 they share one process and one database (`pitwall_db`).
 
 Where a domain needs something from another, it calls a published in-process
@@ -76,7 +76,7 @@ contract rather than making an HTTP request:
 | `scoring.api.ScoringDirectory` | `ScoringDirectoryService` | prediction, league |
 | `integration.f1data.F1DataClient` | f1data repositories, `LiveSessionService` | prediction, scoring, league, notification |
 
-What the gateway did is `com.f1predict.edge`:
+What the gateway did is `dev.huelin.pitwallguru.edge`:
 - **JWT** check on protected paths, and `X-User-Id` set from the token (any
   client-supplied value is always stripped, so it cannot be forged).
 - **CORS** for the web app origins (`cors.allowed-origins`).
@@ -129,7 +129,7 @@ These are the defaults; each league can set its own points, bets and multiplier.
 
 ## Web Frontend (`web/`)
 
-Built with **Vite 5 + React 18 + TypeScript** (strict), **Tailwind CSS v3**.
+Built with **Vite 6 + React 18 + TypeScript** (strict), **Tailwind CSS v3**.
 
 ### Running locally
 
@@ -242,7 +242,7 @@ deploy), the APNs key, mail and R2 settings.
 
 Production (`/opt/f1predict`) is two containers: Postgres and `pitwall-api`,
 published on `127.0.0.1:8080` behind host nginx. The test site
-(`~/f1predict-test`, project name `f1predict-test`, `127.0.0.1:8090`) runs beside
+(`~/pitwall-guru-test`, project name `pitwall-guru-test`, `127.0.0.1:8090`) runs beside
 it all the time: the season simulation on `test.pitwall.guru`, deployed from `dev`.
 
 Every container has an explicit `mem_limit`, and `JAVA_TOOL_OPTIONS` makes the
@@ -263,7 +263,7 @@ Before the consolidation the same two stacks were 14 containers and needed an
 To stop the test site when production needs the memory (`start` brings it back):
 
 ```bash
-cd ~/f1predict-test && docker compose --project-name f1predict-test \
+cd ~/pitwall-guru-test && docker compose --project-name pitwall-guru-test \
   -f docker-compose.yml -f docker-compose.test.yml stop
 ```
 

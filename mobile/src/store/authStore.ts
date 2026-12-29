@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { create } from 'zustand'
 import * as SecureStore from 'expo-secure-store'
-import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY } from '@/api/client'
+import { ACCESS_TOKEN_KEY, moveOldSession, REFRESH_TOKEN_KEY, USER_KEY } from '@/api/client'
 import { apiBaseUrl } from '@/lib/server'
 import { usePendingInvite } from '@/lib/pendingInvite'
 import type { User } from '@/api/types'
@@ -100,6 +100,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   loadFromStorage: async () => {
+    await moveOldSession().catch(console.warn) // tried again at the next start
     const token = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY)
     if (token) {
       try {

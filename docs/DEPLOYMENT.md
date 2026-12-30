@@ -174,19 +174,34 @@ DSN sends nothing, and neither do local builds or the test season.
 ### Still to do before the first store build
 
 - [ ] **APNs key** (#453): Apple Developer → Keys → create a key with Apple Push Notifications service (Sandbox & Production). Download the `.p8` once, keep a copy in the password manager, and store it as the secrets `APNS_KEY_ID` (10 characters) and `APNS_AUTH_KEY` (the whole text of the file). The next production deploy writes them to the server; deleting the secrets does not remove them there.
+- [ ] **Sign in with Apple key** (#386): Apple requires that deleting an account also ends its Sign in with Apple. Apple Developer → Keys → create a key named "Pitwall Guru Sign in with Apple", tick Sign in with Apple, Configure → primary App ID `dev.huelin.pitwallguru`. Download the `.p8` once, keep a copy in the password manager, and store it as the secrets `APPLE_KEY_ID` (10 characters) and `APPLE_AUTH_KEY` (the whole text of the file). The next production deploy writes them to the server. **Do this before submitting to the App Store.** Check, on production (the test server has no key): delete an account that signed in with Apple some time ago; Pitwall Guru must be gone from the iPhone's Settings → your name → Sign in with Apple.
 - [ ] **Crash reports** (#359, see "Crash reports" below): the secret `SENTRY_AUTH_TOKEN`, the updated privacy policy on `pitwall.guru/privacy` (`dhuelin/pitwall-launch`) before the release that turns them on, and the crash data answers in both store forms (`mobile/store/README.md`).
 - [ ] **Invite links open the app (iOS)** (#329): the app now has the Associated Domains entitlement (`applinks:app.pitwall.guru`). Automatic signing adds the capability to the App ID; if a TestFlight build fails on provisioning, enable Associated Domains on `dev.huelin.pitwallguru` in Apple Developer → Identifiers. Check `https://app.pitwall.guru/.well-known/apple-app-site-association` serves JSON.
-- [ ] **Server environment**: `GOOGLE_CLIENT_ID` (see the audience note below). The deploy sets `APPLE_CLIENT_ID`, `APNS_BUNDLE_ID` and `APNS_TEAM_ID` itself (#452).
+- [ ] **Server environment**: `GOOGLE_CLIENT_ID` (see the audience note below). The deploy sets `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APNS_BUNDLE_ID` and `APNS_TEAM_ID` itself (#452).
 - [ ] **Google Play closed test** (#373): the rule applies to this account (owner, 2026-12-26). Start about 11 January, 25 January at the latest: `mobile/store/closed-test.md`.
 - [ ] **Google sign-in on Android, device check** (#336): sign in with Google on a Play internal build. If Google answers "Custom URI scheme is not enabled", turn on Advanced settings → "Enable custom URI scheme" on the Play signing Android client.
 - [ ] **Publish the OAuth consent screen** (Google Auth Platform → Audience → Publish app) before launch. Only basic scopes are used, so no Google verification is needed.
-- [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play sign-in details (review account and password, owner only), target audience, then submit the data safety draft. Fill them once the issues in the "Before submission" table of `mobile/store/README.md` have shipped in mobile (#180, #181, #208, #220, #221).
+- [ ] **Store forms**: App Store age rating, App Privacy, content rights; Play sign-in details (review account and password, owner only), target audience, then submit the data safety draft. Check the "Before submission" table of `mobile/store/README.md` first.
 - [ ] **Store graphics**: App Store icon 1024x1024 and phone screenshots for both stores (Play icon and feature graphic are done).
 - [ ] **Owner account**: open `https://app.pitwall.guru/admin/usage`, copy the id it shows into the repository variable `PITWALL_ADMINS` (GitHub → Settings → Secrets and variables → Actions → Variables) and deploy. Then you can see usage and rule a race half points or cancelled.
 - [ ] **Usage in the store forms** (#351): before the release with usage analytics ships, publish the updated privacy policy (`dhuelin/pitwall-launch`) and add App interactions to the Play data safety draft; App Store privacy answers as in `mobile/store/README.md`.
-- [ ] **Mailboxes**: `pitwall.guru` has no MX records yet. Turn on Cloudflare Email Routing for `support@`, `privacy@` and `reviewer@pitwall.guru` (forward to the owner's inbox). Apple's support URL and Play's deletion page both rely on them.
+- [ ] **Sending email** (#372): owner chose Resend on 2026-12-29 (free plan: 100 emails a day, 3,000 a month; anything over that is dropped, so check the plan before the launch). In Resend, add the domain `pitwall.guru` in the region Ireland, with click and open tracking off, and copy its DNS records into Cloudflare as "DNS only". Create an API key with sending access for that domain only and store it as the secret `RESEND_API_KEY`. Deploy once Resend shows the domain as verified: before that every send fails, and only the API log says so. The next production deploy writes `SPRING_MAIL_*` to the server's `.env`; until then it warns. Publish the updated privacy policy (`dhuelin/pitwall-launch`) before that deploy. Then ask for a password reset and check that it lands in the inbox.
+- [ ] **Mailboxes**: incoming mail for `pitwall.guru` runs on iCloud (custom domain, MX and SPF records in Cloudflare; leave them as they are). Check that `support@`, `privacy@` and `reviewer@pitwall.guru` all arrive. Apple's support URL and Play's deletion page both rely on them.
 - [ ] **Pages**: `pitwall.guru/privacy` and `/support` come from `dhuelin/pitwall-launch` (PR #26). Deploy workflow ran 2026-12-10, so they are live on `pitwall.huelin.dev`. Still needed: a production deploy here (it syncs `gh-pages` into `/opt/pitwall-guru/web-static`). Check that `https://pitwall.guru/privacy#delete` returns 200 before entering the URLs in the consoles.
 - [ ] **Backup retention**: the privacy policy promises deleted accounts leave backups within 30 days. Local dumps keep 7 days; if R2 off-box backups are enabled, give the bucket a 30-day lifecycle rule.
+
+## Live timing (optional)
+
+OpenF1 gives data of finished sessions to everyone, but data of a running session
+only to a paid account (#377). With one, add `OPENF1_USERNAME` and
+`OPENF1_PASSWORD` to `/opt/pitwall-guru/.env` on the server and deploy. Put the
+password in single quotes if it has a `$` or `#`. Without them the Live screen
+says that there is no live timing right now.
+
+The owner decided on 2026-12-29 to hide the Live screen for the launch. To bring it
+back: add the account, set `LIVE_SCREEN` to `true` in `web/src/lib/features.ts` and
+`mobile/src/lib/features.ts`, restore the hint `profile.notifyRaceStartHint` on the
+web, turn the race-day test in `web/e2e/phone.spec.ts` around, and test it in a real session.
 
 ## Open questions
 

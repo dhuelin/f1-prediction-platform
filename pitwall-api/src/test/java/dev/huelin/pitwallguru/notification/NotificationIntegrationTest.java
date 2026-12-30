@@ -302,7 +302,7 @@ class NotificationIntegrationTest {
             org.mockito.Mockito.verify(pushDispatcher, org.mockito.Mockito.times(1))
                 .dispatch(org.mockito.Mockito.anyList(), sent.capture());
             assertThat(sent.getValue().body())
-                .isEqualTo("The Bahrain Grand Prix is starting. See how your picks hold up.");
+                .isEqualTo("The Bahrain Grand Prix is starting. Points appear once the results are in.");
             assertThat(sent.getValue().data()).containsEntry("type", "RACE_START").containsEntry("raceId", starting);
         } finally {
             dropRaces(starting, later, over);

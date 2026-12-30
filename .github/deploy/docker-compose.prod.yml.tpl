@@ -56,7 +56,8 @@ services:
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET}"
       APPLE_CLIENT_ID: "${APPLE_CLIENT_ID}"
       APPLE_TEAM_ID: "${APPLE_TEAM_ID}"
-      APPLE_KEY_ID: "${APPLE_KEY_ID}"
+      APPLE_KEY_ID: "${APPLE_KEY_ID:-}"
+      APPLE_AUTH_KEY: "${APPLE_AUTH_KEY:-}"
       APNS_TEAM_ID: "${APNS_TEAM_ID}"
       APNS_KEY_ID: "${APNS_KEY_ID}"
       APNS_BUNDLE_ID: "${APNS_BUNDLE_ID}"
@@ -65,6 +66,9 @@ services:
       FIREBASE_CREDENTIALS_JSON: "${FIREBASE_CREDENTIALS_JSON}"
       # Fill a season without races right after a deploy, not at the next 6am sync (#367).
       F1_SYNC_ON_STARTUP: "true"
+      # Paid OpenF1 account for live timing (#377); empty = only finished sessions.
+      OPENF1_USERNAME: "${OPENF1_USERNAME:-}"
+      OPENF1_PASSWORD: "${OPENF1_PASSWORD:-}"
       # Owner user ids allowed to rule a race half points or cancelled (#192); empty = nobody.
       PITWALL_ADMINS: "${PITWALL_ADMINS:-}"
       # Lets ops.huelin.dev read the race totals; empty = nobody.
@@ -76,6 +80,8 @@ services:
       SPRING_MAIL_PASSWORD: "${SPRING_MAIL_PASSWORD}"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      # Never send the key or a reset link unencrypted.
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: "true"
       MAIL_FROM: "${MAIL_FROM:-Pitwall Guru <no-reply@pitwall.guru>}"
       SUPPORT_EMAIL: "${SUPPORT_EMAIL:-support@pitwall.guru}"
       APP_WEB_BASE_URL: "${APP_WEB_BASE_URL:-https://app.pitwall.guru}"

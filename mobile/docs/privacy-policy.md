@@ -2,7 +2,7 @@
 
 <!-- Published at https://pitwall.guru/privacy from dhuelin/pitwall-launch (src/pages/privacy.astro). Change both together. -->
 
-*Last updated: 2026-12-28*
+*Last updated: 2026-12-29*
 
 Pitwall Guru is run by Denis Huelin. This policy covers the iOS and Android
 apps and the website at pitwall.guru.
@@ -56,8 +56,10 @@ standings; private leagues are visible only to their members.
 We never sell your data. Push notifications go through Apple (APNs) and
 Google (Firebase Cloud Messaging), which receive only your device token and
 the message. Crash reports are processed for us by Sentry (Functional
-Software, Inc., a US company), which stores them in the EU. Our server is
-hosted by Hetzner.
+Software, Inc., a US company), which stores them in the EU. Emails such as
+password resets are sent for us by Resend (a US company), which receives your
+email address and the message and stores its sending records in the US. Our
+server is hosted by Hetzner.
 
 <a id="delete"></a>
 ## Deleting your data

@@ -49,9 +49,9 @@ export interface LiveDriverPosition {
 }
 
 /** Latest positions of the running session; empty when nothing is live. */
-export async function getLivePositions(): Promise<LiveDriverPosition[]> {
-  const { data } = await apiClient.get<{ positions: LiveDriverPosition[] }>('/f1/live/positions')
-  return data.positions ?? []
+export async function getLivePositions(): Promise<{ positions: LiveDriverPosition[]; updatedAt: string | null }> {
+  const { data } = await apiClient.get<{ positions: LiveDriverPosition[]; updatedAt?: string | null }>('/f1/live/positions')
+  return { positions: data.positions ?? [], updatedAt: data.updatedAt ?? null }
 }
 
 export interface RaceState {

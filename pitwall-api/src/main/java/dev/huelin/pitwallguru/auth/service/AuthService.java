@@ -12,10 +12,12 @@ import dev.huelin.pitwallguru.auth.exception.InvalidCredentialsException;
 import dev.huelin.pitwallguru.auth.exception.InvalidTokenException;
 import dev.huelin.pitwallguru.auth.exception.UsernameAlreadyExistsException;
 import dev.huelin.pitwallguru.auth.model.EmailVerificationToken;
+import dev.huelin.pitwallguru.auth.model.OAuthAccount;
 import dev.huelin.pitwallguru.auth.model.PasswordResetToken;
 import dev.huelin.pitwallguru.auth.model.RefreshToken;
 import dev.huelin.pitwallguru.auth.model.User;
 import dev.huelin.pitwallguru.auth.repository.EmailVerificationTokenRepository;
+import dev.huelin.pitwallguru.auth.repository.OAuthAccountRepository;
 import dev.huelin.pitwallguru.auth.repository.PasswordResetTokenRepository;
 import dev.huelin.pitwallguru.auth.repository.RefreshTokenRepository;
 import dev.huelin.pitwallguru.auth.repository.UserRepository;
@@ -34,7 +36,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class AuthService {
@@ -51,6 +55,7 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final EmailVerificationTokenRepository emailVerificationTokenRepository;
+    private final OAuthAccountRepository oauthAccountRepository;
     private final long accessTokenExpiry;
     private final long refreshTokenExpiry;
     /**
@@ -77,6 +82,7 @@ public class AuthService {
         RefreshTokenRepository refreshTokenRepository,
         PasswordResetTokenRepository passwordResetTokenRepository,
         EmailVerificationTokenRepository emailVerificationTokenRepository,
+        OAuthAccountRepository oauthAccountRepository,
         @Value("${jwt.access-token-expiry}") long accessTokenExpiry,
         @Value("${jwt.refresh-token-expiry}") long refreshTokenExpiry,
         @Value("${auth.log-delivery-tokens:false}") boolean logDeliveryTokens,
@@ -92,6 +98,7 @@ public class AuthService {
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
+        this.oauthAccountRepository = oauthAccountRepository;
         this.accessTokenExpiry = accessTokenExpiry;
         this.refreshTokenExpiry = refreshTokenExpiry;
         this.logDeliveryTokens = logDeliveryTokens;
@@ -125,6 +132,8 @@ public class AuthService {
     private UserProfileResponse profile(User u) {
         return new UserProfileResponse(u.getId(), u.getEmail(), u.getUsername(), u.isUsernameChosen(),
                                        u.isEmailVerified(), !u.isEmailVerified() && mailer.isConfigured(),
+                                       !oauthAccountRepository.findByUserIdAndProvider(
+                                           u.getId(), OAuthAccount.OAuthProvider.APPLE).isEmpty(),
                                        u.getCreatedAt());
     }
 
@@ -132,15 +141,23 @@ public class AuthService {
      * #177 — delete the account and all personal data. Other domains erase their rows
      * in UserDeletedEvent listeners that run in this transaction; auth tokens and OAuth
      * links go with the user row via ON DELETE CASCADE.
+     *
+     * @return the Apple ids the account was linked to, for the caller to end that link
+     *         at Apple once the deletion is committed (#386)
      */
     @Transactional
-    public void deleteAccount(UUID userId) {
+    public Set<String> deleteAccount(UUID userId) {
         if (!userRepository.existsById(userId)) {
             throw new java.util.NoSuchElementException("User not found");
         }
+        Set<String> appleSubjects = oauthAccountRepository
+            .findByUserIdAndProvider(userId, OAuthAccount.OAuthProvider.APPLE).stream()
+            .map(OAuthAccount::getProviderSubject)
+            .collect(Collectors.toSet());
         events.publishEvent(new dev.huelin.pitwallguru.auth.api.UserDeletedEvent(userId));
         userRepository.deleteById(userId);
         log.info("Deleted account {}", userId);
+        return appleSubjects;
     }
 
     public AuthResponse register(RegisterRequest request) {

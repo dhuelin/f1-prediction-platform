@@ -12,5 +12,7 @@ public record UserProfileResponse(
     boolean emailVerified,
     /** The address is not confirmed yet and this server can send the email for it (#409). */
     boolean canConfirmEmail,
+    /** Has signed in with Apple: the iPhone app asks Apple for a code before it deletes the account (#386). */
+    boolean appleLinked,
     Instant createdAt
 ) {}

@@ -326,7 +326,7 @@ export function LiveRaceDashboardPage() {
     liveEvent !== null &&
     now - new Date(liveEvent.timestamp).getTime() < SOCKET_GRACE_MS * 3
   // Poll only for a race that is running, and only once the socket had its
-  // chance: each poll can reach OpenF1, so idle tabs must not hammer it.
+  // chance: idle tabs must not hammer the server.
   // Calendar unavailable: assume live rather than show nothing.
   const isLiveRace = race === null || race.status === 'live'
   const shouldPoll = isLiveRace && !socketIsFeeding && socketGraceOver
@@ -335,9 +335,10 @@ export function LiveRaceDashboardPage() {
     let cancelled = false
     const poll = () => {
       getLivePositions()
-        .then((positions) => {
+        .then(({ positions, updatedAt }) => {
           if (cancelled) return
-          setPolled({ positions, at: new Date() })
+          // The time of the timing feed, which can be older than this request (#377).
+          setPolled({ positions, at: updatedAt ? new Date(updatedAt) : new Date() })
           setPollFailed(false)
         })
         .catch(() => {

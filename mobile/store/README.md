@@ -7,32 +7,38 @@ disclaimer may name "the Formula 1 companies").
 
 Console progress (what is created where, and what is still open) is in
 [docs/DEPLOYMENT.md](../../docs/DEPLOYMENT.md#app-identity-and-store-accounts).
+
 ## Before submission: every claim must work in the phone app
 
-The listing describes 1.0 as planned for the 2027 launch. Today some of it
-works only on the web or not yet. Apple (2.3, 2.3.3) and Google reject
-listings that describe missing features, so each line must be done, or its
-claim removed from `listing.json`, before the first submission:
+Apple (2.3, 2.3.3) and Google reject listings that describe missing features.
+Checked against the code on 2026-12-29 (#390); check again before each submission:
 
-| Listing claim | Status in the mobile app | Issue |
-| --- | --- | --- |
-| Bonus bets (and the simulated-gambling rating) | Web only | #180 |
-| Top 10 for every sprint | Race only | #221 |
-| Private leagues with invite codes, own scoring rules | Leagues created public, rules read-only | #221, #179 |
-| Live projected score | Screen exists, no way to reach it | #181 |
-| Reminder before the lock, only if not picked | Backend in PR #214; pushes do not reach phones yet | #208, #220 |
-| `pitwall.guru/privacy/` and `/support/` pages live | Yes, and linked from the app | #212 |
+| Listing claim | Where it is in the phone app |
+| --- | --- |
+| Top 10 for every race and sprint | Predict |
+| Season picks | Home, until the opener's first qualifying (sprint qualifying on a sprint weekend) |
+| Bonus bets | Predict |
+| Private leagues, invite links, own scoring rules, public leagues | Leagues |
+| Weekend schedule in local time with lock times | Home |
+| Reminder before each lock, only without a pick (the season opener gets an extra one about three days ahead) | Push; needs permission. iPhone: confirm one real push from production first (#453) |
+| Standings and race report | Leagues and Home, after the results are in |
+| `pitwall.guru/privacy/` and `/support/` | Linked from sign-in and Profile |
+
+**Live is not in the listing** and not in the screenshots: without paid live data
+the screen has nothing to show during a race (#377). Add the claim back only if
+the owner pays for the data and it has worked in a real session. The screen is hidden
+for the launch (`LIVE_SCREEN` in `mobile/src/lib/features.ts`): during a race Home says
+that the prediction is saved and links to Everyone's picks.
+
+**Privacy policy:** it must say that other players see your picks and bets after the
+lock (#215) before the first submission.
 
 **Submit only builds made from a `vX.Y.Z` tag** (the closed test: a manual Android
 run with track `closed`). Other nightly and manual builds
 still let testers switch to the test server (Profile, Debug); tag builds do not.
 
-If bets ship, re-check the age rating level (bets come every race, so
-"Frequent/Intense" may fit better than "Infrequent/Mild").
-
-When league picks become visible to other members (#215), update the privacy
-policy's "Who can see what". Every answer below must match what the app and `pitwall-api` actually do;
-change it here when the app changes.
+Every answer below must match what the app and `pitwall-api` actually do; change
+it here when the app changes.
 
 ## App Store Connect
 
@@ -47,12 +53,20 @@ change it here when the app changes.
 | Export compliance | `ITSAppUsesNonExemptEncryption = false` (only system HTTPS) |
 | iPad | Not supported (`supportsTablet: false`), so no iPad screenshots |
 
-**Age rating:** Simulated gambling: *Infrequent/Mild* (bonus bets stake points,
-never money). Contests: No. Real-money gambling: No. Unrestricted web access: No.
-User-generated content: display names and league names are visible to league
-members. For guideline 1.2 and Play's user content policy (#387): the server
+**Age rating:** Simulated gambling: *Frequent* (bonus bets stake points, never
+money, but on every race weekend). That gives 18+, the same audience as on Google
+Play; *Infrequent* would give 13+ (Australia 18+ either way). Contests: *Frequent*
+(leagues with rankings; no prizes). To enter in App
+Store Connect. Real-money gambling: No. Unrestricted web access: No.
+User-generated content: Yes. Display names and league names; every player is in the
+global league, so all players can see names. For guideline 1.2 and Play's user content policy (#387): the server
 refuses offensive names, a league has "Report a name", and the owner resets
 reported names at `https://app.pitwall.guru/admin/names`. Everything else: None.
+
+**Countries:** leave South Korea out, as on Google Play. With *Frequent* simulated
+gambling in the Games category Apple asks for a rating number of the Korean game
+authority (GRAC). China mainland and Vietnam can require game licences: check what
+App Store Connect asks for, or leave them out too.
 
 **App Privacy** (no tracking, nothing used for ads):
 
@@ -66,10 +80,26 @@ reported names at `https://app.pitwall.guru/admin/names`. Everything else: None.
 | Usage data → Product interaction (days active, #351; where a sign-up came from, #393) | Yes | Analytics |
 | Diagnostics → Crash data (Sentry, #359) | No | App functionality |
 
-**Review notes:** "Sign in with Apple works with any Apple ID; or use the review
-account below. Account deletion: Profile → Delete account. Outside the racing
-season the next race card shows the next season's first race." Review account
-`reviewer@pitwall.guru` (password set only in App Store Connect).
+**Review notes** (paste as is):
+
+> Pitwall Guru is a free prediction game about motor races. Players rank the top 10
+> before qualifying, score points and compare them in leagues.
+>
+> Sign in: with any Apple Account through Sign in with Apple, or with the review
+> account in the sign-in fields. Delete the account: Profile > Delete account.
+>
+> Bonus bets use game points only. Players get points from their predictions and bets,
+> and late joiners start with the league's average. Points cannot be bought, sold, or
+> exchanged for money or prizes. There are no purchases and no ads.
+>
+> Display names and league names are the only content players write. The server
+> refuses offensive names, and every league has "Report a name"; we check the reports
+> and reset the name.
+>
+> Home shows the next race weekend with its schedule. Predictions are open until
+> qualifying starts.
+
+Review account `reviewer@pitwall.guru` (password only in App Store Connect).
 
 ## Google Play Console
 
@@ -77,7 +107,7 @@ season the next race card shows the next season's first race." Review account
 | --- | --- |
 | App name / default language / app or game / free | Pitwall Guru / English (US) / Game (Sports) / Free |
 | Store listing | `listing.json` → `play` |
-| Category / tags | Game → Sports. Tags: Racing, Sports, Fantasy sports |
+| Category / tags | Game → Sports. Tags: Racing, Sports |
 | Contact | `support@pitwall.guru`, `https://pitwall.guru/support` |
 | Privacy policy | `https://pitwall.guru/privacy` |
 | App access | Restricted: review account `reviewer@pitwall.guru`, password only in the console |
@@ -99,6 +129,6 @@ The owner's Play account needs one (confirmed 2026-12-26, #373): see
   `graphics/`, uploaded to the Play listing draft.
 - Still to make: iOS icon 1024×1024 (no alpha, no rounded corners).
 - iPhone 6.9" screenshots 1320×2868 (3 to 10) and Play phone screenshots (2 to 8).
-- Screens, in this order: Predict (top 10 picked), league standings, live
-  projected score, race results with points per pick, Home with next race.
+- Screens, in this order: Predict (top 10 picked), league standings, race report,
+  History with points per pick, Home with next race.
   Use fictional players, no team or series logos and no official car photos.

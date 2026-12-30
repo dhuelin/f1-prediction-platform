@@ -73,4 +73,53 @@ class OpenF1ClientTest {
         assertThat(positions.get(0).driverNumber()).isEqualTo(1);
         assertThat(positions.get(0).position()).isEqualTo(3);
     }
+
+    @Test
+    void withoutAnAccount_sendsNoToken() {
+        wireMock.stubFor(get(urlPathEqualTo("/v1/laps")).willReturn(okJson("[]")));
+        client.fetchLaps(1);
+        wireMock.verify(0, postRequestedFor(urlPathEqualTo("/token")));
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/v1/laps")).withoutHeader("Authorization"));
+    }
+
+    @Test
+    void withAnAccount_signsInOnceAndSendsTheToken() {
+        client = new OpenF1Client("http://localhost:" + wireMock.port(), "me@example.com", "p&w");
+        wireMock.stubFor(post(urlPathEqualTo("/token"))
+            .withFormParam("username", equalTo("me@example.com"))
+            .withFormParam("password", equalTo("p&w"))
+            .willReturn(okJson("{\"expires_in\":\"3600\",\"access_token\":\"abc\",\"token_type\":\"bearer\"}")));
+        wireMock.stubFor(get(urlPathEqualTo("/v1/laps")).willReturn(okJson("[]")));
+
+        client.fetchLaps(1);
+        client.fetchLaps(1);
+
+        wireMock.verify(1, postRequestedFor(urlPathEqualTo("/token")));
+        wireMock.verify(2, getRequestedFor(urlPathEqualTo("/v1/laps")).withHeader("Authorization", equalTo("Bearer abc")));
+    }
+
+    @Test
+    void aFailedSignInStillAsksWithoutAToken_andIsNotRepeatedAtOnce() {
+        client = new OpenF1Client("http://localhost:" + wireMock.port(), "me@example.com", "wrong");
+        wireMock.stubFor(post(urlPathEqualTo("/token")).willReturn(aResponse().withStatus(401)));
+        wireMock.stubFor(get(urlPathEqualTo("/v1/laps")).willReturn(okJson("[]")));
+
+        assertThat(client.fetchLaps(1)).isEmpty();
+        assertThat(client.fetchLaps(1)).isEmpty();
+
+        wireMock.verify(1, postRequestedFor(urlPathEqualTo("/token")));
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/v1/laps")).withoutHeader("Authorization"));
+    }
+
+    @Test
+    void aRefusedTokenIsNotUsedAgain() {
+        client = new OpenF1Client("http://localhost:" + wireMock.port(), "me@example.com", "pw");
+        wireMock.stubFor(post(urlPathEqualTo("/token")).willReturn(okJson("{\"expires_in\":3600,\"access_token\":\"old\"}")));
+        wireMock.stubFor(get(urlPathEqualTo("/v1/laps")).willReturn(okJson("[]")));
+        wireMock.stubFor(get(urlPathEqualTo("/v1/laps")).withHeader("Authorization", equalTo("Bearer old"))
+            .willReturn(aResponse().withStatus(401)));
+
+        assertThatThrownBy(() -> client.fetchLaps(1)).isInstanceOf(F1ApiException.class);
+        assertThat(client.fetchLaps(1)).isEmpty();
+    }
 }

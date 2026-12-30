@@ -205,39 +205,52 @@ jobs:
           APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
           APNS_AUTH_KEY: ${{ secrets.APNS_AUTH_KEY }}
           APPLE_TEAM: P46W22T3X8
+          # Sign in with Apple key, to revoke the sign-in when an account is deleted (#386).
+          # Optional: without it the API deletes the account and logs that it could not revoke.
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_AUTH_KEY: ${{ secrets.APPLE_AUTH_KEY }}
         run: |
           # The iPhone app's sign-in tokens are made out to its bundle id (#452).
           bundle=$(jq -er .expo.ios.bundleIdentifier mobile/app.json)
-          settings=$(printf '%s\n' "APPLE_CLIENT_ID=$bundle" "APNS_BUNDLE_ID=$bundle" "APNS_TEAM_ID=$APPLE_TEAM")
-          key_id=$(printf '%s' "$APNS_KEY_ID" | tr -d '[:space:]')
-          if [ -z "$key_id" ] || [ -z "$APNS_AUTH_KEY" ]; then
-            echo "::notice::APNS_KEY_ID or APNS_AUTH_KEY is not set: iPhone push stays as it is (see docs/DEPLOYMENT.md)."
-          else
-            [[ "$key_id" =~ ^[A-Z0-9]{10}$ ]] \
-              || { echo "::error::APNS_KEY_ID is not a 10-character Apple key id"; exit 1; }
-            printf '%s\n' "$APNS_AUTH_KEY" | openssl pkey -noout 2>/dev/null \
-              || { echo "::error::APNS_AUTH_KEY is not the text of a .p8 key"; exit 1; }
+          settings=$(printf '%s\n' "APPLE_CLIENT_ID=$bundle" "APNS_BUNDLE_ID=$bundle" "APNS_TEAM_ID=$APPLE_TEAM" "APPLE_TEAM_ID=$APPLE_TEAM")
+          # add_key <APNS or APPLE> <what stays off without it>
+          add_key() {
+            local id_name=$1_KEY_ID key_name=$1_AUTH_KEY id key
+            id=$(printf '%s' "${!id_name}" | tr -d '[:space:]') key=${!key_name}
+            if [ -z "$id" ] || [ -z "$key" ]; then
+              echo "::notice::$id_name or $key_name is not set: $2 stays as it is (see docs/DEPLOYMENT.md)."
+              return 0
+            fi
+            [[ "$id" =~ ^[A-Z0-9]{10}$ ]] \
+              || { echo "::error::$id_name is not a 10-character Apple key id"; exit 1; }
+            printf '%s\n' "$key" | openssl pkey -noout 2>/dev/null \
+              || { echo "::error::$key_name is not the text of a .p8 key"; exit 1; }
             # One base64 line, as for Firebase below.
-            settings=$(printf '%s\n' "$settings" "APNS_KEY_ID=$key_id" "APNS_AUTH_KEY=$(printf '%s\n' "$APNS_AUTH_KEY" | base64 -w0)")
-          fi
+            settings=$(printf '%s\n' "$settings" "$id_name=$id" "$key_name=$(printf '%s\n' "$key" | base64 -w0)")
+          }
+          add_key APNS "iPhone push"
+          add_key APPLE "revoking Sign in with Apple"
           # On stdin, so nothing shows in a process list. Only names are printed.
-          printf '%s\n' "$settings" | ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
-            set -euo pipefail
-            cd /opt/pitwall-guru
-            tmp=$(mktemp .env.XXXXXX)
-            trap "rm -f $tmp" EXIT
-            cp -p .env "$tmp"
-            while IFS= read -r line; do
-              name=${line%%=*}
-              [ "$(grep "^$name=" .env || true)" != "$line" ] || continue
-              rest=$(grep -v "^$name=" "$tmp" || true)
-              printf "%s\n" "$rest" "$line" > "$tmp"
-              echo "  $name: updated"
-            done
-            if cmp -s "$tmp" .env; then echo "  Apple settings: already set"; exit 0; fi
-            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
-            mv "$tmp" .env
-          '
+          printf '%s\n' "$settings" | ssh ${DEPLOY_USER}@${DEPLOY_HOST} "$(cat .github/deploy/set-env.sh)"
+
+      - name: Mail settings in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # Password resets and address confirmations go out through Resend (#372).
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          key=$(printf '%s' "$RESEND_API_KEY" | tr -d '[:space:]')
+          if [ -z "$key" ]; then
+            echo "::warning::RESEND_API_KEY is not set: the server keeps the mail settings it has. Without any, no password reset is sent (see docs/DEPLOYMENT.md)."
+            exit 0
+          fi
+          [[ "$key" =~ ^re_[A-Za-z0-9_]+$ ]] \
+            || { echo "::error::RESEND_API_KEY is not a Resend key (they start with re_)"; exit 1; }
+          # Hetzner blocks port 465, so STARTTLS on 587.
+          printf '%s\n' "SPRING_MAIL_HOST=smtp.resend.com" "SPRING_MAIL_PORT=587" \
+            "SPRING_MAIL_USERNAME=resend" "SPRING_MAIL_PASSWORD=$key" \
+            | ssh ${DEPLOY_USER}@${DEPLOY_HOST} "$(cat .github/deploy/set-env.sh)"
 
       - name: Owner accounts in server .env
         env:
@@ -626,7 +639,9 @@ jobs:
           echo "  content: OK"
 
           echo "── 3. Auth service — functional register + token ──"
-          SMOKE_EMAIL="smoke-${SMOKE_RUN_ID}@pitwall.guru"
+          # Registering sends a confirmation mail. Resend's test inbox accepts it;
+          # an address that doesn't exist would bounce and hurt our reputation (#372).
+          SMOKE_EMAIL="delivered+smoke-${SMOKE_RUN_ID}@resend.dev"
           TOKEN=""
           for reg_attempt in $(seq 1 5); do
             REG=$(curl -s -X POST "${BASE}/auth/register" \
@@ -663,7 +678,7 @@ jobs:
               -X DELETE -H "Authorization: Bearer $1" "${BASE}/auth/me"
           }
           echo "  ${SMOKE_EMAIL} → HTTP $(delete_account "$TOKEN")"
-          OLD=$(ssh ${DEPLOY_USER}@${DEPLOY_HOST} "docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d pitwall_db -tAc \"SELECT email FROM users WHERE email ~ '^smoke-[0-9]+@pitwall[.]guru\$'\"" 2>/dev/null | tr -d '\r' || true)
+          OLD=$(ssh ${DEPLOY_USER}@${DEPLOY_HOST} "docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d pitwall_db -tAc \"SELECT email FROM users WHERE email ~ '^(smoke-[0-9]+@pitwall[.]guru|delivered[+]smoke-[0-9]+@resend[.]dev)\$'\"" 2>/dev/null | tr -d '\r' || true)
           for email in $OLD; do
             LOGIN=$(curl -s -X POST "${BASE}/auth/login" -H "Content-Type: application/json" \
               -d "{\"email\":\"${email}\",\"password\":\"SmokeTest1!\"}")

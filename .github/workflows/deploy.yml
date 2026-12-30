@@ -231,23 +231,26 @@ jobs:
           add_key APNS "iPhone push"
           add_key APPLE "revoking Sign in with Apple"
           # On stdin, so nothing shows in a process list. Only names are printed.
-          printf '%s\n' "$settings" | ssh ${DEPLOY_USER}@${DEPLOY_HOST} '
-            set -euo pipefail
-            cd /opt/pitwall-guru
-            tmp=$(mktemp .env.XXXXXX)
-            trap "rm -f $tmp" EXIT
-            cp -p .env "$tmp"
-            while IFS= read -r line; do
-              name=${line%%=*}
-              [ "$(grep "^$name=" .env || true)" != "$line" ] || continue
-              rest=$(grep -v "^$name=" "$tmp" || true)
-              printf "%s\n" "$rest" "$line" > "$tmp"
-              echo "  $name: updated"
-            done
-            if cmp -s "$tmp" .env; then echo "  Apple settings: already set"; exit 0; fi
-            cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
-            mv "$tmp" .env
-          '
+          printf '%s\n' "$settings" | ssh ${DEPLOY_USER}@${DEPLOY_HOST} "$(cat .github/deploy/set-env.sh)"
+
+      - name: Mail settings in server .env
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # Password resets and address confirmations go out through Resend (#372).
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          key=$(printf '%s' "$RESEND_API_KEY" | tr -d '[:space:]')
+          if [ -z "$key" ]; then
+            echo "::warning::RESEND_API_KEY is not set: the server keeps the mail settings it has. Without any, no password reset is sent (see docs/DEPLOYMENT.md)."
+            exit 0
+          fi
+          [[ "$key" =~ ^re_[A-Za-z0-9_]+$ ]] \
+            || { echo "::error::RESEND_API_KEY is not a Resend key (they start with re_)"; exit 1; }
+          # Hetzner blocks port 465, so STARTTLS on 587.
+          printf '%s\n' "SPRING_MAIL_HOST=smtp.resend.com" "SPRING_MAIL_PORT=587" \
+            "SPRING_MAIL_USERNAME=resend" "SPRING_MAIL_PASSWORD=$key" \
+            | ssh ${DEPLOY_USER}@${DEPLOY_HOST} "$(cat .github/deploy/set-env.sh)"
 
       - name: Owner accounts in server .env
         env:
@@ -636,7 +639,9 @@ jobs:
           echo "  content: OK"
 
           echo "── 3. Auth service — functional register + token ──"
-          SMOKE_EMAIL="smoke-${SMOKE_RUN_ID}@pitwall.guru"
+          # Registering sends a confirmation mail. Resend's test inbox accepts it;
+          # an address that doesn't exist would bounce and hurt our reputation (#372).
+          SMOKE_EMAIL="delivered+smoke-${SMOKE_RUN_ID}@resend.dev"
           TOKEN=""
           for reg_attempt in $(seq 1 5); do
             REG=$(curl -s -X POST "${BASE}/auth/register" \
@@ -673,7 +678,7 @@ jobs:
               -X DELETE -H "Authorization: Bearer $1" "${BASE}/auth/me"
           }
           echo "  ${SMOKE_EMAIL} → HTTP $(delete_account "$TOKEN")"
-          OLD=$(ssh ${DEPLOY_USER}@${DEPLOY_HOST} "docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d pitwall_db -tAc \"SELECT email FROM users WHERE email ~ '^smoke-[0-9]+@pitwall[.]guru\$'\"" 2>/dev/null | tr -d '\r' || true)
+          OLD=$(ssh ${DEPLOY_USER}@${DEPLOY_HOST} "docker exec pitwall-guru-postgres-1 psql -U pitwall_guru -d pitwall_db -tAc \"SELECT email FROM users WHERE email ~ '^(smoke-[0-9]+@pitwall[.]guru|delivered[+]smoke-[0-9]+@resend[.]dev)\$'\"" 2>/dev/null | tr -d '\r' || true)
           for email in $OLD; do
             LOGIN=$(curl -s -X POST "${BASE}/auth/login" -H "Content-Type: application/json" \
               -d "{\"email\":\"${email}\",\"password\":\"SmokeTest1!\"}")

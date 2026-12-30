@@ -67,6 +67,7 @@ services:
       SPRING_MAIL_PASSWORD: "${SPRING_MAIL_PASSWORD}"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: "true"
       MAIL_FROM: "${MAIL_FROM:-Pitwall Guru <no-reply@pitwall.guru>}"
       SUPPORT_EMAIL: "${SUPPORT_EMAIL:-support@pitwall.guru}"
       APP_WEB_BASE_URL: "https://test.pitwall.guru"

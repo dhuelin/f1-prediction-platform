@@ -484,7 +484,7 @@
   "rules.save": "Save rules",
   "recovery.backToSignIn": "Back to Sign in",
   "recovery.forgotTitle": "Reset your password",
-  "recovery.forgotIntro": "Enter the email you signed up with and we’ll send you a link to choose a new password.",
+  "recovery.forgotIntro": "Enter the email you signed up with and we’ll send you a link to choose a new password. If you signed up with Google or Apple in the app, use the address shown there under Profile. The link sets your first password.",
   "recovery.sendLink": "Send reset link",
   "recovery.sent": "If an account exists for {email}, we’ve sent a link to reset the password. It works for 15 minutes. Check your spam folder if it doesn’t arrive.",
   "recovery.resetTitle": "Choose a new password",

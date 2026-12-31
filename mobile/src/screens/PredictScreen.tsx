@@ -914,7 +914,7 @@ export default function PredictScreen() {
         />
         {hasPrediction && savedCodes && (
           <Button label={t('common.cancel')} variant="ghost" fullWidth onPress={() => {
-            dirty.current = false; setPicks(savedCodes.slice(0, depth)); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}); setShowSummary(true)
+            dirty.current = false; setPicks(savedCodes.slice(0, depth)); setRankingFirst(savedCodes.length >= depth); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}); setShowSummary(true)
           }} />
         )}
       </View>

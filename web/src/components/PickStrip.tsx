@@ -9,8 +9,10 @@ interface Props {
   length?: number
   /** Where each driver finished: colours the cells and adds the place under the code. */
   positionOf?: Map<string, number>
-  /** The place above the code, for a strip without results. */
+  /** The place above the code. */
   numbered?: boolean
+  /** On a tinted row, where the usual cell colour would disappear. */
+  tinted?: boolean
   /** A bar in this colour along the bottom of a cell. */
   colorOf?: (code: string) => string
 }
@@ -20,7 +22,7 @@ interface Props {
  * place sits in the same column in every strip on the page. Decorative for screen
  * readers: whoever draws it says the picks in words.
  */
-export function PickStrip({ codes, length = codes.length, positionOf, numbered = false, colorOf }: Props) {
+export function PickStrip({ codes, length = codes.length, positionOf, numbered = false, tinted = false, colorOf }: Props) {
   const t = useT()
   const cells = Array.from({ length: Math.max(length, codes.length) }, (_, i) => codes[i] ?? null)
   return (
@@ -36,7 +38,7 @@ export function PickStrip({ codes, length = codes.length, positionOf, numbered =
             className={cn(
               'relative flex min-h-10 min-w-0 flex-col items-center justify-center overflow-hidden rounded-md border py-0.5',
               exact ? 'border-success bg-success-tint' : close ? 'border-transparent bg-warning-tint'
-                : code ? 'border-transparent bg-surface-3' : 'border-border',
+                : code ? cn('border-transparent', tinted ? 'bg-surface' : 'bg-surface-3') : 'border-border',
             )}
           >
             {numbered && <span className="text-xs leading-[15px] text-text-muted">{i + 1}</span>}

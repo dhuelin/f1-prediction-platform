@@ -106,10 +106,10 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
     return () => { cancelled = true }
   }, [leagueId, raceId, session, reload])
 
-  if (racesError) return <ErrorState message={t('picks.calendarError', { reason: racesError })} onRetry={() => { setRacesError(null); setReload((n) => n + 1) }} />
+  if (racesError) return <div className="p-3"><ErrorState message={t('picks.calendarError', { reason: racesError })} onRetry={() => { setRacesError(null); setReload((n) => n + 1) }} /></div>
   if (races === null) return <div className="flex justify-center py-10"><Loader label={t('picks.loadingRaces')} /></div>
   if (races.length === 0) {
-    return <EmptyState title={t('picks.emptyTitle')} description={t('picks.emptyBody')} />
+    return <div className="p-3"><EmptyState title={t('picks.emptyTitle')} description={t('picks.emptyBody')} /></div>
   }
 
   const positionOf = new Map(result.map((code, i) => [code, i + 1]))
@@ -142,10 +142,10 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
       </div>
 
       {loading && <div className="flex justify-center py-8"><Loader label={t('picks.loading')} /></div>}
-      {!loading && error && (error.kind === 'failed'
+      {!loading && error && <div className="px-3 pb-3">{error.kind === 'failed'
         ? <ErrorState message={t('picks.loadError', { reason: error.reason ?? '' })} onRetry={() => setReload((n) => n + 1)} />
         : <EmptyState title={error.kind === 'members' ? t('picks.membersOnly')
-          : error.when ? t('picks.notLockedAt', { when: error.when }) : t('picks.notLocked')} />)}
+          : error.when ? t('picks.notLockedAt', { when: error.when }) : t('picks.notLocked')} />}</div>}
       {!loading && !error && picks && (
         <>
           {result.length > 0 && (
@@ -199,7 +199,7 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
                           )
                         })}
                       </ol>
-                      <PickStrip codes={m.picks} positionOf={result.length > 0 ? positionOf : undefined} />
+                      <PickStrip codes={m.picks} tinted={me} numbered={m.picks.length > 10} positionOf={result.length > 0 ? positionOf : undefined} />
                     </div>
                   )}
                   {m.bets.length > 0 && (

@@ -52,20 +52,20 @@ export function WeekendSchedule({ race }: { race: Race }) {
           return (
             <li
               key={s.type}
-              className={cn('min-w-0 grow basis-14 rounded-xl border bg-surface-raised px-1.5 py-2 lg:px-3',
+              className={cn('min-w-0 grow basis-14 rounded-xl border bg-surface-raised px-1 py-2 min-[360px]:px-1.5 lg:px-3',
                 s.locks && !started ? 'border-warning' : 'border-transparent')}
             >
               <time dateTime={s.startsAt} className="block font-display">
                 <span className="sr-only">{formatDateTime(s.startsAt)}</span>
                 <span aria-hidden="true" className="flex items-center justify-between text-[13px] font-semibold uppercase tracking-[0.06em] text-text-muted">
                   {formatDay(s.startsAt)}
-                  {s.locks && <Icon name="lock" size={13} className={cn('lg:hidden', started ? 'text-text-muted' : 'text-warning')} />}
+                  {s.locks && <Icon name="lock" size={13} className={cn('sm:hidden', started ? 'text-text-muted' : 'text-warning')} />}
                 </span>
                 <span aria-hidden="true" className={cn('block text-xl font-bold leading-6 tabular-nums text-text-primary', past)}>{formatTime(s.startsAt)}</span>
               </time>
-              <p className={cn('font-display text-sm font-semibold leading-4 text-text-secondary', past)}>{t(NAMES[s.type])}</p>
+              <p className={cn('font-display text-[13px] font-semibold leading-4 min-[360px]:text-sm text-text-secondary', past)}>{t(NAMES[s.type])}</p>
               {s.locks && (
-                <p className={cn('sr-only text-[13px] lg:not-sr-only lg:mt-1 lg:flex lg:items-center lg:gap-1', started ? 'text-text-muted' : 'text-warning')}>
+                <p className={cn('sr-only text-[13px] sm:not-sr-only sm:mt-1 sm:flex sm:items-center sm:gap-1', started ? 'text-text-muted' : 'text-warning')}>
                   <Icon name="lock" size={14} className="shrink-0" />
                   {t(lockMessage(s.locks, !!race.sprintWeekend), { state: started ? 'locked' : 'open' })}
                 </p>

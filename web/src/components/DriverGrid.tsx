@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import type { Driver } from '@/api/types'
 import { useT } from '@/i18n'
+import { surname } from '@/lib/surname'
 import { teamColor } from '@/lib/teamColor'
 import { cn } from '@/lib/utils'
 
@@ -15,14 +16,13 @@ interface Props {
   onRemove: (index: number) => void
 }
 
-/** "Andrea Kimi Antonelli" is Antonelli, "Nyck de Vries" is de Vries, "Carlos Sainz Jr." is Sainz Jr. */
-const surname = (name: string) => name.match(/(?:\s\p{Ll}+)*\s\S+(?:\sJr\.?)?$/u)?.[0].trim() ?? name
-
 /** The drivers to pick from, three to a row: team colour, code, surname and, once picked, the place. */
 export function DriverGrid({ drivers, mainCodes, picks, full, onAdd, onRemove }: Props) {
   const t = useT()
   const [showAll, setShowAll] = useState(false)
-  const shown = showAll || !mainCodes ? drivers : drivers.filter((d) => mainCodes.has(d.code) || picks.includes(d.id))
+  /** Reserves that were picked: their tile stays, so taking one back doesn't lose the focus. */
+  const [kept, setKept] = useState<string[]>([])
+  const shown = showAll || !mainCodes ? drivers : drivers.filter((d) => mainCodes.has(d.code) || picks.includes(d.id) || kept.includes(d.id))
   const hidden = drivers.length - shown.length
 
   /** The button goes away, so focus moves to the first driver that wasn't there before. */
@@ -31,6 +31,11 @@ export function DriverGrid({ drivers, mainCodes, picks, full, onAdd, onRemove }:
     const first = drivers.findIndex((d) => !shown.includes(d))
     setShowAll(true)
     requestAnimationFrame(() => (grid?.children[first] as HTMLElement | undefined)?.focus())
+  }
+
+  function remove(id: string, index: number) {
+    setKept((prev) => (prev.includes(id) ? prev : [...prev, id]))
+    onRemove(index)
   }
 
   return (
@@ -43,7 +48,7 @@ export function DriverGrid({ drivers, mainCodes, picks, full, onAdd, onRemove }:
           <button
             key={d.id}
             type="button"
-            onClick={() => (picked ? onRemove(index) : onAdd(d.id))}
+            onClick={() => (picked ? remove(d.id, index) : onAdd(d.id))}
             disabled={!picked && full}
             aria-pressed={picked}
             aria-label={picked

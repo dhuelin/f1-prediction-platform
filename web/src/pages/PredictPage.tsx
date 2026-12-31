@@ -15,6 +15,7 @@ import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { useT, type MessageId } from '@/i18n'
+import { surname } from '@/lib/surname'
 import { teamColor } from '@/lib/teamColor'
 import { Loader } from '@/components/ui/Loader'
 import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
@@ -184,7 +185,7 @@ function DriverChip({ driver, short = false }: { driver: Driver; short?: boolean
       <span className={cn('w-9 shrink-0 font-display text-[15px] font-semibold tracking-wider text-text-secondary', short && 'min-[360px]:max-sm:hidden')}>{driver.code}</span>
       <span className="truncate text-[15px] font-medium text-text-primary">
         {/* Next to the row's buttons a phone has room for the surname only, the narrowest just for the code. */}
-        {short ? <><span className="max-[359px]:hidden sm:hidden">{driver.name.split(' ').pop()}</span><span className="hidden sm:inline">{driver.name}</span></> : driver.name}
+        {short ? <><span className="max-[359px]:hidden sm:hidden">{surname(driver.name)}</span><span className="hidden sm:inline">{driver.name}</span></> : driver.name}
       </span>
     </div>
   )
@@ -1081,8 +1082,8 @@ export function PredictPage() {
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
             {/* Left: ranking */}
-            <div className={cn('space-y-4', hasBets && step !== 'top' && 'hidden lg:block')}>
-              <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] max-sm:-mx-4 max-sm:px-4" role="group" aria-label={t('predict.startFrom')}>
+            <div className={cn('space-y-4 max-lg:[&_button]:scroll-mb-[min(15rem,32vh)]', hasBets && step !== 'top' && 'hidden lg:block')}>
+              <div className="flex items-center gap-2 sm:flex-wrap max-sm:overflow-x-auto [scrollbar-width:none] max-sm:-mx-4 max-sm:px-4" role="group" aria-label={t('predict.startFrom')}>
                 <span className="shrink-0 text-[13px] text-text-muted">{t('predict.startFrom')}</span>
                 <Button size="sm" className="shrink-0" variant="secondary" disabled={!previousRace} loading={startingFrom === 'lastResult'}
                   onClick={() => void startFrom('lastResult')}>
@@ -1227,9 +1228,9 @@ export function PredictPage() {
                 </Card>
               )}
 
-              {/* Below md it sits on top of the app's tab bar (60 px). */}
-              <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-20 border-t border-border bg-surface p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:rounded-2xl lg:border lg:pb-3">
-                <div className={cn('mb-3', hasBets && step !== 'top' && 'hidden lg:block')}>
+              {/* Below md it sits on top of the app's tab bar (60 px). On very low screens (or zoomed far in) it leaves the page its room. */}
+              <div className="fixed inset-x-0 [@media(max-height:360px)]:static bottom-[calc(60px+env(safe-area-inset-bottom))] z-20 border-t border-border bg-surface p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:rounded-2xl lg:border lg:pb-3">
+                <div className={cn('mb-3 [@media(max-height:500px)]:hidden', hasBets && step !== 'top' && 'hidden lg:block')}>
                   <PickStrip codes={picks} length={depth} colorOf={(code) => teamColor(driverMap.get(code)?.team)} />
                 </div>
                 <Button
@@ -1259,7 +1260,7 @@ export function PredictPage() {
 
       <div className="mt-5 lg:hidden">{leaguesInfo}</div>
 
-      <Toast toast={toast} onDismiss={dismissToast} offsetClass="bottom-56 md:bottom-36 lg:bottom-6" />
+      <Toast toast={toast} onDismiss={dismissToast} offsetClass={depth > 10 ? 'bottom-[17rem] md:bottom-52 lg:bottom-6' : 'bottom-56 md:bottom-36 lg:bottom-6'} />
       {/* Always mounted, so screen readers announce each new message. */}
     </div>
   )

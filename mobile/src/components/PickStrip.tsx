@@ -12,8 +12,10 @@ interface Props {
   length?: number
   /** Where each driver finished: colours the cells and adds the place under the code. */
   positionOf?: Map<string, number>
-  /** The place above the code, for a strip without results. */
+  /** The place above the code. */
   numbered?: boolean
+  /** On a tinted card, where the usual cell colour would disappear. */
+  tinted?: boolean
   /** Leaves room for ten in a short row, so its columns match the strips around it. */
   aligned?: boolean
   /** A bar in this colour along the bottom of a cell. */
@@ -27,7 +29,7 @@ const PER_ROW = 10
  * place sits in the same column in every strip on the screen. Decorative for screen
  * readers: whoever draws it says the picks in words.
  */
-export default function PickStrip({ codes, length = codes.length, positionOf, numbered = false, aligned = false, colorOf }: Props) {
+export default function PickStrip({ codes, length = codes.length, positionOf, numbered = false, tinted = false, aligned = false, colorOf }: Props) {
   const { colors: c } = useTheme()
   const t = useT()
   const cells = Array.from({ length: Math.max(length, codes.length) }, (_, i) => codes[i] ?? null)
@@ -48,7 +50,7 @@ export default function PickStrip({ codes, length = codes.length, positionOf, nu
               <View
                 key={place}
                 style={[styles.cell, {
-                  backgroundColor: exact ? c.successTint : close ? c.warningTint : code ? c.surface3 : 'transparent',
+                  backgroundColor: exact ? c.successTint : close ? c.warningTint : code ? (tinted ? c.surface : c.surface3) : 'transparent',
                   borderColor: exact ? c.success : code ? 'transparent' : c.border,
                 }]}
               >

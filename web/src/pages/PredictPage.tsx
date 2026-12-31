@@ -29,6 +29,8 @@ import { hasLocked, lockTime } from '@/lib/weekend'
 import type { BetType, BonusBet, Driver, LeagueScoringConfig, Prediction, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import { ruleFacts } from '@/lib/scoring'
 import { cn } from '@/lib/utils'
+import { DriverGrid } from '@/components/DriverGrid'
+import { PickStrip } from '@/components/PickStrip'
 import { HowPointsWork } from '@/components/HowPointsWork'
 import { Modal } from '@/components/ui/Modal'
 import { prepareShareFile, raceLabel, shareFile, shareFileName } from '@/lib/shareImage'
@@ -179,10 +181,10 @@ function DriverChip({ driver, short = false }: { driver: Driver; short?: boolean
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span aria-hidden="true" className="h-7 w-1 shrink-0 rounded-full" style={{ backgroundColor: teamColor(driver.team) }} />
-      <span className="w-9 shrink-0 font-display text-[15px] font-semibold tracking-wider text-text-secondary">{driver.code}</span>
+      <span className={cn('w-9 shrink-0 font-display text-[15px] font-semibold tracking-wider text-text-secondary', short && 'min-[360px]:max-sm:hidden')}>{driver.code}</span>
       <span className="truncate text-[15px] font-medium text-text-primary">
-        {/* Next to the row's buttons a phone has room for the surname only. */}
-        {short ? <><span className="sm:hidden">{driver.name.split(' ').pop()}</span><span className="hidden sm:inline">{driver.name}</span></> : driver.name}
+        {/* Next to the row's buttons a phone has room for the surname only, the narrowest just for the code. */}
+        {short ? <><span className="max-[359px]:hidden sm:hidden">{driver.name.split(' ').pop()}</span><span className="hidden sm:inline">{driver.name}</span></> : driver.name}
       </span>
     </div>
   )
@@ -294,6 +296,9 @@ export function PredictPage() {
 
   /** Ranked driver ids, top first. Only filled positions; never empty slots. */
   const [picks, setPicks] = useState<string[]>([])
+  // A ranking that is already full is there to be put in order, so it comes first. While
+  // picking it stays below the drivers: above them it would move them with every tap.
+  const [rankingFirst, setRankingFirst] = useState(false)
   const [bets, setBets] = useState<BetsState>(emptyBets)
   const [betErrors, setBetErrors] = useState<Partial<Record<BetType, string>>>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -323,6 +328,7 @@ export function PredictPage() {
       setLeagueRules([])
       setDepth(DEFAULT_DEPTH)
       setPicks([])
+      setRankingFirst(false)
       setBets(emptyBets())
       setBetErrors({})
       setFormError(null)
@@ -411,6 +417,7 @@ export function PredictPage() {
             // Driver ids from /f1/drivers are the 3-letter codes the prediction
             // endpoints expect, so these need no translation.
             setPicks(p.rankedDriverCodes.slice(0, d))
+            setRankingFirst(p.rankedDriverCodes.length >= d)
             // A failed bets load must not look like "no bets" (the user might re-place them).
             const existingBets = await predictionsApi.getBets(raceId, st)
             if (cancelled) return
@@ -470,7 +477,6 @@ export function PredictPage() {
     return m
   }, [drivers])
 
-  const pickedSet = React.useMemo(() => new Set(picks), [picks])
   const full = picks.length >= depth
 
   // --- Ranking actions ---------------------------------------------------
@@ -481,6 +487,8 @@ export function PredictPage() {
 
   function removePick(index: number) {
     setPicks((prev) => prev.filter((_, i) => i !== index))
+    // Starting over: the drivers come first again.
+    if (picks.length <= 1) setRankingFirst(false)
   }
 
   function movePick(from: number, to: number) {
@@ -521,6 +529,7 @@ export function PredictPage() {
       const unique = onGrid.filter((c, i) => onGrid.indexOf(c) === i).slice(0, depth)
       if (unique.length === 0) throw new Error(t('predict.nothingToCopy'))
       setPicks(unique)
+      setRankingFirst(unique.length >= depth)
       setFormError(null)
       showToast(
         unique.length < depth
@@ -785,6 +794,36 @@ export function PredictPage() {
       ? t(isSprint ? 'predict.noLeagueSprint' : 'predict.noLeague')
       : t(isSprint ? 'predict.countsSprint' : 'predict.counts', { count: leagueCount })
 
+  /** Where these picks count. On phones it is below them, as it is read once. */
+  const leaguesInfo = (
+    <>
+      <p className="text-[13px] text-text-secondary">
+        {leaguesLine}
+        {leagueRules.length > 0 && (
+          <>
+            {' '}
+            <button type="button" onClick={() => setRulesOpen(true)}
+              className="rounded font-semibold text-text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
+              {t('predict.howPointsWork')}
+            </button>
+          </>
+        )}
+      </p>
+      {rulesDiffer && (
+        <details className="mt-1 text-[13px] text-text-secondary">
+          <summary className="cursor-pointer rounded font-semibold text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
+            {t('predict.leaguesDiffer')}
+          </summary>
+          <ul role="list" className="mt-1 space-y-1">
+            {leagueFacts.map((l) => (
+              <li key={l.id}>{t('predict.leagueRule', { name: l.name, ...l.facts })}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  )
+
   // Selected chips and segments are neutral: the one red fill is Save.
   const segment = (on: boolean) => cn(
     'min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill',
@@ -792,8 +831,85 @@ export function PredictPage() {
   )
   const rowButton = 'inline-flex h-11 w-10 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text-primary disabled:opacity-30'
 
+  const ranking = picks.length > 0 && (
+    <Card
+      key="ranking"
+      header={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-text-primary">
+            {t('predict.yourTop', { count: depth })}
+            <span className={cn('ml-1.5 font-normal tabular-nums', full ? 'text-success' : 'text-text-muted')}>
+              {t('predict.progress', { picked: picks.length, depth })}
+            </span>
+          </span>
+          {picks.length > 0 && (
+            <button type="button" className="min-h-11 text-sm text-text-secondary underline underline-offset-2" onClick={() => { setPicks([]); setRankingFirst(false) }}>
+              {t('predict.clear')}
+            </button>
+          )}
+        </div>
+      }
+      noPadding
+      bodyClassName="p-3"
+    >
+      <DragDropContext onDragEnd={onDragEnd}>
+        <Droppable droppableId="ranked">
+          {(provided) => (
+            <ol ref={provided.innerRef} {...provided.droppableProps} className="space-y-1.5" aria-label={t('predict.yourTop', { count: depth })}>
+              {picks.map((driverId, idx) => {
+                const driver = driverMap.get(driverId)
+                const name = driver?.name ?? driverId
+                return (
+                  <Draggable key={driverId} draggableId={driverId} index={idx}>
+                    {(drag, snap) => (
+                      <li
+                        ref={drag.innerRef}
+                        {...drag.draggableProps}
+                        className={cn(
+                          'flex items-center gap-1 rounded-xl border pl-1 pr-1',
+                          snap.isDragging ? 'border-border-strong bg-surface-3 shadow-overlay' : 'border-border bg-surface-raised',
+                        )}
+                      >
+                        <span
+                          {...drag.dragHandleProps}
+                          className="flex h-11 w-7 cursor-grab items-center justify-center text-text-muted active:cursor-grabbing"
+                          aria-label={t('predict.dragLabel', { name })}
+                        >
+                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
+                          </svg>
+                        </span>
+                        <span className="w-7 text-center font-display text-xl font-bold tabular-nums text-text-primary">{idx + 1}</span>
+                        <div className="min-w-0 flex-1 pl-1">
+                          {driver ? <DriverChip driver={driver} short /> : <span className="font-display text-[15px] font-semibold tracking-wider">{driverId}</span>}
+                        </div>
+                        <button type="button" className={rowButton}
+                          onClick={() => movePick(idx, idx - 1)} disabled={idx === 0} aria-label={t('predict.moveUp', { name })}>
+                          <Icon name="arrowUp" size={18} />
+                        </button>
+                        <button type="button" className={rowButton}
+                          onClick={() => movePick(idx, idx + 1)} disabled={idx === picks.length - 1} aria-label={t('predict.moveDown', { name })}>
+                          <Icon name="arrowDown" size={18} />
+                        </button>
+                        <button type="button" className={rowButton}
+                          onClick={() => removePick(idx)} aria-label={t('predict.remove', { name })}>
+                          <Icon name="x" size={18} />
+                        </button>
+                      </li>
+                    )}
+                  </Draggable>
+                )
+              })}
+              {provided.placeholder}
+            </ol>
+          )}
+        </Droppable>
+      </DragDropContext>
+    </Card>
+  )
+
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-44 pt-4 md:pb-28 lg:pb-6 lg:pt-8">
+    <div className="mx-auto max-w-6xl px-4 pb-60 pt-4 md:pb-44 lg:pb-6 lg:pt-8">
       {leagueRules.length > 0 && (
         <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title={t('predict.howPointsWork')} size="lg"
           description={leagueRules.length === 1 ? t('predict.scoringIn', { league: leagueRules[0].name }) : t('predict.eachLeagueRules')}
@@ -859,35 +975,12 @@ export function PredictPage() {
               ))}
             </div>
           )}
-          <p className="min-w-0 flex-1 basis-64 text-[13px] text-text-secondary">
-            {leaguesLine}
-            {leagueRules.length > 0 && (
-              <>
-                {' '}
-                <button type="button" onClick={() => setRulesOpen(true)}
-                  className="rounded font-semibold text-text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
-                  {t('predict.howPointsWork')}
-                </button>
-              </>
-            )}
-          </p>
+          <div className="hidden min-w-0 flex-1 basis-64 lg:block">{leaguesInfo}</div>
           {savedCodes && savedCodes.length > 0 && (
             <Button size="sm" variant="outline" loading={sharing} onClick={() => void handleSharePrediction()}>
               <Icon name="share" size={16} />
               {t('predict.share')}
             </Button>
-          )}
-          {rulesDiffer && (
-            <details className="basis-full text-[13px] text-text-secondary">
-              <summary className="cursor-pointer rounded font-semibold text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
-                {t('predict.leaguesDiffer')}
-              </summary>
-              <ul role="list" className="mt-1 space-y-1">
-                {leagueFacts.map((l) => (
-                  <li key={l.id}>{t('predict.leagueRule', { name: l.name, ...l.facts })}</li>
-                ))}
-              </ul>
-            </details>
           )}
         </div>
       </header>
@@ -989,144 +1082,29 @@ export function PredictPage() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
             {/* Left: ranking */}
             <div className={cn('space-y-4', hasBets && step !== 'top' && 'hidden lg:block')}>
-              <Card
-                header={
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-text-primary">
-                      {t('predict.yourTop', { count: depth })}
-                      <span className={cn('ml-1.5 font-normal tabular-nums', full ? 'text-success' : 'text-text-muted')}>
-                        {t('predict.progress', { picked: picks.length, depth })}
-                      </span>
-                    </span>
-                    {picks.length > 0 && (
-                      <button type="button" className="min-h-11 text-sm text-text-secondary underline underline-offset-2" onClick={() => setPicks([])}>
-                        {t('predict.clear')}
-                      </button>
-                    )}
-                  </div>
-                }
-                noPadding
-              >
-                <div className="space-y-3 p-3">
-                  <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('predict.startFrom')}>
-                    <span className="text-[13px] text-text-muted">{t('predict.startFrom')}</span>
-                    <Button size="sm" variant="secondary" disabled={!previousRace} loading={startingFrom === 'lastResult'}
-                      onClick={() => void startFrom('lastResult')}>
-                      {t('predict.fromLastResult')}
-                    </Button>
-                    <Button size="sm" variant="secondary" loading={startingFrom === 'championship'}
-                      onClick={() => void startFrom('championship')}>
-                      {t('predict.fromChampionship')}
-                    </Button>
-                    <Button size="sm" variant="secondary" disabled={!previousRace} loading={startingFrom === 'lastPrediction'}
-                      onClick={() => void startFrom('lastPrediction')}>
-                      {t('predict.fromLastPrediction')}
-                    </Button>
-                  </div>
-
-                  {picks.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-border-strong px-3 py-5 text-center text-sm text-text-secondary">
-                      {t('predict.emptyRanking')}
-                    </p>
-                  ) : (
-                    <DragDropContext onDragEnd={onDragEnd}>
-                      <Droppable droppableId="ranked">
-                        {(provided) => (
-                          <ol ref={provided.innerRef} {...provided.droppableProps} className="space-y-1.5" aria-label={t('predict.yourTop', { count: depth })}>
-                            {picks.map((driverId, idx) => {
-                              const driver = driverMap.get(driverId)
-                              const name = driver?.name ?? driverId
-                              return (
-                                <Draggable key={driverId} draggableId={driverId} index={idx}>
-                                  {(drag, snap) => (
-                                    <li
-                                      ref={drag.innerRef}
-                                      {...drag.draggableProps}
-                                      className={cn(
-                                        'flex items-center gap-1 rounded-xl border pl-1 pr-1',
-                                        snap.isDragging ? 'border-border-strong bg-surface-3 shadow-overlay' : 'border-border bg-surface-raised',
-                                      )}
-                                    >
-                                      <span
-                                        {...drag.dragHandleProps}
-                                        className="flex h-11 w-7 cursor-grab items-center justify-center text-text-muted active:cursor-grabbing"
-                                        aria-label={t('predict.dragLabel', { name })}
-                                      >
-                                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
-                                        </svg>
-                                      </span>
-                                      <span className="w-7 text-center font-display text-xl font-bold tabular-nums text-text-primary">{idx + 1}</span>
-                                      <div className="min-w-0 flex-1 pl-1">
-                                        {driver ? <DriverChip driver={driver} short /> : <span className="font-display text-[15px] font-semibold tracking-wider">{driverId}</span>}
-                                      </div>
-                                      <button type="button" className={rowButton}
-                                        onClick={() => movePick(idx, idx - 1)} disabled={idx === 0} aria-label={t('predict.moveUp', { name })}>
-                                        <Icon name="arrowUp" size={18} />
-                                      </button>
-                                      <button type="button" className={rowButton}
-                                        onClick={() => movePick(idx, idx + 1)} disabled={idx === picks.length - 1} aria-label={t('predict.moveDown', { name })}>
-                                        <Icon name="arrowDown" size={18} />
-                                      </button>
-                                      <button type="button" className={rowButton}
-                                        onClick={() => removePick(idx)} aria-label={t('predict.remove', { name })}>
-                                        <Icon name="x" size={18} />
-                                      </button>
-                                    </li>
-                                  )}
-                                </Draggable>
-                              )
-                            })}
-                            {provided.placeholder}
-                          </ol>
-                        )}
-                      </Droppable>
-                    </DragDropContext>
-                  )}
-                  {!full && picks.length > 0 && (
-                    <p className="text-[13px] text-text-muted">{t('predict.next', { position: picks.length + 1 })}</p>
-                  )}
-                </div>
-              </Card>
-
-              <Card
-                header={<span className="font-semibold text-text-primary">{t('predict.drivers')}</span>}
-                noPadding
-              >
-                <div className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2">
-                  {drivers.length === 0 && <p className="py-3 text-sm text-text-secondary">{t('predict.noDrivers')}</p>}
-                  {shownDrivers.map((d) => {
-                    const picked = pickedSet.has(d.id)
-                    const pos = picked ? picks.indexOf(d.id) + 1 : null
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => (picked ? removePick(picks.indexOf(d.id)) : addPick(d.id))}
-                        disabled={!picked && full}
-                        aria-pressed={picked}
-                        aria-label={picked
-                          ? t('predict.pickedLabel', { name: d.name, position: pos ?? 0 })
-                          : t('predict.pickLabel', { name: d.name, position: picks.length + 1 })}
-                        className={cn(
-                          'flex min-h-12 items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors',
-                          picked
-                            ? 'border-border-strong bg-surface-3'
-                            : 'border-border bg-surface-raised hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40',
-                        )}
-                      >
-                        <div className="min-w-0 flex-1"><DriverChip driver={d} /></div>
-                        {pos !== null && (
-                          <span className="shrink-0 font-display text-lg font-bold tabular-nums text-text-primary">
-                            {t('predict.position', { position: pos })}
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
-                  {moreDrivers}
-                </div>
-              </Card>
+              <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] max-sm:-mx-4 max-sm:px-4" role="group" aria-label={t('predict.startFrom')}>
+                <span className="shrink-0 text-[13px] text-text-muted">{t('predict.startFrom')}</span>
+                <Button size="sm" className="shrink-0" variant="secondary" disabled={!previousRace} loading={startingFrom === 'lastResult'}
+                  onClick={() => void startFrom('lastResult')}>
+                  {t('predict.fromLastResult')}
+                </Button>
+                <Button size="sm" className="shrink-0" variant="secondary" loading={startingFrom === 'championship'}
+                  onClick={() => void startFrom('championship')}>
+                  {t('predict.fromChampionship')}
+                </Button>
+                <Button size="sm" className="shrink-0" variant="secondary" disabled={!previousRace} loading={startingFrom === 'lastPrediction'}
+                  onClick={() => void startFrom('lastPrediction')}>
+                  {t('predict.fromLastPrediction')}
+                </Button>
+              </div>
+              {rankingFirst && ranking}
+              <section key="drivers" aria-labelledby="drivers-title">
+                <h2 id="drivers-title" className="mb-2 font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted">
+                  {full ? t('predict.drivers') : t('predict.whoFinishes', { position: picks.length + 1 })}
+                </h2>
+                <DriverGrid drivers={drivers} mainCodes={mainCodes} picks={picks} full={full} onAdd={addPick} onRemove={removePick} />
+              </section>
+              {!rankingFirst && ranking}
             </div>
 
             {/* Right: bets and save */}
@@ -1250,7 +1228,10 @@ export function PredictPage() {
               )}
 
               {/* Below md it sits on top of the app's tab bar (60 px). */}
-              <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-20 border-t border-border bg-surface p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:border-0 lg:bg-transparent lg:p-0">
+              <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-20 border-t border-border bg-surface p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:sticky lg:bottom-4 lg:rounded-2xl lg:border lg:pb-3">
+                <div className={cn('mb-3', hasBets && step !== 'top' && 'hidden lg:block')}>
+                  <PickStrip codes={picks} length={depth} colorOf={(code) => teamColor(driverMap.get(code)?.team)} />
+                </div>
                 <Button
                   variant="primary"
                   size="lg"
@@ -1267,7 +1248,7 @@ export function PredictPage() {
               </div>
               {isUpdateMode && savedCodes && (
                 <button type="button" className="min-h-11 w-full text-center text-sm text-text-secondary underline underline-offset-2"
-                  onClick={() => { setShowSummary(true); setPicks(savedCodes.slice(0, depth)); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}) }}>
+                  onClick={() => { setShowSummary(true); setPicks(savedCodes.slice(0, depth)); setRankingFirst(savedCodes.length >= depth); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}) }}>
                   {t('predict.cancelEdit')}
                 </button>
               )}
@@ -1276,7 +1257,9 @@ export function PredictPage() {
         </>
       )}
 
-      <Toast toast={toast} onDismiss={dismissToast} offsetClass="bottom-40 md:bottom-24 lg:bottom-6" />
+      <div className="mt-5 lg:hidden">{leaguesInfo}</div>
+
+      <Toast toast={toast} onDismiss={dismissToast} offsetClass="bottom-56 md:bottom-36 lg:bottom-6" />
       {/* Always mounted, so screen readers announce each new message. */}
     </div>
   )

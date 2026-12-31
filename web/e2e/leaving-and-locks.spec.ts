@@ -65,7 +65,7 @@ test('drivers without a race are behind a button', async ({ page }) => {
   await page.goto('/predict/2027-01')
   const picks = page.getByRole('button', { name: /^Pick .+ for P/ })
   await expect(picks).toHaveCount(22)
-  await page.getByRole('button', { name: 'Show 8 more drivers' }).first().click()
+  await page.getByRole('button', { name: 'Show 8 reserve drivers' }).first().click()
   await expect(picks).toHaveCount(30)
   await expect(page.getByRole('button', { name: /^Pick Driver 22 for/ })).toBeFocused()
 })

@@ -8,7 +8,7 @@ export interface AvatarProps {
   alt?: string
   name?: string
   size?: AvatarSize
-  /** The signed-in user: a brand ring, the only colour an avatar carries. */
+  /** The signed-in user: a brand ring. */
   me?: boolean
   className?: string
 }
@@ -19,6 +19,16 @@ const sizeClasses: Record<AvatarSize, string> = {
   md: 'h-10 w-10 text-base',
   lg: 'h-12 w-12 text-lg',
   xl: 'h-16 w-16 text-xl',
+}
+
+/** Helmet colours: white initials read on all of them (5:1 or better), and none is the brand red. */
+const HELMETS = ['#3B5BA9', '#7A4FB5', '#1F7A6D', '#9A5B13', '#A23B72', '#4B6478']
+
+/** The same player has the same colour everywhere, here and in the phone app. */
+function helmet(name: string): string {
+  let sum = 0
+  for (const ch of name) sum = (sum * 31 + ch.charCodeAt(0)) % 9973
+  return HELMETS[sum % HELMETS.length]
 }
 
 /**
@@ -41,11 +51,12 @@ export function Avatar({ src, alt, name, size = 'md', me = false, className }: A
     <span
       className={cn(
         'inline-flex items-center justify-center rounded-full flex-shrink-0 overflow-hidden',
-        'bg-surface-3 font-display font-semibold text-text-primary',
+        'font-display font-semibold text-white',
         me && 'ring-2 ring-brand-fill',
         sizeClasses[size],
         className,
       )}
+      style={{ backgroundColor: helmet(name ?? '') }}
       aria-label={alt ?? name}
       role="img"
     >

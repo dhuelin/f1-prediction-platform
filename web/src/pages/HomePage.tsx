@@ -77,10 +77,10 @@ function Overline({ children, className }: { children: React.ReactNode; classNam
 
 function CountdownTile({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div className="flex flex-1 flex-col items-center gap-1.5 lg:flex-none">
       <span
         className={cn(
-          'flex h-16 w-[60px] items-center justify-center rounded-lg bg-surface-raised font-display text-[40px] font-bold leading-none tabular-nums lg:h-[76px] lg:w-[72px] lg:text-5xl',
+          'flex h-16 w-full items-center justify-center rounded-lg bg-surface-raised font-display text-[40px] font-bold leading-none tabular-nums lg:h-[76px] lg:w-[72px] lg:text-5xl',
           tone,
         )}
       >
@@ -510,7 +510,8 @@ export function HomePage() {
     <div className="mx-auto max-w-[1120px] px-4 py-4 lg:py-8">
       <h1 className="sr-only">{t('nav.home')}</h1>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* On phones my leagues follow the race; from lg up they have the right column. */}
+      <div className="grid grid-cols-1 gap-x-6 gap-y-5 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:gap-y-3">
         <div className="space-y-3 lg:col-span-8">
           {upcoming.state === 'loading' ? (
             <div className="ink rounded-2xl bg-surface p-5 lg:p-7">
@@ -540,18 +541,9 @@ export function HomePage() {
           {steps && leagues.state === 'ready' && (
             <FirstStepsCard steps={steps} race={nextRace} leagues={leagues.data} onSeasonPicks={showSeasonPicks} />
           )}
-          {upcoming.state !== 'error' && leagues.state !== 'error' && (
-            <RaceReportCard
-              races={upcoming.state === 'ready' ? races : null}
-              leagues={leagues.state === 'ready' ? leagues.data : null}
-            />
-          )}
-          <div ref={seasonRef} tabIndex={-1} role="group" aria-label={t('season.title')} className="scroll-mt-20 focus:outline-none">
-            <SeasonPicksCard onLoaded={setSeason} />
-          </div>
         </div>
 
-        <div className="space-y-3 lg:col-span-4">
+        <div className="space-y-3 lg:col-span-4 lg:row-span-2">
           <div className="flex items-center justify-between px-1">
             <Overline>{t('home.myLeagues')}</Overline>
             <Link to="/leagues" className="text-[13px] font-semibold text-text-secondary underline underline-offset-2 hover:text-text-primary">
@@ -585,6 +577,18 @@ export function HomePage() {
               ))
             )}
           </Card>
+        </div>
+
+        <div className="space-y-3 lg:col-span-8">
+          {upcoming.state !== 'error' && leagues.state !== 'error' && (
+            <RaceReportCard
+              races={upcoming.state === 'ready' ? races : null}
+              leagues={leagues.state === 'ready' ? leagues.data : null}
+            />
+          )}
+          <div ref={seasonRef} tabIndex={-1} role="group" aria-label={t('season.title')} className="scroll-mt-20 focus:outline-none">
+            <SeasonPicksCard onLoaded={setSeason} />
+          </div>
         </div>
       </div>
 

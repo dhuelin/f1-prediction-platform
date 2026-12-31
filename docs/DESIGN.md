@@ -120,12 +120,12 @@ the same values. On the web they are RGB channels, so opacity modifiers work
   active tab in the URL (`?tab=members`).
 - One choice out of a few uses `Segmented`; the chosen part is neutral
   (`surface-3`), as is a switch that is on (phone app: `text-secondary`). Red stays with the main action.
-- Avatars (phone app) have one of six helmet colours, picked from the name, so a
+- Avatars have one of six helmet colours, picked from the name, so a
   player looks the same everywhere. None is the brand red; "you" is a red ring.
-- Drivers to pick (phone app) are tiles with the team bar, code and surname, race
+- Drivers to pick are tiles with the team bar, code and surname, race
   drivers first; reserves wait behind a button. While picking,
   the ranking sits below them, so a tap doesn't move the tiles.
-- A ranking in little (`PickStrip`, phone app) is one row of ten cells: `success` with a
+- A ranking in little (`PickStrip`) is one row of ten cells: `success` with a
   check for exact, `warning` for one place off.
 - Notices use the shared `Toast` with `useToast` (bottom-centre on phones). It
   stays mounted so screen readers announce each message.

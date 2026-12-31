@@ -1,7 +1,7 @@
 import { DarkTheme, DefaultTheme, type Theme } from '@react-navigation/native'
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack'
 import { useTheme } from '@/hooks/useTheme'
-import { colors as tokens } from '@/theme/tokens'
+import { colors as tokens, typography } from '@/theme/tokens'
 
 /**
  * The navigation theme from the design tokens. Without it React Navigation
@@ -34,7 +34,7 @@ export function useStackScreenOptions(): NativeStackNavigationOptions {
   return {
     headerStyle: { backgroundColor: c.background },
     headerTintColor: c.textPrimary,
-    headerTitleStyle: { color: c.textPrimary },
+    headerTitleStyle: { color: c.textPrimary, fontFamily: typography.displayBold, fontSize: 22 },
     headerShadowVisible: false,
     contentStyle: { backgroundColor: c.background },
   }

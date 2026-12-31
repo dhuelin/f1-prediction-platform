@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { RouteProp, useRoute } from '@react-navigation/native'
 import ScreenWrapper, { useRefreshControl } from '@/components/layout/ScreenWrapper'
-import { Button, Card, Icon, Loader } from '@/components/ui'
+import { Button, Card, Loader } from '@/components/ui'
+import PickStrip from '@/components/PickStrip'
 import { useTheme } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/authStore'
 import { getPlayedCalendar, getRaceResults } from '@/api/f1data'
@@ -162,23 +163,7 @@ export default function LeaguePicksScreen() {
           {m.picks.length === 0 ? (
             <Text style={[styles.small, { color: c.textMuted }]}>{t('picks.noPrediction')}</Text>
           ) : (
-            <View style={styles.picks}>
-              {m.picks.map((code, i) => {
-                const actual = positionOf.get(code)
-                const exact = actual === i + 1
-                return (
-                  <View key={code} style={[styles.pick, { borderColor: exact ? c.success : c.border, backgroundColor: exact ? c.successTint : 'transparent' }]}>
-                    <Text style={[styles.pickPos, { color: c.textMuted }]}>{i + 1}</Text>
-                    <Text style={[styles.pickCode, { color: exact ? c.success : c.textPrimary }]}>{code}</Text>
-                    {exact
-                      ? <Icon name="check" color={c.success} size={14} />
-                      : actual
-                        ? <Text style={[styles.pickActual, { color: c.textMuted }]}>{t('picks.finished', { position: actual })}</Text>
-                        : null}
-                  </View>
-                )
-              })}
-            </View>
+            <View style={styles.picks}><PickStrip codes={m.picks} positionOf={result.length > 0 ? positionOf : undefined} /></View>
           )}
           {m.bets.length > 0 && <Text style={[styles.small, { color: c.textSecondary }]}>{m.bets.map(betText).join(' · ')}</Text>}
         </View>
@@ -234,7 +219,18 @@ export default function LeaguePicksScreen() {
               </View>
             )}
             {!loading && !error && picks && result.length > 0 && (
-              <Text style={[styles.note, { color: c.textMuted }]}>{t('picks.result', { result: result.slice(0, 10).map((code, i) => `${i + 1} ${code}`).join(' · ') })}</Text>
+              <View style={styles.result}>
+                <View accessible accessibilityLabel={t('picks.result', { result: result.slice(0, 10).map((code, i) => `${i + 1} ${code}`).join(' · ') })}>
+                  <Text style={[styles.label, { color: c.textMuted }]}>{t('picks.resultTitle')}</Text>
+                  <PickStrip codes={result.slice(0, 10)} numbered />
+                </View>
+                <View style={styles.legend} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <View style={[styles.key, { backgroundColor: c.successTint, borderColor: c.success }]} />
+                  <Text style={[styles.note, { color: c.textSecondary }]}>{t('picks.legendExact')}</Text>
+                  <View style={[styles.key, { backgroundColor: c.warningTint, borderColor: c.warning, marginLeft: spacing.sm }]} />
+                  <Text style={[styles.note, { color: c.textSecondary }]}>{t('picks.legendClose')}</Text>
+                </View>
+              </View>
             )}
             {!loading && !error && picks && !picks.scored && (
               <Text style={[styles.note, { color: c.textMuted }]}>{t('picks.notScored')}</Text>
@@ -273,9 +269,10 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontSize: 16, fontWeight: '600' },
   you: { fontSize: 13, fontWeight: '400' },
   points: { fontFamily: typography.displayBold, fontSize: 24, fontVariant: ['tabular-nums'] },
-  picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  pick: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 8, minHeight: 28 },
-  pickPos: { fontFamily: typography.display, fontSize: 13 },
-  pickCode: { fontFamily: typography.display, fontSize: 15, letterSpacing: 0.5 },
-  pickActual: { fontSize: 12 },
+  picks: { marginTop: 8 },
+  // In line with the cells inside the cards below.
+  result: { paddingHorizontal: spacing.md, gap: 10, marginTop: spacing.sm },
+  label: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', marginBottom: 6 },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  key: { width: 14, height: 14, borderRadius: 4, borderWidth: 1 },
 })

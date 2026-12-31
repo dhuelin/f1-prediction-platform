@@ -293,7 +293,7 @@
   "predict.notPredicted": "You didn’t predict the {race}.",
   "predict.nothingToCopy": "Nothing to copy yet.",
   "predict.filledPart": "Filled {count} of {depth}. Pick the rest below.",
-  "predict.filled": "Ranking filled. Reorder with the arrows.",
+  "predict.filled": "Ranking filled. Hold a driver and drag to reorder.",
   "predict.listError": "Couldn’t load that list.",
   "predict.pickMore": "{count, plural, one {Pick # more driver} other {Pick # more drivers}} to complete your top {depth}.",
   "predict.saved": "Prediction saved.",
@@ -321,7 +321,6 @@
   "predict.fromLastResult": "Last race",
   "predict.fromChampionship": "Championship",
   "predict.fromLastPrediction": "My last prediction",
-  "predict.emptyRanking": "Tap drivers below in finishing order, or start from a list.",
   "predict.moveUp": "Move {name} up",
   "predict.moveDown": "Move {name} down",
   "predict.remove": "Remove {name}",
@@ -655,5 +654,11 @@
   "history.pickNotClassifiedA11y": "Position {position}: {driver}, not classified",
   "profile.season": "Your season",
   "profile.history": "See every round",
-  "report.seePicks": "See every pick"
+  "report.seePicks": "See every pick",
+  "predict.whoFinishes": "Who finishes P{position}?",
+  "predict.moreDrivers": "{count, plural, one {Show # reserve driver} other {Show # reserve drivers}}",
+  "picks.resultTitle": "Result",
+  "picks.legendExact": "Exact",
+  "picks.legendClose": "1 place off",
+  "leagues.yourPlace": "{rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} of {players}"
 }

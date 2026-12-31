@@ -204,7 +204,8 @@ export default function ProfileScreen() {
         value={value}
         onValueChange={onChange}
         accessibilityLabel={label}
-        trackColor={{ false: c.borderStrong, true: c.primary }}
+        trackColor={{ false: c.surface3, true: c.textSecondary }}
+          thumbColor={c.surface}
         ios_backgroundColor={c.borderStrong}
       />
     </View>

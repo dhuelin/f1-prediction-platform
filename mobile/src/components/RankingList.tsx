@@ -10,6 +10,8 @@ import { radius, typography } from '@/theme/tokens'
 interface Props {
   codes: string[]
   nameOf: (code: string) => string
+  /** The team's colour, for the bar beside the driver. */
+  colorOf: (code: string) => string
   onMove: (from: number, to: number) => void
   onRemove: (index: number) => void
 }
@@ -20,7 +22,7 @@ interface Props {
  * "Move up", "Move down" and "Remove" as actions on each row instead.
  * Must sit inside a `ScrollViewContainer`.
  */
-export default function RankingList({ codes, nameOf, onMove, onRemove }: Props) {
+export default function RankingList({ codes, nameOf, colorOf, onMove, onRemove }: Props) {
   return (
     <NestedReorderableList
       data={codes}
@@ -32,14 +34,14 @@ export default function RankingList({ codes, nameOf, onMove, onRemove }: Props) 
       panActivateAfterLongPress={320}
       onReorder={({ from, to }: ReorderableListReorderEvent) => { if (from !== to) onMove(from, to) }}
       renderItem={({ item, index }) => (
-        <RankingRow code={item} index={index} count={codes.length} name={nameOf(item)} onMove={onMove} onRemove={onRemove} />
+        <RankingRow code={item} index={index} count={codes.length} name={nameOf(item)} color={colorOf(item)} onMove={onMove} onRemove={onRemove} />
       )}
     />
   )
 }
 
-function RankingRow({ code, index, count, name, onMove, onRemove }: {
-  code: string; index: number; count: number; name: string
+function RankingRow({ code, index, count, name, color, onMove, onRemove }: {
+  code: string; index: number; count: number; name: string; color: string
   onMove: (from: number, to: number) => void; onRemove: (index: number) => void
 }) {
   const { colors: c } = useTheme()
@@ -86,6 +88,7 @@ function RankingRow({ code, index, count, name, onMove, onRemove }: {
       ]}
     >
       <Text maxFontSizeMultiplier={1.2} style={[styles.pos, { color: c.textPrimary }]}>{index + 1}</Text>
+      <View style={[styles.teamBar, { backgroundColor: color }]} />
       <Text maxFontSizeMultiplier={1.3} style={[styles.code, { color: c.textSecondary }]}>{code}</Text>
       <Text style={[styles.name, { color: c.textPrimary }]} numberOfLines={1}>{name}</Text>
       <Pressable
@@ -115,5 +118,6 @@ const styles = StyleSheet.create({
   pos: { width: 26, fontFamily: typography.displayBold, fontSize: 22, textAlign: 'center', fontVariant: ['tabular-nums'] },
   code: { width: 40, fontFamily: typography.display, fontSize: 15, letterSpacing: 0.8 },
   name: { flex: 1, fontSize: 15, fontWeight: '500' },
+  teamBar: { width: 4, height: 26, borderRadius: 2 },
   iconBtn: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
 })

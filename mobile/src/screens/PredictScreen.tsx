@@ -289,7 +289,7 @@ export default function PredictScreen() {
       setSavedBets(existingBets)
       setBets(betsFromServer(existingBets))
       setShowSummary(existing !== null)
-      setRankingFirst(existing !== null)
+      setRankingFirst((existing?.rankedDriverCodes.length ?? 0) >= dep)
       setStep('top')
     } catch (e) {
       if (!keep && !stale()) setLoadError(apiMessage(e, t('predict.loadError')))
@@ -381,7 +381,13 @@ export default function PredictScreen() {
     setFormError(null)
     setPicks(prev => (prev.length >= depth || prev.includes(code) ? prev : [...prev, code]))
   }
-  const removePick = (i: number) => { haptics.select(); touch(); setPicks(prev => prev.filter((_, j) => j !== i)) }
+  const removePick = (i: number) => {
+    haptics.select()
+    touch()
+    setPicks(prev => prev.filter((_, j) => j !== i))
+    // Starting over: the drivers come first again.
+    if (picks.length <= 1) setRankingFirst(false)
+  }
   const movePick = (from: number, to: number) => { haptics.tap(); touch(); setPicks(prev => {
     if (to < 0 || to >= prev.length) return prev
     const next = [...prev]
@@ -411,7 +417,7 @@ export default function PredictScreen() {
       if (unique.length === 0) throw new Error(t('predict.nothingToCopy'))
       touch()
       setPicks(unique)
-      setRankingFirst(true)
+      setRankingFirst(unique.length >= depth)
       setFormError(null)
       setNotice(unique.length < depth
         ? t('predict.filledPart', { count: unique.length, depth })
@@ -803,16 +809,14 @@ export default function PredictScreen() {
 
         {!onBets && (
           <>
-            {picks.length === 0 && (
-              <View style={styles.startFrom}>
-                <Text style={[styles.small, { color: c.textMuted }]}>{t('predict.startFrom')}</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.startChips}>
-                  {chip(t('predict.fromLastResult'), false, () => void startFrom('lastResult'), { disabled: !previousRace || startingFrom !== null })}
-                  {chip(t('predict.fromChampionship'), false, () => void startFrom('championship'), { disabled: startingFrom !== null })}
-                  {chip(t('predict.fromLastPrediction'), false, () => void startFrom('lastPrediction'), { disabled: !previousRace || startingFrom !== null })}
-                </ScrollView>
-              </View>
-            )}
+            <View style={styles.startFrom}>
+              <Text style={[styles.small, { flexShrink: 0, color: c.textMuted }]}>{t('predict.startFrom')}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.startChips}>
+                {chip(t('predict.fromLastResult'), false, () => void startFrom('lastResult'), { disabled: !previousRace || startingFrom !== null })}
+                {chip(t('predict.fromChampionship'), false, () => void startFrom('championship'), { disabled: startingFrom !== null })}
+                {chip(t('predict.fromLastPrediction'), false, () => void startFrom('lastPrediction'), { disabled: !previousRace || startingFrom !== null })}
+              </ScrollView>
+            </View>
             {rankingFirst && ranking}
             <View style={styles.section}>
               <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>

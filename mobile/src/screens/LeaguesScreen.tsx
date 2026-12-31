@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: spacing.sm },
   headerBtn: { flex: 1, paddingHorizontal: spacing.sm },
   top: { height: spacing.sm },
-  rankBox: { width: 40, alignItems: 'center' },
+  rankBox: { minWidth: 40, alignItems: 'center' },
   rank: { fontFamily: typography.displayBold, fontSize: 28, lineHeight: 30 },
   rankOf: { fontSize: 12 },
   points: { fontFamily: typography.displayBold, fontSize: 24, fontVariant: ['tabular-nums'] },

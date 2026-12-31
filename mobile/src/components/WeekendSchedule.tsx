@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, AppState, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { Alert, AppState, Linking, Platform, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import type { Race } from '@/api/types'
 import { Icon } from '@/components/ui'
 import { LOCALE, useT, type MessageId } from '@/i18n'
@@ -66,6 +66,7 @@ function addToCalendar(t: ReturnType<typeof useT>): void {
 export default function WeekendSchedule({ race }: { race: Race }) {
   const t = useT()
   const now = useNow()
+  const { fontScale } = useWindowDimensions()
   const sessions = weekendSessions(race)
   if (sessions.length === 0) return null
   return (
@@ -85,7 +86,7 @@ export default function WeekendSchedule({ race }: { race: Race }) {
                 t(NAMES[s.type]), formatStart(s.startsAt),
                 s.locks ? t(lockMessage(s.locks, !!race.sprintWeekend), { state: started ? 'locked' : 'open' }) : null,
               ].filter(Boolean).join(', ')}
-              style={[styles.session, s.locks && !started && styles.locks]}
+              style={[styles.session, { flexBasis: Math.round(60 * Math.max(1, fontScale)) }, s.locks && !started && styles.locks]}
             >
               <View style={styles.dayRow}>
                 <Text style={[styles.day, started && styles.past]}>{formatDay(s.startsAt)}</Text>
@@ -113,14 +114,14 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12, marginBottom: 4 },
   title: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.textMuted },
   hint: { fontSize: 13, color: colors.textMuted },
-  // At large text sizes the sessions wrap to a second line.
+  // The cells grow with the text size, so at large sizes they wrap to a second line.
   sessions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  session: { flexGrow: 1, flexBasis: 68, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.surfaceElevated, paddingHorizontal: 7, paddingVertical: 8 },
+  session: { flexGrow: 1, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.surfaceElevated, paddingHorizontal: 5, paddingVertical: 8 },
   locks: { borderColor: colors.warning },
   day: { fontFamily: typography.display, fontSize: 13, letterSpacing: 0.8, textTransform: 'uppercase', color: colors.textMuted },
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   time: { fontFamily: typography.displayBold, fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'], color: colors.textPrimary },
-  name: { fontSize: 12, lineHeight: 15, color: colors.textSecondary },
+  name: { fontFamily: typography.display, fontSize: 14, lineHeight: 16, letterSpacing: 0.2, color: colors.textSecondary },
   calendar: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   calendarText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, textDecorationLine: 'underline' },
   past: { color: colors.textMuted },

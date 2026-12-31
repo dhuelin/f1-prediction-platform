@@ -163,7 +163,7 @@ export default function LeaguePicksScreen() {
           {m.picks.length === 0 ? (
             <Text style={[styles.small, { color: c.textMuted }]}>{t('picks.noPrediction')}</Text>
           ) : (
-            <View style={styles.picks}><PickStrip codes={m.picks} positionOf={result.length > 0 ? positionOf : undefined} /></View>
+            <View style={styles.picks}><PickStrip aligned codes={m.picks} positionOf={result.length > 0 ? positionOf : undefined} /></View>
           )}
           {m.bets.length > 0 && <Text style={[styles.small, { color: c.textSecondary }]}>{m.bets.map(betText).join(' · ')}</Text>}
         </View>
@@ -222,7 +222,7 @@ export default function LeaguePicksScreen() {
               <View style={styles.result}>
                 <View accessible accessibilityLabel={t('picks.result', { result: result.slice(0, 10).map((code, i) => `${i + 1} ${code}`).join(' · ') })}>
                   <Text style={[styles.label, { color: c.textMuted }]}>{t('picks.resultTitle')}</Text>
-                  <PickStrip codes={result.slice(0, 10)} numbered />
+                  <PickStrip aligned codes={result.slice(0, 10)} numbered />
                 </View>
                 <View style={styles.legend} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   <View style={[styles.key, { backgroundColor: c.successTint, borderColor: c.success }]} />

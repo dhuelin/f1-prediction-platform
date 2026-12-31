@@ -246,6 +246,12 @@ export default function LeagueDetailScreen() {
     </Card>
   )
 
+  const navCard = links.length > 0 && (
+    <Card style={styles.navCard}>
+      {links.map(([label, onPress], i) => navRow(label, onPress, i === 0))}
+    </Card>
+  )
+
   const header = (
     <View>
       <View style={styles.metaRow}>
@@ -263,6 +269,9 @@ export default function LeagueDetailScreen() {
           {inviteKey && <Button label={t('league.shareInvite')} variant="outline" onPress={shareInvite} style={styles.action} />}
         </View>
       )}
+
+      {/* Everyone's table is too long to look for these below it. */}
+      {league.global && navCard && <View style={styles.topNav}>{navCard}</View>}
 
       <View style={styles.sectionHead}>
         <Text accessibilityRole="header" style={[styles.eyebrow, { color: c.textMuted }]}>{t('league.standings')}</Text>
@@ -395,11 +404,7 @@ export default function LeagueDetailScreen() {
         ListFooterComponent={
           <View style={styles.footer}>
             {!fresh && league.inviteCode && inviteCard}
-            {links.length > 0 && (
-              <Card style={styles.navCard}>
-                {links.map(([label, onPress], i) => navRow(label, onPress, i === 0))}
-              </Card>
-            )}
+            {!league.global && navCard}
             {!league.global && (isMember || members.length === 0) && (
               <Button label={t('league.leave')} variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
             )}
@@ -434,6 +439,7 @@ const styles = StyleSheet.create({
   code: { fontFamily: typography.displayBold, fontSize: 26, letterSpacing: 3 },
 
   navCard: { marginBottom: spacing.md, padding: 0, overflow: 'hidden' },
+  topNav: { marginTop: spacing.md, marginBottom: -spacing.md },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: spacing.md },
   navLabel: { fontSize: 16, fontWeight: '500' },
 

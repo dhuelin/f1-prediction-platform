@@ -14,6 +14,8 @@ interface Props {
   positionOf?: Map<string, number>
   /** The place above the code, for a strip without results. */
   numbered?: boolean
+  /** Leaves room for ten in a short row, so its columns match the strips around it. */
+  aligned?: boolean
   /** A bar in this colour along the bottom of a cell. */
   colorOf?: (code: string) => string
 }
@@ -25,7 +27,7 @@ const PER_ROW = 10
  * place sits in the same column in every strip on the screen. Decorative for screen
  * readers: whoever draws it says the picks in words.
  */
-export default function PickStrip({ codes, length = codes.length, positionOf, numbered = false, colorOf }: Props) {
+export default function PickStrip({ codes, length = codes.length, positionOf, numbered = false, aligned = false, colorOf }: Props) {
   const { colors: c } = useTheme()
   const t = useT()
   const cells = Array.from({ length: Math.max(length, codes.length) }, (_, i) => codes[i] ?? null)
@@ -62,7 +64,7 @@ export default function PickStrip({ codes, length = codes.length, positionOf, nu
             )
           })}
           {/* Keeps the columns in line when the last row is short. */}
-          {Array.from({ length: rows.length > 1 ? PER_ROW - row.length : 0 }, (_, i) => <View key={`gap${i}`} style={styles.gap} />)}
+          {Array.from({ length: aligned || rows.length > 1 ? PER_ROW - row.length : 0 }, (_, i) => <View key={`gap${i}`} style={styles.gap} />)}
         </View>
       ))}
     </View>
@@ -77,5 +79,5 @@ const styles = StyleSheet.create({
   code: { fontFamily: typography.display, fontSize: 15, lineHeight: 18 },
   small: { fontFamily: typography.display, fontSize: 12, lineHeight: 15 },
   mark: { height: 15, justifyContent: 'center' },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, borderBottomLeftRadius: radius.sm, borderBottomRightRadius: radius.sm },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, borderBottomLeftRadius: radius.sm, borderBottomRightRadius: radius.sm },
 })

@@ -17,8 +17,8 @@ interface Props {
   onRemove: (index: number) => void
 }
 
-/** "Andrea Kimi Antonelli" is Antonelli, "Nyck de Vries" is de Vries. */
-const surname = (name: string) => name.match(/(?:\s\p{Ll}+)*\s\S+$/u)?.[0].trim() ?? name
+/** "Andrea Kimi Antonelli" is Antonelli, "Nyck de Vries" is de Vries, "Carlos Sainz Jr." is Sainz Jr. */
+const surname = (name: string) => name.match(/(?:\s\p{Ll}+)*\s\S+(?:\sJr\.?)?$/u)?.[0].trim() ?? name
 
 /** The drivers to pick from, three to a row: team colour, code, surname and, once picked, the place. */
 export default function DriverGrid({ drivers, racing, picks, full, onAdd, onRemove }: Props) {
@@ -44,7 +44,7 @@ export default function DriverGrid({ drivers, racing, picks, full, onAdd, onRemo
               accessibilityState={{ selected: picked, disabled }}
               accessibilityLabel={picked
                 ? t('predict.pickedLabel', { name: d.name, position: pos + 1 })
-                : t('predict.pickLabel', { name: d.name, position: picks.length + 1 })}
+                : full ? d.name : t('predict.pickLabel', { name: d.name, position: picks.length + 1 })}
               android_ripple={{ color: c.surface3 }}
               style={({ pressed }) => [
                 styles.tile,
@@ -64,7 +64,7 @@ export default function DriverGrid({ drivers, racing, picks, full, onAdd, onRemo
         })}
       </View>
       {hidden > 0 && (
-        <Pressable onPress={() => setShowAll(true)} accessibilityRole="button" style={styles.more}>
+        <Pressable onPress={() => setShowAll(true)} accessibilityRole="button" accessibilityState={{ expanded: false }} style={styles.more}>
           <Text style={[styles.moreText, { color: c.textSecondary }]}>{t('predict.moreDrivers', { count: hidden })}</Text>
         </Pressable>
       )}

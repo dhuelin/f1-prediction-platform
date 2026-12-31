@@ -28,6 +28,8 @@
   "login.forgotPassword": "Forgot password?",
   "login.submit": "Sign in",
   "login.noAccount": "Don't have an account?",
+  "login.appAccount": "Signed up with Google or Apple in the app?",
+  "login.setPassword": "Set a password",
   "login.createOne": "Create one",
   "register.pageTitle": "Create account",
   "register.subtitle": "Create your account",

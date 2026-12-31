@@ -128,6 +128,13 @@ export function LoginPage() {
             {t('login.createOne')}
           </Link>
         </p>
+        {/* Those accounts have no password; the reset link sets the first one (#398). */}
+        <p className="mt-2 text-center text-sm text-text-secondary">
+          {t('login.appAccount')}
+          <Link to="/forgot-password" className="ml-1 inline-block font-semibold text-text-primary underline underline-offset-2">
+            {t('login.setPassword')}
+          </Link>
+        </p>
     </AuthShell>
   )
 }

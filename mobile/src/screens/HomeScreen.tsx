@@ -457,21 +457,6 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {!error && (
-        <RaceReportCard
-          report={report}
-          failed={reportFailed}
-          races={races}
-          leagues={leagues}
-          onSeePicks={(raceId) => navigation.navigate('History', { raceId })}
-          onRetry={() => { setLoading(true); load() }}
-        />
-      )}
-
-      <View ref={seasonBox} style={{ marginTop: spacing.md }} onLayout={e => { seasonY.current = e.nativeEvent.layout.y }}>
-        <SeasonPicksCard onLoaded={setSeason} />
-      </View>
-
       <View style={styles.sectionHead}>
         <Text accessibilityRole="header" style={[styles.sectionLabel, { color: c.textMuted }]}>{t('home.myLeagues')}</Text>
         <Pressable onPress={openLeagues} accessibilityRole="link" style={styles.sectionLinkBox}>
@@ -527,6 +512,21 @@ export default function HomeScreen() {
           ))}
         </Card>
       )}
+
+      {!error && (
+        <RaceReportCard
+          report={report}
+          failed={reportFailed}
+          races={races}
+          leagues={leagues}
+          onSeePicks={(raceId) => navigation.navigate('History', { raceId })}
+          onRetry={() => { setLoading(true); load() }}
+        />
+      )}
+
+      <View ref={seasonBox} style={{ marginTop: spacing.md }} onLayout={e => { seasonY.current = e.nativeEvent.layout.y }}>
+        <SeasonPicksCard onLoaded={setSeason} />
+      </View>
     </ScreenWrapper>
   )
 }
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
   heroLabel: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.sm },
   heroBody: { fontSize: 14, lineHeight: 20, color: colors.textSecondary },
   tiles: { flexDirection: 'row', gap: spacing.sm },
-  tile: { flex: 1, maxWidth: 68, alignItems: 'center' },
+  tile: { flex: 1, alignItems: 'center' },
   tileBox: {
     alignSelf: 'stretch', height: 64, borderRadius: radius.md, backgroundColor: colors.surfaceElevated,
     alignItems: 'center', justifyContent: 'center',

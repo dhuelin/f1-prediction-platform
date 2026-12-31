@@ -173,7 +173,8 @@ export default function LeagueSettingsScreen() {
         value={value}
         onValueChange={onChange}
         accessibilityLabel={label}
-        trackColor={{ false: c.borderStrong, true: colors.primary }}
+        trackColor={{ false: c.borderStrong, true: c.textSecondary }}
+        thumbColor={c.surface}
         ios_backgroundColor={c.borderStrong}
       />
     </View>

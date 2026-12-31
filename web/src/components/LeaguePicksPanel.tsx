@@ -9,7 +9,7 @@ import { EmptyState, ErrorState } from '@/components/ui/StateMessage'
 import { errorMessage, httpStatus } from '@/lib/errors'
 import { isAxiosError } from 'axios'
 import { cn } from '@/lib/utils'
-import { Icon } from '@/components/ui/Icon'
+import { PickStrip } from '@/components/PickStrip'
 import { Segmented } from '@/components/ui/Segmented'
 import { useT, type MessageId } from '@/i18n'
 
@@ -106,17 +106,17 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
     return () => { cancelled = true }
   }, [leagueId, raceId, session, reload])
 
-  if (racesError) return <ErrorState message={t('picks.calendarError', { reason: racesError })} onRetry={() => { setRacesError(null); setReload((n) => n + 1) }} />
+  if (racesError) return <div className="p-3"><ErrorState message={t('picks.calendarError', { reason: racesError })} onRetry={() => { setRacesError(null); setReload((n) => n + 1) }} /></div>
   if (races === null) return <div className="flex justify-center py-10"><Loader label={t('picks.loadingRaces')} /></div>
   if (races.length === 0) {
-    return <EmptyState title={t('picks.emptyTitle')} description={t('picks.emptyBody')} />
+    return <div className="p-3"><EmptyState title={t('picks.emptyTitle')} description={t('picks.emptyBody')} /></div>
   }
 
   const positionOf = new Map(result.map((code, i) => [code, i + 1]))
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-4 pt-4">
+      <div className="flex flex-wrap items-center gap-3 px-3">
         <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-text-secondary">
           {t('picks.race')}
           <select
@@ -142,23 +142,35 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
       </div>
 
       {loading && <div className="flex justify-center py-8"><Loader label={t('picks.loading')} /></div>}
-      {!loading && error && (error.kind === 'failed'
+      {!loading && error && <div className="px-3 pb-3">{error.kind === 'failed'
         ? <ErrorState message={t('picks.loadError', { reason: error.reason ?? '' })} onRetry={() => setReload((n) => n + 1)} />
         : <EmptyState title={error.kind === 'members' ? t('picks.membersOnly')
-          : error.when ? t('picks.notLockedAt', { when: error.when }) : t('picks.notLocked')} />)}
+          : error.when ? t('picks.notLockedAt', { when: error.when }) : t('picks.notLocked')} />}</div>}
       {!loading && !error && picks && (
         <>
           {result.length > 0 && (
-            <p className="text-[13px] text-text-muted">
-              {t('picks.result', { result: result.slice(0, 10).map((c, i) => `${i + 1} ${c}`).join(' · ') })}
-            </p>
+            <div className="space-y-2.5 px-3">
+              <p className="sr-only">
+                {t('picks.result', { result: result.slice(0, 10).map((c, i) => `${i + 1} ${c}`).join(' · ') })}
+              </p>
+              <div aria-hidden="true">
+                <p className="mb-1.5 font-display text-sm font-semibold uppercase tracking-[0.08em] text-text-muted">{t('picks.resultTitle')}</p>
+                <PickStrip codes={result.slice(0, 10)} numbered />
+                <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-text-secondary">
+                  <span className="h-3.5 w-3.5 rounded-[4px] border border-success bg-success-tint" />
+                  {t('picks.legendExact')}
+                  <span className="ml-2 h-3.5 w-3.5 rounded-[4px] border border-warning bg-warning-tint" />
+                  {t('picks.legendClose')}
+                </p>
+              </div>
+            </div>
           )}
-          {!picks.scored && <p className="text-[13px] text-text-muted">{t('picks.notScored')}</p>}
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+          {!picks.scored && <p className="px-3 text-[13px] text-text-muted">{t('picks.notScored')}</p>}
+          <ul className="divide-y divide-border overflow-hidden rounded-b-xl border-t border-border">
             {picks.members.map((m) => {
               const me = m.userId === currentUserId
               return (
-                <li key={m.userId} className={cn('relative px-4 py-3', me && 'bg-surface-3')}>
+                <li key={m.userId} className={cn('relative px-3 py-3', me && 'bg-surface-3')}>
                   {/* Own row, as in the standings: a neutral bar and a tint. */}
                   {me && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-text-primary" />}
                   <div className="flex items-baseline justify-between gap-3">
@@ -176,32 +188,19 @@ export function LeaguePicksPanel({ leagueId, currentUserId }: { leagueId: string
                   {m.picks.length === 0 ? (
                     <p className="mt-1 text-[13px] text-text-muted">{t('picks.noPrediction')}</p>
                   ) : (
-                    <ol className="mt-2 flex flex-wrap gap-1.5 text-[13px]">
-                      {m.picks.map((code, i) => {
-                        const actual = positionOf.get(code)
-                        const exact = actual === i + 1
-                        return (
-                          <li
-                            key={code}
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 tabular-nums',
-                              exact ? 'border-success font-semibold text-success' : 'border-border-strong text-text-secondary',
-                            )}
-                          >
-                            {exact && <Icon name="check" size={12} />}
-                            {i + 1} {code}
-                            {exact && <span className="sr-only">{t('history.exactA11y')}</span>}
-                            {actual && !exact && (
-                              <span className="inline-flex items-center gap-0.5 text-text-muted">
-                                <Icon name="chevronRight" size={10} />
-                                <span aria-hidden="true">{t('predict.position', { position: actual })}</span>
-                                <span className="sr-only">{t('picks.finished', { position: actual })}</span>
-                              </span>
-                            )}
-                          </li>
-                        )
-                      })}
-                    </ol>
+                    <div className="mt-2">
+                      <ol className="sr-only">
+                        {m.picks.map((code, i) => {
+                          const actual = positionOf.get(code)
+                          return (
+                            <li key={code}>
+                              {[`${i + 1} ${code}`, actual === i + 1 ? t('history.exactA11y') : actual ? t('picks.finished', { position: actual }) : null].filter(Boolean).join(', ')}
+                            </li>
+                          )
+                        })}
+                      </ol>
+                      <PickStrip codes={m.picks} tinted={me} numbered={m.picks.length > 10} positionOf={result.length > 0 ? positionOf : undefined} />
+                    </div>
                   )}
                   {m.bets.length > 0 && (
                     <p className="mt-2 text-[13px] text-text-muted">{m.bets.map((b) => betText(t, b)).join(' · ')}</p>

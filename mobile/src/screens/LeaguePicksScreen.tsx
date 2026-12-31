@@ -163,7 +163,7 @@ export default function LeaguePicksScreen() {
           {m.picks.length === 0 ? (
             <Text style={[styles.small, { color: c.textMuted }]}>{t('picks.noPrediction')}</Text>
           ) : (
-            <View style={styles.picks}><PickStrip aligned codes={m.picks} positionOf={result.length > 0 ? positionOf : undefined} /></View>
+            <View style={styles.picks}><PickStrip aligned codes={m.picks} tinted={me} numbered={m.picks.length > 10} positionOf={result.length > 0 ? positionOf : undefined} /></View>
           )}
           {m.bets.length > 0 && <Text style={[styles.small, { color: c.textSecondary }]}>{m.bets.map(betText).join(' · ')}</Text>}
         </View>

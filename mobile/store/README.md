@@ -130,7 +130,7 @@ The owner's Play account needs one (confirmed 2026-12-26, #373): see
 - Still to make: iOS icon 1024×1024 (no alpha, no rounded corners).
 - Screenshots are in `screenshots/`, numbered in upload order: Predict, league
   standings, everyone's picks, race report, History, Home.
-  - `iphone-6.3/` 1206×2622: the size App Store Connect requires (3 to 10).
+  - `iphone-6.3/` 1206×2622: the size App Store Connect requires (1 to 10).
   - `iphone-6.9/` 1320×2868: optional, for large displays. The 6.3" set is
     scaled down from it.
   - `google-play/` 1080×1920: Play only takes 9:16 or 16:9 (2 to 8).

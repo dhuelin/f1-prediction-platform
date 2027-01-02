@@ -128,7 +128,11 @@ The owner's Play account needs one (confirmed 2026-12-26, #373): see
 - Done: Play icon 512×512 and feature graphic 1024×500 (no alpha) in
   `graphics/`, uploaded to the Play listing draft.
 - Still to make: iOS icon 1024×1024 (no alpha, no rounded corners).
-- iPhone 6.9" screenshots 1320×2868 (3 to 10) and Play phone screenshots (2 to 8).
-- Screens, in this order: Predict (top 10 picked), league standings, race report,
-  History with points per pick, Home with next race.
+- Screenshots are in `screenshots/`, numbered in upload order: Predict, league
+  standings, everyone's picks, race report, History, Home.
+  - `iphone-6.3/` 1206×2622: the size App Store Connect requires (3 to 10).
+  - `iphone-6.9/` 1320×2868: optional, for large displays. The 6.3" set is
+    scaled down from it.
+  - `google-play/` 1080×1920: Play only takes 9:16 or 16:9 (2 to 8).
+- They come from a browser build of the phone app with simulated players.
   Use fictional players, no team or series logos and no official car photos.

@@ -436,7 +436,7 @@ export function LeagueDetailPage() {
     <div className="mx-auto max-w-5xl px-4 py-4 lg:py-8">
       {/* Header */}
       <header className="mb-5">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div>
           <div className="min-w-0">
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <h1 className="font-display text-[28px] font-semibold leading-tight text-text-primary lg:text-[32px]">{league.name}</h1>
@@ -455,32 +455,23 @@ export function LeagueDetailPage() {
                 </button>
               )}
             </p>
-            {league.inviteCode && (
-              <p className="mt-1 text-[13px] text-text-muted">
-                {t('league.inviteCode')}
-                <span className="ml-1.5 font-display text-[15px] font-semibold tracking-wider text-text-primary">{league.inviteCode}</span>
-              </p>
+            {/* The main action only while the league still needs its first members. */}
+            {(league.inviteCode || (inviteUrl(league) && !league.global)) && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:justify-start">
+                {league.inviteCode && (
+                  <p className="text-[13px] text-text-muted">
+                    {t('league.inviteCode')}
+                    <span className="ml-1.5 font-display text-[15px] font-semibold tracking-wider text-text-primary">{league.inviteCode}</span>
+                  </p>
+                )}
+                {inviteUrl(league) && !league.global && (
+                  <Button size="sm" variant={league.memberCount <= 2 ? 'primary' : 'outline'} onClick={() => void handleShare()}>
+                    <Icon name="share" size={16} />
+                    {t('league.shareInvite')}
+                  </Button>
+                )}
+              </div>
             )}
-          </div>
-
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            <div className="flex gap-2">
-              {inviteUrl(league) && !league.global && (
-                <Button size="sm" onClick={() => void handleShare()}>
-                  <Icon name="share" size={16} />
-                  {t('league.shareInvite')}
-                </Button>
-              )}
-              {!league.global && (
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => setConfirmLeaveOpen(true)}
-                >
-                  {t('league.leave')}
-                </Button>
-              )}
-            </div>
             <p className="text-[13px] text-text-secondary" role="status" aria-live="polite">
               {shareNote}
             </p>
@@ -573,9 +564,14 @@ export function LeagueDetailPage() {
       )}
 
       {tabIs('Standings') && (
-        <div className="mt-3 text-right">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          {!league.global && (
+            <Button variant="danger" size="sm" onClick={() => setConfirmLeaveOpen(true)}>
+              {t('league.leave')}
+            </Button>
+          )}
           <button type="button" onClick={() => setReportOpen(true)}
-            className="min-h-11 rounded px-2 text-[13px] text-text-secondary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
+            className="ml-auto min-h-11 rounded px-2 text-[13px] text-text-secondary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill">
             {t('reportName.title')}
           </button>
         </div>
@@ -583,7 +579,7 @@ export function LeagueDetailPage() {
 
       {/* Tab: Picks (#215) */}
       {tabIs('Picks') && leagueId && (
-        <Card>
+        <Card noPadding>
           <LeaguePicksPanel leagueId={leagueId} currentUserId={user?.id} />
         </Card>
       )}

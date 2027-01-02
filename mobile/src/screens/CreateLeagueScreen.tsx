@@ -105,7 +105,8 @@ export default function CreateLeagueScreen() {
           value={isPublic}
           onValueChange={setIsPublic}
           accessibilityLabel={t('leagues.publicLabel')}
-          trackColor={{ false: c.borderStrong, true: tokens.primary }}
+          trackColor={{ false: c.borderStrong, true: c.textSecondary }}
+          thumbColor={c.surface}
           ios_backgroundColor={c.borderStrong}
         />
       </View>

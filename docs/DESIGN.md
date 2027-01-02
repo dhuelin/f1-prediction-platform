@@ -13,6 +13,7 @@ translation glossary ([LOCALISATION.md](LOCALISATION.md)).
 | **Picks** | The drivers inside a prediction; "Everyone's picks" is the league view after the lock | Selections |
 | **Locked** / **Locks at** | A prediction (or season picks) can no longer change: from qualifying, or sprint qualifying for a sprint; season picks from the opener's first qualifying | Closed, deadline passed, frozen |
 | **Grand Prix** / **Sprint** | The two sessions a player predicts on a sprint weekend | Main race, feature race |
+| **Reserve driver** | A driver on the season's list who hasn't raced in it | Test driver, third driver |
 | **Round** | A race weekend's number in the season ("Round 3") | Race number |
 | **Bonus bet** | A stake of points on fastest lap, DNF/DSQ/DNS or safety cars | Side bet, wager |
 | **Stake** | The points put on a bonus bet | Bet amount |
@@ -118,7 +119,14 @@ the same values. On the web they are RGB channels, so opacity modifiers work
 - Tabs use `role="tablist"`/`role="tab"` with `aria-selected` and keep the
   active tab in the URL (`?tab=members`).
 - One choice out of a few uses `Segmented`; the chosen part is neutral
-  (`surface-3`), as is a switch that is on. Red stays with the main action.
+  (`surface-3`), as is a switch that is on (phone app: `text-secondary`). Red stays with the main action.
+- Avatars have one of six helmet colours, picked from the name, so a
+  player looks the same everywhere. None is the brand red; "you" is a red ring.
+- Drivers to pick are tiles with the team bar, code and surname, race
+  drivers first; reserves wait behind a button. While picking,
+  the ranking sits below them, so a tap doesn't move the tiles.
+- A ranking in little (`PickStrip`) is one row of ten cells: `success` with a
+  check for exact, `warning` for one place off.
 - Notices use the shared `Toast` with `useToast` (bottom-centre on phones). It
   stays mounted so screen readers announce each message.
 - No flag emoji: they don't render on Windows.

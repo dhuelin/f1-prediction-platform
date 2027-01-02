@@ -9,6 +9,7 @@ const dateFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'sho
 const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
   weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 })
+const dayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' })
 const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' })
 
 type DateLike = string | number | Date
@@ -27,3 +28,6 @@ export const formatDateTime = (d: DateLike) => format(dateTimeFormat, d)
 
 /** "15:00" */
 export const formatTime = (d: DateLike) => format(timeFormat, d)
+
+/** "Sat" */
+export const formatDay = (d: DateLike) => format(dayFormat, d)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { Link, useNavigate } from 'react-router-dom'
 import { inviteUrl, shareInvite } from '@/lib/invite'
-import { Button, LinkButton } from '@/components/ui/Button'
+import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
 import { Card } from '@/components/ui/Card'
@@ -15,60 +15,62 @@ import { errorMessage, httpStatus } from '@/lib/errors'
 import { useAuthStore } from '@/store/authStore'
 import * as leaguesApi from '@/api/leagues'
 import * as scoringApi from '@/api/scoring'
-import type { League, RuleSet } from '@/api/types'
+import type { League, MyLeagueTotal, RuleSet } from '@/api/types'
 import { useT, type MessageId } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 // ---------------------------------------------------------------------------
 // League card
 // ---------------------------------------------------------------------------
-interface LeagueCardProps {
-  league: League
-  /** Points total in this league — the API returns a bare number. */
-  balance: number | null
-  isMyLeague: boolean
-  onJoin?: (league: League) => void
-  joining?: boolean
-}
-
-function LeagueCard({ league, balance, isMyLeague, onJoin, joining }: LeagueCardProps) {
+function LeagueText({ league }: { league: League }) {
   const t = useT()
   return (
-    <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-5 py-4 transition-colors hover:bg-surface-raised">
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Link
-            to={`/leagues/${league.id}`}
-            className="font-semibold text-text-primary hover:underline underline-offset-4 truncate"
-          >
-            {league.name}
-          </Link>
-          {league.global && <Badge variant="default" size="sm">{t('leagues.global')}</Badge>}
-          {league.founding && <Badge variant="default" size="sm">{t('leagues.founding')}</Badge>}
-        </div>
-        <p className="mt-0.5 text-sm text-text-muted">
-          {t(league.visibility === 'PRIVATE' ? 'leagues.membersPrivate' : 'leagues.members', { count: league.memberCount })}
-        </p>
-      </div>
+    <>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 truncate font-semibold text-text-primary">{league.name}</span>
+        {league.global && <Badge variant="default" size="sm">{t('leagues.global')}</Badge>}
+        {league.founding && <Badge variant="default" size="sm">{t('leagues.founding')}</Badge>}
+      </span>
+      <span className="mt-0.5 block text-[13px] text-text-muted">
+        {t(league.visibility === 'PRIVATE' ? 'leagues.membersPrivate' : 'leagues.members', { count: league.memberCount })}
+      </span>
+    </>
+  )
+}
 
-      <div className="flex items-center gap-3 ml-4 flex-shrink-0">
-        {isMyLeague && balance !== null && (
-          <span className="text-sm font-semibold tabular-nums text-text-primary">{t('leagues.pts', { points: balance })}</span>
-        )}
-        {!isMyLeague && onJoin && (
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={joining}
-            onClick={() => onJoin(league)}
-          >
-            {t('leagues.join')}
-          </Button>
-        )}
-        {isMyLeague && (
-          <LinkButton to={`/leagues/${league.id}`} variant="ghost" size="sm">{t('leagues.view')}</LinkButton>
-        )}
-      </div>
+const cardClass = 'flex min-h-[72px] items-center gap-3 rounded-xl border border-card-border bg-surface px-4 py-3 transition-colors hover:bg-surface-raised'
+
+/** One of my leagues, with my place and points in it; `total` is null while unknown. */
+function MyLeagueCard({ league, total }: { league: League; total: MyLeagueTotal | null }) {
+  const t = useT()
+  return (
+    <Link to={`/leagues/${league.id}`} className={cn(cardClass, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-fill')}>
+      <span className="w-10 shrink-0 text-center">
+        <span aria-hidden="true" className={cn('block font-display text-[28px] font-bold leading-none', total ? 'text-text-primary' : 'text-text-muted')}>
+          {total?.rank ?? t('common.none')}
+        </span>
+        {total && <span aria-hidden="true" className="block text-xs text-text-muted">{t('home.ofMembers', { count: total.players })}</span>}
+        {total && <span className="sr-only">{t('leagues.yourPlace', { rank: total.rank, players: total.players })}</span>}
+      </span>
+      <span className="min-w-0 flex-1"><LeagueText league={league} /></span>
+      {total && (
+        <span className="shrink-0 font-display text-2xl font-bold tabular-nums text-text-primary">
+          <span aria-hidden="true">{total.totalPoints}</span>
+          <span className="sr-only">{t('common.points', { count: total.totalPoints })}</span>
+        </span>
+      )}
+      <Icon name="chevronRight" size={18} className="shrink-0 text-text-muted" />
+    </Link>
+  )
+}
+
+/** A public league to join. */
+function PublicLeagueCard({ league, onJoin, joining }: { league: League; onJoin: (league: League) => void; joining: boolean }) {
+  const t = useT()
+  return (
+    <div className={cardClass}>
+      <Link to={`/leagues/${league.id}`} className="min-w-0 flex-1 underline-offset-4 hover:underline"><LeagueText league={league} /></Link>
+      <Button variant="secondary" size="sm" loading={joining} onClick={() => onJoin(league)}>{t('leagues.join')}</Button>
     </div>
   )
 }
@@ -93,7 +95,7 @@ export function LeaguesPage() {
   const [activeTab, setActiveTab] = useState<'mine' | 'browse'>('mine')
   const [myLeagues, setMyLeagues] = useState<League[]>([])
   const [publicLeagues, setPublicLeagues] = useState<League[]>([])
-  const [balances, setBalances] = useState<Map<string, number>>(new Map())
+  const [totals, setTotals] = useState<Map<string, MyLeagueTotal>>(new Map())
   const [loading, setLoading] = useState(true)
   const [mineError, setMineError] = useState<string | null>(null)
   const [browseError, setBrowseError] = useState<string | null>(null)
@@ -153,17 +155,9 @@ export function LeaguesPage() {
     setBrowseError(browseResult.status === 'rejected' ? errorMessage(browseResult.reason) : null)
     setLoading(false)
 
-    if (user && mine.length > 0) {
-      const entries = await Promise.allSettled(
-        mine.map((l) => scoringApi.getBalance(user.id, l.id)),
-      )
-      if (seq !== fetchSeq.current) return
-      const map = new Map<string, number>()
-      entries.forEach((res, i) => {
-        if (res.status === 'fulfilled') map.set(mine[i].id, res.value)
-      })
-      setBalances(map)
-    }
+    // Place and points; without them the list still works.
+    const places = await scoringApi.getMyLeagueTotals().catch(() => [])
+    if (seq === fetchSeq.current) setTotals(new Map(places.map((p) => [p.leagueId, p])))
   }
 
   useEffect(() => {
@@ -256,19 +250,25 @@ export function LeaguesPage() {
     }
   }
 
+  const actionsBelow = !loading && myLeagues.length > 0
+  const actions = (
+    <>
+      <Button variant="secondary" size="sm" onClick={() => setJoinModalOpen(true)}>
+        {t('leagues.joinByCode')}
+      </Button>
+      <Button variant="primary" size="sm" onClick={() => setCreateModalOpen(true)}>
+        {t('leagues.create')}
+      </Button>
+    </>
+  )
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-4 lg:py-8">
       {/* Header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-[28px] font-semibold leading-tight text-text-primary lg:text-[32px]">{t('leagues.pageTitle')}</h1>
-        <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setJoinModalOpen(true)}>
-            {t('leagues.joinByCode')}
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => setCreateModalOpen(true)}>
-            {t('leagues.create')}
-          </Button>
-        </div>
+        {/* On phones they are below the list, except while there are no leagues. */}
+        <div className={cn('flex gap-2', actionsBelow && 'hidden sm:flex')}>{actions}</div>
       </div>
 
       {/* Tabs */}
@@ -316,12 +316,7 @@ export function LeaguesPage() {
             </Card>
           ) : (
             myLeagues.map((league) => (
-              <LeagueCard
-                key={league.id}
-                league={league}
-                balance={balances.get(league.id) ?? null}
-                isMyLeague
-              />
+              <MyLeagueCard key={league.id} league={league} total={totals.get(league.id) ?? null} />
             ))
           )}
         </div>
@@ -342,18 +337,18 @@ export function LeaguesPage() {
             </Card>
           ) : (
             publicLeagues.map((league) => (
-              <LeagueCard
+              <PublicLeagueCard
                 key={league.id}
                 league={league}
-                balance={null}
-                isMyLeague={false}
-                onJoin={handleJoinLeague}
+                onJoin={(l) => void handleJoinLeague(l)}
                 joining={joiningId === league.id}
               />
             ))
           )}
         </div>
       )}
+
+      {actionsBelow && <div className="mt-5 flex flex-wrap gap-2 sm:hidden">{actions}</div>}
 
       {/* Join by code modal */}
       <Modal

@@ -3,7 +3,7 @@ import type { Race } from '@/api/types'
 import { AddToCalendar } from '@/components/AddToCalendar'
 import { Icon } from '@/components/ui/Icon'
 import { useT, type MessageId } from '@/i18n'
-import { formatDateTime } from '@/lib/dates'
+import { formatDateTime, formatDay, formatTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { weekendSessions, type WeekendSession, type WeekendSessionType } from '@/lib/weekend'
 
@@ -44,23 +44,32 @@ export function WeekendSchedule({ race }: { race: Race }) {
         </h3>
         <p className="text-[13px] text-text-muted">{t('weekend.yourTime')}</p>
       </div>
-      <ol className="mt-1 lg:mt-3 lg:grid lg:auto-cols-fr lg:grid-flow-col lg:gap-4">
+      {/* One row of cells; at large text sizes they wrap to a second one. */}
+      <ol className="mt-2 flex flex-wrap gap-1.5 lg:mt-3 lg:gap-3">
         {sessions.map((s) => {
           const started = new Date(s.startsAt).getTime() <= now
+          const past = started && 'text-text-muted'
           return (
-            <li key={s.type} className="flex items-start justify-between gap-3 py-2 lg:flex-col lg:justify-start lg:gap-0.5 lg:py-0">
-              <div className="lg:contents">
-                <p className={cn('text-sm font-semibold', started ? 'text-text-muted' : 'text-text-primary')}>{t(NAMES[s.type])}</p>
-                {s.locks && (
-                  <p className={cn('mt-0.5 flex items-center gap-1 text-[13px] lg:order-last', started ? 'text-text-muted' : 'text-warning')}>
-                    <Icon name="lock" size={14} />
-                    {t(lockMessage(s.locks, !!race.sprintWeekend), { state: started ? 'locked' : 'open' })}
-                  </p>
-                )}
-              </div>
-              <time dateTime={s.startsAt} className={cn('shrink-0 text-sm tabular-nums', started ? 'text-text-muted' : 'text-text-secondary')}>
-                {formatDateTime(s.startsAt)}
+            <li
+              key={s.type}
+              className={cn('min-w-0 grow basis-14 rounded-xl border bg-surface-raised px-1 py-2 min-[360px]:px-1.5 lg:px-3',
+                s.locks && !started ? 'border-warning' : 'border-transparent')}
+            >
+              <time dateTime={s.startsAt} className="block font-display">
+                <span className="sr-only">{formatDateTime(s.startsAt)}</span>
+                <span aria-hidden="true" className="flex items-center justify-between text-[13px] font-semibold uppercase tracking-[0.06em] text-text-muted">
+                  {formatDay(s.startsAt)}
+                  {s.locks && <Icon name="lock" size={13} className={cn('sm:hidden', started ? 'text-text-muted' : 'text-warning')} />}
+                </span>
+                <span aria-hidden="true" className={cn('block text-xl font-bold leading-6 tabular-nums text-text-primary', past)}>{formatTime(s.startsAt)}</span>
               </time>
+              <p className={cn('font-display text-[13px] font-semibold leading-4 min-[360px]:text-sm text-text-secondary', past)}>{t(NAMES[s.type])}</p>
+              {s.locks && (
+                <p className={cn('sr-only text-[13px] sm:not-sr-only sm:mt-1 sm:flex sm:items-center sm:gap-1', started ? 'text-text-muted' : 'text-warning')}>
+                  <Icon name="lock" size={14} className="shrink-0" />
+                  {t(lockMessage(s.locks, !!race.sprintWeekend), { state: started ? 'locked' : 'open' })}
+                </p>
+              )}
             </li>
           )
         })}

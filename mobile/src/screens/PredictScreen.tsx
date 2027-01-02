@@ -20,6 +20,9 @@ import { LOCALE, useT, type MessageId } from '@/i18n'
 import type { BetType, BonusBet, Driver, League, LeagueScoringConfig, Race, SessionType, SubmitBetRequest } from '@/api/types'
 import HowPointsWorkSheet from '@/components/HowPointsWorkSheet'
 import RankingList from '@/components/RankingList'
+import DriverGrid from '@/components/DriverGrid'
+import PickStrip from '@/components/PickStrip'
+import { teamColor } from '@/lib/teamColor'
 import { ScrollViewContainer } from 'react-native-reorderable-list'
 import { raceLabel, useShareCard } from '@/share/ShareCard'
 
@@ -136,6 +139,8 @@ export default function PredictScreen() {
   const [race, setRace] = useState<Race | null>(null)
   const [previousRace, setPreviousRace] = useState<Race | null>(null)
   const [drivers, setDrivers] = useState<Driver[]>([])
+  /** How many of `drivers`, from the start, are in the championship; the others are reserves. */
+  const [racing, setRacing] = useState(0)
   const [leagues, setLeagues] = useState<League[]>([])
   const [depth, setDepth] = useState(DEFAULT_DEPTH)
   const [enabledBets, setEnabledBets] = useState<Set<BetType>>(new Set())
@@ -172,6 +177,9 @@ export default function PredictScreen() {
   const [rulesOpen, setRulesOpen] = useState(false)
   // Editing is two steps on the phone: the ranking, then the bonus bets.
   const [step, setStep] = useState<'top' | 'bets'>('top')
+  // A ranking that is already full is there to be put in order, so it comes first. While
+  // picking it stays below the drivers: above them it would move them with every tap.
+  const [rankingFirst, setRankingFirst] = useState(false)
 
   // Unsaved edits: a tab switch must not reload over them.
   const dirty = useRef(false)
@@ -259,6 +267,8 @@ export default function PredictScreen() {
       setBetErrors({})
       setRace(r)
       setDrivers(byChampionship(d, championship))
+      const placed = new Set((championship?.drivers ?? []).map(x => x.driverCode))
+      setRacing(d.filter(x => placed.has(x.code)).length)
       setLeagues(l)
       setPreviousRace(prev)
       setLeagueRules(l.flatMap((league, i) => {
@@ -279,6 +289,7 @@ export default function PredictScreen() {
       setSavedBets(existingBets)
       setBets(betsFromServer(existingBets))
       setShowSummary(existing !== null)
+      setRankingFirst((existing?.rankedDriverCodes.length ?? 0) >= dep)
       setStep('top')
     } catch (e) {
       if (!keep && !stale()) setLoadError(apiMessage(e, t('predict.loadError')))
@@ -370,7 +381,13 @@ export default function PredictScreen() {
     setFormError(null)
     setPicks(prev => (prev.length >= depth || prev.includes(code) ? prev : [...prev, code]))
   }
-  const removePick = (i: number) => { haptics.select(); touch(); setPicks(prev => prev.filter((_, j) => j !== i)) }
+  const removePick = (i: number) => {
+    haptics.select()
+    touch()
+    setPicks(prev => prev.filter((_, j) => j !== i))
+    // Starting over: the drivers come first again.
+    if (picks.length <= 1) setRankingFirst(false)
+  }
   const movePick = (from: number, to: number) => { haptics.tap(); touch(); setPicks(prev => {
     if (to < 0 || to >= prev.length) return prev
     const next = [...prev]
@@ -400,6 +417,7 @@ export default function PredictScreen() {
       if (unique.length === 0) throw new Error(t('predict.nothingToCopy'))
       touch()
       setPicks(unique)
+      setRankingFirst(unique.length >= depth)
       setFormError(null)
       setNotice(unique.length < depth
         ? t('predict.filledPart', { count: unique.length, depth })
@@ -659,9 +677,12 @@ export default function PredictScreen() {
     return driverByCode.get(b.betValue.toUpperCase())?.name ?? b.betValue
   }
 
+  const colorOf = (code: string) => teamColor(driverByCode.get(code)?.team)
+
   const pickRow = (code: string, i: number, actions?: React.ReactNode) => (
     <View key={code} style={[styles.row, { backgroundColor: c.surface }]}>
       <Text maxFontSizeMultiplier={1.2} style={[styles.pos, { color: c.textPrimary }]}>{i + 1}</Text>
+      <View style={[styles.teamBar, { backgroundColor: colorOf(code) }]} />
       <Text maxFontSizeMultiplier={1.3} style={[styles.code, { color: c.textSecondary }]}>{code}</Text>
       <Text style={[styles.name, { color: c.textPrimary }]} numberOfLines={1}>{driverByCode.get(code)?.name ?? ''}</Text>
       {actions}
@@ -679,19 +700,25 @@ export default function PredictScreen() {
           {(['RACE', 'SPRINT'] as const).map(st => segment(t(st === 'RACE' ? 'predict.sessionRace' : 'predict.sessionSprint'), session === st, () => switchSession(st), saving))}
         </View>
       )}
-      <Text style={[styles.small, { color: c.textMuted, marginTop: spacing.sm }]}>{leagueLine}</Text>
+      <HowPointsWorkSheet visible={rulesOpen} onClose={() => setRulesOpen(false)} leagues={leagueRules} />
+      {notice && (
+        <View style={[styles.notice, { backgroundColor: c.surface3 }]} accessibilityLiveRegion="polite">
+          <Text style={[styles.body, { color: c.textPrimary }]}>{notice}</Text>
+        </View>
+      )}
+    </View>
+  )
+
+  /** Where these picks count; below the picks, as it is read once. */
+  const rules = (
+    <View style={styles.section}>
+      <Text style={[styles.small, { color: c.textMuted }]}>{leagueLine}</Text>
       {leagueRules.length > 0 && (
         <Pressable onPress={() => setRulesOpen(true)} accessibilityRole="button" style={styles.link}>
           <Text style={[styles.linkText, { color: c.textPrimary }]}>
             {rulesDiffer ? t('predict.leaguesDiffer') : t('predict.howPointsWork')}
           </Text>
         </Pressable>
-      )}
-      <HowPointsWorkSheet visible={rulesOpen} onClose={() => setRulesOpen(false)} leagues={leagueRules} />
-      {notice && (
-        <View style={[styles.notice, { backgroundColor: c.surface3 }]} accessibilityLiveRegion="polite">
-          <Text style={[styles.body, { color: c.textPrimary }]}>{notice}</Text>
-        </View>
       )}
     </View>
   )
@@ -728,6 +755,7 @@ export default function PredictScreen() {
                 </Card>
               )}
           </View>
+          {rules}
           {!isLocked && !closed && (
             <View style={styles.section}>
               <Text style={[styles.small, { color: c.textMuted, marginBottom: spacing.sm }]}>{lockIso ? t('predict.editUntil', { time: lockText }) : t('predict.editUntilUnknown')}</Text>
@@ -743,6 +771,23 @@ export default function PredictScreen() {
   const hasBets = enabledBets.size > 0
   const onBets = hasBets && step === 'bets'
   const hasBetError = Object.values(betErrors).some(Boolean)
+  const ranking = picks.length > 0 && (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>
+        {t('predict.yourTopProgress', { depth, picked: picks.length })}
+      </Text>
+      <RankingList
+        codes={picks}
+        nameOf={code => driverByCode.get(code)?.name ?? code}
+        colorOf={colorOf}
+        onMove={movePick}
+        onRemove={removePick}
+      />
+      {picks.length > 1 && (
+        <Text style={[styles.small, { color: c.textMuted }]}>{t('predict.dragHint')}</Text>
+      )}
+    </View>
+  )
   // A first prediction walks through both steps; later edits can save from either.
   const nextStep = hasBets && !onBets && full && !hasPrediction && !closed
 
@@ -764,54 +809,23 @@ export default function PredictScreen() {
 
         {!onBets && (
           <>
-            <View style={styles.section}>
-              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>
-                {t('predict.yourTopProgress', { depth, picked: picks.length })}
-              </Text>
-              {picks.length === 0 ? (
-                <Text style={[styles.body, styles.dashed, { color: c.textSecondary, borderColor: c.borderStrong }]}>
-                  {t('predict.emptyRanking')}
-                </Text>
-              ) : (
-                <RankingList
-                  codes={picks}
-                  nameOf={code => driverByCode.get(code)?.name ?? code}
-                  onMove={movePick}
-                  onRemove={removePick}
-                />
-              )}
-              {picks.length > 1 && (
-                <Text style={[styles.small, { color: c.textMuted }]}>{t('predict.dragHint')}</Text>
-              )}
-              <Text style={[styles.small, { color: c.textMuted, marginTop: spacing.md, marginBottom: spacing.xs }]}>{t('predict.startFrom')}</Text>
-              <View style={styles.wrap}>
+            <View style={styles.startFrom}>
+              <Text style={[styles.small, { flexShrink: 0, color: c.textMuted }]}>{t('predict.startFrom')}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.startChips}>
                 {chip(t('predict.fromLastResult'), false, () => void startFrom('lastResult'), { disabled: !previousRace || startingFrom !== null })}
                 {chip(t('predict.fromChampionship'), false, () => void startFrom('championship'), { disabled: startingFrom !== null })}
                 {chip(t('predict.fromLastPrediction'), false, () => void startFrom('lastPrediction'), { disabled: !previousRace || startingFrom !== null })}
-              </View>
+              </ScrollView>
             </View>
-
+            {rankingFirst && ranking}
             <View style={styles.section}>
-              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>{t('predict.drivers')}</Text>
-              <View style={styles.wrap}>
-                {drivers.map(d => {
-                  const pos = picks.indexOf(d.code)
-                  const picked = pos >= 0
-                  return chip(
-                    picked ? t('predict.pickedChip', { position: pos + 1, code: d.code }) : d.code,
-                    picked,
-                    () => (picked ? removePick(pos) : addPick(d.code)),
-                    {
-                      code: true,
-                      disabled: !picked && full,
-                      a11y: picked
-                        ? t('predict.pickedLabel', { name: d.name, position: pos + 1 })
-                        : t('predict.pickLabel', { name: d.name, position: picks.length + 1 }),
-                    },
-                  )
-                })}
-              </View>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.textMuted }]}>
+                {full ? t('predict.drivers') : t('predict.whoFinishes', { position: picks.length + 1 })}
+              </Text>
+              <DriverGrid drivers={drivers} racing={racing} picks={picks} full={full} onAdd={addPick} onRemove={removePick} />
             </View>
+            {!rankingFirst && ranking}
+            {rules}
           </>
         )}
 
@@ -881,6 +895,11 @@ export default function PredictScreen() {
       </ScrollViewContainer>
 
       <View style={[styles.footer, { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: spacing.md }]}>
+        {!onBets && !closed && (
+          <View style={styles.strip}>
+            <PickStrip codes={picks} length={depth} colorOf={colorOf} />
+          </View>
+        )}
         {formError && <Text style={[styles.small, { color: c.error, marginBottom: spacing.sm }]} accessibilityLiveRegion="assertive">{formError}</Text>}
         <Button
           label={closed
@@ -895,7 +914,7 @@ export default function PredictScreen() {
         />
         {hasPrediction && savedCodes && (
           <Button label={t('common.cancel')} variant="ghost" fullWidth onPress={() => {
-            dirty.current = false; setPicks(savedCodes.slice(0, depth)); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}); setShowSummary(true)
+            dirty.current = false; setPicks(savedCodes.slice(0, depth)); setRankingFirst(savedCodes.length >= depth); setBets(betsFromServer(savedBets)); setFormError(null); setBetErrors({}); setShowSummary(true)
           }} />
         )}
       </View>
@@ -916,12 +935,15 @@ const styles = StyleSheet.create({
   lockRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   linkText: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
-  notice: { borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
+  notice: { marginTop: spacing.sm, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   segments: { flexDirection: 'row', borderRadius: radius.md, padding: 4, gap: 4 },
   segment: { flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
   segmentText: { fontSize: 14, fontWeight: '600' },
-  dashed: { borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.md, textAlign: 'center' },
+  startFrom: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: spacing.md, paddingTop: spacing.md },
+  startChips: { gap: spacing.sm, paddingRight: spacing.md },
+  strip: { marginBottom: 12 },
+  teamBar: { width: 4, height: 26, borderRadius: 2 },
   row: {
     flexDirection: 'row', alignItems: 'center', borderRadius: radius.md,
     paddingLeft: 12, paddingRight: 4, marginBottom: 6, minHeight: 48, gap: 10,

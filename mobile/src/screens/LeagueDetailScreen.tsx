@@ -221,11 +221,36 @@ export default function LeagueDetailScreen() {
     </Pressable>
   )
 
+  const openPicks = () => navigation.navigate('LeaguePicks', { leagueId: league.id, leagueName: league.name })
+  /** A new league still waiting for its players. */
+  const fresh = inviteKey !== null && league.memberCount <= 2
   const links: [string, () => void][] = []
-  if (isMember) links.push([t('league.everyonesPicks'), () => navigation.navigate('LeaguePicks', { leagueId: league.id, leagueName: league.name })])
+  if (fresh && isMember) links.push([t('league.everyonesPicks'), openPicks])
   if (config) links.push([t('league.howPointsWork'), () => setRulesOpen(true)])
   if (isAdmin) links.push([t('league.scoringRules'), () => navigation.navigate('LeagueSettings', { leagueId: league.id, leagueName: league.name })])
   if (isAdmin && !league.global) links.push([t('league.membersTitle'), openMembers])
+
+  const inviteCard = inviteKey && (
+    <Card style={styles.invite}>
+      {league.inviteCode && (
+        <View
+          accessible
+          accessibilityLabel={`${t('leagues.inviteCode')}: ${league.inviteCode.split('').join(' ')}`}
+          style={styles.codeRow}
+        >
+          <Text style={[styles.eyebrow, { color: c.textMuted }]}>{t('leagues.inviteCode')}</Text>
+          <Text selectable maxFontSizeMultiplier={1.3} style={[styles.code, { color: c.textPrimary }]}>{league.inviteCode}</Text>
+        </View>
+      )}
+      {fresh && <Button label={t('league.shareInvite')} onPress={shareInvite} fullWidth />}
+    </Card>
+  )
+
+  const navCard = links.length > 0 && (
+    <Card style={styles.navCard}>
+      {links.map(([label, onPress], i) => navRow(label, onPress, i === 0))}
+    </Card>
+  )
 
   const header = (
     <View>
@@ -237,27 +262,16 @@ export default function LeagueDetailScreen() {
         {league.founding && <Badge label={t('leagues.founding')} />}
       </View>
 
-      {inviteKey && (
-        <Card style={styles.invite}>
-          {league.inviteCode && (
-            <View
-              accessible
-              accessibilityLabel={`${t('leagues.inviteCode')}: ${league.inviteCode.split('').join(' ')}`}
-              style={styles.codeRow}
-            >
-              <Text style={[styles.eyebrow, { color: c.textMuted }]}>{t('leagues.inviteCode')}</Text>
-              <Text selectable maxFontSizeMultiplier={1.3} style={[styles.code, { color: c.textPrimary }]}>{league.inviteCode}</Text>
-            </View>
-          )}
-          <Button label={t('league.shareInvite')} onPress={shareInvite} fullWidth />
-        </Card>
+      {/* Until friends are in, inviting them is the point of the page. */}
+      {fresh ? inviteCard : (
+        <View style={styles.actions}>
+          {isMember && <Button label={t('league.everyonesPicks')} variant="secondary" onPress={openPicks} style={styles.action} />}
+          {inviteKey && <Button label={t('league.shareInvite')} variant="outline" onPress={shareInvite} style={styles.action} />}
+        </View>
       )}
 
-      {links.length > 0 && (
-        <Card style={styles.navCard}>
-          {links.map(([label, onPress], i) => navRow(label, onPress, i === 0))}
-        </Card>
-      )}
+      {/* Everyone's table is too long to look for these below it. */}
+      {league.global && navCard && <View style={styles.topNav}>{navCard}</View>}
 
       <View style={styles.sectionHead}>
         <Text accessibilityRole="header" style={[styles.eyebrow, { color: c.textMuted }]}>{t('league.standings')}</Text>
@@ -302,7 +316,7 @@ export default function LeagueDetailScreen() {
                   <Text maxFontSizeMultiplier={1.3} style={[styles.podiumRound, { color: c.textMuted }]}>{roundText(s.lastRoundPoints)}</Text>
                 )}
                 {placesMoved(s.rankChange)}
-                <View style={[styles.step, { height: PODIUM_STEP[Math.min(s.rank, 3) - 1], backgroundColor: c.surface3 }]}>
+                <View style={[styles.step, { height: PODIUM_STEP[Math.min(s.rank, 3) - 1], backgroundColor: c.surface3, borderTopColor: medal[s.rank] ?? c.border }]}>
                   <Text maxFontSizeMultiplier={1.2} style={[styles.stepRank, { color: medal[s.rank] ?? c.textMuted }]}>{s.rank}</Text>
                 </View>
               </View>
@@ -389,6 +403,8 @@ export default function LeagueDetailScreen() {
         )}
         ListFooterComponent={
           <View style={styles.footer}>
+            {!fresh && league.inviteCode && inviteCard}
+            {!league.global && navCard}
             {!league.global && (isMember || members.length === 0) && (
               <Button label={t('league.leave')} variant="danger" onPress={confirmLeave} loading={leaving} fullWidth />
             )}
@@ -416,11 +432,14 @@ const styles = StyleSheet.create({
   leagueMeta: { fontSize: 14 },
   eyebrow: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase' },
 
+  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  action: { flex: 1, paddingHorizontal: spacing.sm },
   invite: { marginTop: spacing.md, gap: 12 },
   codeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   code: { fontFamily: typography.displayBold, fontSize: 26, letterSpacing: 3 },
 
-  navCard: { marginTop: spacing.sm, padding: 0, overflow: 'hidden' },
+  navCard: { marginBottom: spacing.md, padding: 0, overflow: 'hidden' },
+  topNav: { marginTop: spacing.md, marginBottom: -spacing.md },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: spacing.md },
   navLabel: { fontSize: 16, fontWeight: '500' },
 
@@ -439,7 +458,7 @@ const styles = StyleSheet.create({
   podiumName: { fontSize: 14, fontWeight: '600', marginTop: 8, maxWidth: '100%' },
   podiumRound: { fontSize: 13, textAlign: 'center' },
   podiumPoints: { fontFamily: typography.displayBold, fontSize: 22, fontVariant: ['tabular-nums'] },
-  step: { alignSelf: 'stretch', marginTop: 8, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, alignItems: 'center', paddingTop: 4 },
+  step: { alignSelf: 'stretch', marginTop: 8, borderTopWidth: 3, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, alignItems: 'center', paddingTop: 4 },
   stepRank: { fontFamily: typography.displayBold, fontSize: 30, lineHeight: 34 },
 
   row: {
@@ -461,5 +480,5 @@ const styles = StyleSheet.create({
   state: { marginTop: spacing.sm, alignItems: 'center', paddingVertical: spacing.lg },
   stateTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
   stateText: { fontSize: 14, textAlign: 'center', marginTop: 4 },
-  footer: { marginTop: spacing.xl, gap: spacing.sm },
+  footer: { marginTop: spacing.sm, gap: spacing.sm },
 })

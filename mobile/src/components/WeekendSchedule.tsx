@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, AppState, Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { Alert, AppState, Linking, Platform, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import type { Race } from '@/api/types'
 import { Icon } from '@/components/ui'
 import { LOCALE, useT, type MessageId } from '@/i18n'
@@ -24,6 +24,9 @@ function lockMessage(locks: NonNullable<WeekendSession['locks']>, sprintWeekend:
 function formatStart(iso: string): string {
   return new Date(iso).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
+
+const formatDay = (iso: string) => new Date(iso).toLocaleDateString(LOCALE, { weekday: 'short' })
+const formatTime = (iso: string) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })
 
 /** The current time, refreshed twice a minute and when the app comes back to the front. */
 function useNow(): number {
@@ -63,6 +66,7 @@ function addToCalendar(t: ReturnType<typeof useT>): void {
 export default function WeekendSchedule({ race }: { race: Race }) {
   const t = useT()
   const now = useNow()
+  const { fontScale } = useWindowDimensions()
   const sessions = weekendSessions(race)
   if (sessions.length === 0) return null
   return (
@@ -71,25 +75,29 @@ export default function WeekendSchedule({ race }: { race: Race }) {
         <Text accessibilityRole="header" style={styles.title}>{t('weekend.title')}</Text>
         <Text style={styles.hint}>{t('weekend.yourTime')}</Text>
       </View>
-      {sessions.map((s) => {
-        const started = new Date(s.startsAt).getTime() <= now
-        return (
-          <View key={s.type} accessible style={styles.row}>
-            <View style={styles.what}>
+      <View style={styles.sessions}>
+        {sessions.map((s) => {
+          const started = new Date(s.startsAt).getTime() <= now
+          return (
+            <View
+              key={s.type}
+              accessible
+              accessibilityLabel={[
+                t(NAMES[s.type]), formatStart(s.startsAt),
+                s.locks ? t(lockMessage(s.locks, !!race.sprintWeekend), { state: started ? 'locked' : 'open' }) : null,
+              ].filter(Boolean).join(', ')}
+              style={[styles.session, { flexBasis: Math.round(60 * Math.max(1, fontScale)) }, s.locks && !started && styles.locks]}
+            >
+              <View style={styles.dayRow}>
+                <Text style={[styles.day, started && styles.past]}>{formatDay(s.startsAt)}</Text>
+                {s.locks && <Icon name="lock" color={started ? colors.textMuted : colors.warning} size={13} />}
+              </View>
+              <Text maxFontSizeMultiplier={1.3} style={[styles.time, started && styles.past]}>{formatTime(s.startsAt)}</Text>
               <Text style={[styles.name, started && styles.past]}>{t(NAMES[s.type])}</Text>
-              {s.locks && (
-                <View style={styles.lock}>
-                  <Icon name="lock" color={started ? colors.textMuted : colors.warning} size={14} />
-                  <Text style={[styles.lockText, started && styles.past]}>
-                    {t(lockMessage(s.locks, !!race.sprintWeekend), { state: started ? 'locked' : 'open' })}
-                  </Text>
-                </View>
-              )}
             </View>
-            <Text style={[styles.time, started && styles.past]}>{formatStart(s.startsAt)}</Text>
-          </View>
-        )
-      })}
+          )
+        })}
+      </View>
       <Pressable
         accessibilityRole="button"
         onPress={() => addToCalendar(t)}
@@ -106,13 +114,14 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12, marginBottom: 4 },
   title: { fontFamily: typography.display, fontSize: 13, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.textMuted },
   hint: { fontSize: 13, color: colors.textMuted },
-  // At large text sizes the time wraps below the name instead of squeezing it.
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', columnGap: 12, rowGap: 2, paddingVertical: 8 },
-  what: { flexGrow: 1, flexShrink: 1 },
-  name: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textPrimary },
-  lock: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  lockText: { flexShrink: 1, fontSize: 13, color: colors.warning },
-  time: { flexShrink: 1, fontSize: 14, lineHeight: 20, fontVariant: ['tabular-nums'], color: colors.textSecondary },
+  // The cells grow with the text size, so at large sizes they wrap to a second line.
+  sessions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  session: { flexGrow: 1, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.surfaceElevated, paddingHorizontal: 5, paddingVertical: 8 },
+  locks: { borderColor: colors.warning },
+  day: { fontFamily: typography.display, fontSize: 13, letterSpacing: 0.8, textTransform: 'uppercase', color: colors.textMuted },
+  dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  time: { fontFamily: typography.displayBold, fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'], color: colors.textPrimary },
+  name: { fontFamily: typography.display, fontSize: 14, lineHeight: 16, letterSpacing: 0.2, color: colors.textSecondary },
   calendar: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   calendarText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, textDecorationLine: 'underline' },
   past: { color: colors.textMuted },
